@@ -1,4 +1,4 @@
-# paynet
+# rentmind
 ## TODO
 - [X] Make it deploy (vercel)
 - [ ] Scaffold basic UI with mock data
