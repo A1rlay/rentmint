@@ -1,11 +1,8 @@
 "use client";
 
-import { useActionState, useOptimistic, useTransition } from "react";
+import { useTransition } from "react";
 import Link from "next/link";
-import {
-  markPaymentPaid,
-  unmarkPayment,
-} from "@/app/(app)/tenants/actions";
+import { markPaymentPaid, unmarkPayment } from "@/app/(app)/tenants/actions";
 import {
   dueDateFor,
   computeLateFee,
@@ -13,13 +10,10 @@ import {
   wasOnTime,
   formatMXN,
   todayMX,
-  parseISO,
-  format,
 } from "@/lib/dates";
 import type { RentPayment, Tenant } from "@/lib/db";
 
 type Period = { year: number; month: number };
-
 type PaymentMapRaw = Record<string, RentPayment>;
 
 type Props = {
@@ -37,50 +31,20 @@ const MONTH_NAMES_ES = [
 type CellState = "paid-on-time" | "paid-late" | "unpaid-overdue" | "unpaid-upcoming" | "future";
 
 function getCellState(
-  period: Period,
   payment: RentPayment | undefined,
   dueDate: string,
   today: string
 ): CellState {
-  const todayStr = today;
   if (payment?.paidAt) {
-    return wasOnTime(dueDate, new Date(payment.paidAt))
-      ? "paid-on-time"
-      : "paid-late";
+    return wasOnTime(dueDate, new Date(payment.paidAt)) ? "paid-on-time" : "paid-late";
   }
-  if (dueDate <= todayStr) return "unpaid-overdue";
+  if (dueDate <= today) return "unpaid-overdue";
   return "unpaid-upcoming";
 }
 
-const stateClasses: Record<CellState, string> = {
-  "paid-on-time":
-    "bg-green-100 border-green-300 text-green-800 hover:bg-green-200",
-  "paid-late":
-    "bg-orange-100 border-orange-300 text-orange-800 hover:bg-orange-200",
-  "unpaid-overdue":
-    "bg-red-100 border-red-300 text-red-700 hover:bg-red-200 cursor-pointer",
-  "unpaid-upcoming":
-    "bg-muted border-card-border text-foreground hover:bg-slate-100 cursor-pointer",
-  future: "bg-muted border-card-border text-muted-foreground opacity-50",
-};
-
-const stateIcons: Record<CellState, string> = {
-  "paid-on-time": "✓",
-  "paid-late": "✓",
-  "unpaid-overdue": "!",
-  "unpaid-upcoming": "–",
-  future: "–",
-};
-
-export default function PaymentCalendar({
-  tenantId,
-  tenant,
-  periods,
-  paymentMap,
-}: Props) {
+export default function PaymentCalendar({ tenantId, tenant, periods, paymentMap }: Props) {
   const today = todayMX();
 
-  // Group periods by year for display
   const byYear = new Map<number, Period[]>();
   for (const p of [...periods].reverse()) {
     if (!byYear.has(p.year)) byYear.set(p.year, []);
@@ -97,7 +61,7 @@ export default function PaymentCalendar({
               const key = `${period.year}-${period.month}`;
               const payment = paymentMap[key];
               const dueDate = dueDateFor(tenant.rentSince, period.year, period.month);
-              const state = getCellState(period, payment, dueDate, today);
+              const state = getCellState(payment, dueDate, today);
               const lateFeeAmount = computeLateFee(
                 tenant.rentAmountCentavos,
                 tenant.lateFeePercent ?? "0"
@@ -113,7 +77,6 @@ export default function PaymentCalendar({
                   payment={payment}
                   rentAmountCentavos={tenant.rentAmountCentavos}
                   lateFeeAmountCentavos={lateFeeAmount}
-                  lateFeePercent={tenant.lateFeePercent ?? "0"}
                   lateFeeGraceDays={tenant.lateFeeGraceDays ?? 0}
                 />
               );
@@ -153,8 +116,31 @@ type CellProps = {
   payment: RentPayment | undefined;
   rentAmountCentavos: number;
   lateFeeAmountCentavos: number;
-  lateFeePercent: string;
   lateFeeGraceDays: number;
+};
+
+const stateBg: Record<CellState, string> = {
+  "paid-on-time": "bg-green-100 border-green-300",
+  "paid-late":    "bg-orange-100 border-orange-300",
+  "unpaid-overdue":  "bg-red-50 border-red-300",
+  "unpaid-upcoming": "bg-muted border-card-border",
+  future:            "bg-muted border-card-border opacity-50",
+};
+
+const stateIcon: Record<CellState, string> = {
+  "paid-on-time":    "✓",
+  "paid-late":       "✓",
+  "unpaid-overdue":  "!",
+  "unpaid-upcoming": "–",
+  future:            "–",
+};
+
+const stateIconColor: Record<CellState, string> = {
+  "paid-on-time":    "text-green-700",
+  "paid-late":       "text-orange-700",
+  "unpaid-overdue":  "text-red-600",
+  "unpaid-upcoming": "text-muted-foreground",
+  future:            "text-muted-foreground",
 };
 
 function CalendarCell({
@@ -165,77 +151,72 @@ function CalendarCell({
   payment,
   rentAmountCentavos,
   lateFeeAmountCentavos,
-  lateFeePercent,
   lateFeeGraceDays,
 }: CellProps) {
   const [pending, startTransition] = useTransition();
-  const today = todayMX();
-
   const isLate = isLateFeeDue(dueDate, lateFeeGraceDays);
-  const expectedWithFee =
-    state === "unpaid-overdue" && isLate
-      ? rentAmountCentavos + lateFeeAmountCentavos
-      : rentAmountCentavos;
+  const isPaid = state === "paid-on-time" || state === "paid-late";
+  const isFuture = state === "future";
+  const monthLabel = MONTH_NAMES_ES[period.month - 1];
 
-  function handleMarkPaid() {
-    const fd = new FormData();
+  function handleMarkPaid(e: React.MouseEvent) {
+    e.preventDefault();
     startTransition(async () => {
-      await markPaymentPaid(tenantId, period.year, period.month, null, fd);
+      await markPaymentPaid(tenantId, period.year, period.month, null, new FormData());
     });
   }
 
-  function handleUnmark() {
+  function handleUnmark(e: React.MouseEvent) {
+    e.preventDefault();
     startTransition(async () => {
       await unmarkPayment(tenantId, period.year, period.month);
     });
   }
 
-  const isPaid = state === "paid-on-time" || state === "paid-late";
-
   return (
     <div
-      className={`relative rounded-lg border p-3 text-center transition-colors ${stateClasses[state]} ${pending ? "opacity-50 pointer-events-none" : ""}`}
+      className={`rounded-xl border flex flex-col overflow-hidden transition-opacity ${stateBg[state]} ${pending ? "opacity-50 pointer-events-none" : ""}`}
     >
-      <p className="text-xs font-semibold">{MONTH_NAMES_ES[period.month - 1]}</p>
-      <p className="text-lg font-bold">{stateIcons[state]}</p>
-
-      {/* Tooltip-like bottom info */}
-      {state === "unpaid-overdue" && isLate && (
-        <p className="text-xs mt-0.5 font-medium">
-          +{formatMXN(lateFeeAmountCentavos)}
-        </p>
-      )}
-
-      {/* Actions */}
-      {!isPaid && state !== "future" && (
-        <button
-          type="button"
-          onClick={handleMarkPaid}
-          disabled={pending}
-          className="mt-1 text-xs underline underline-offset-2 text-current opacity-70 hover:opacity-100"
-        >
-          Cobrar
-        </button>
-      )}
-
-      {isPaid && (
-        <button
-          type="button"
-          onClick={handleUnmark}
-          disabled={pending}
-          className="mt-1 text-xs underline underline-offset-2 text-current opacity-70 hover:opacity-100"
-        >
-          Revertir
-        </button>
-      )}
-
-      {/* Link to detail */}
+      {/* Top: month + icon — clicking navigates to detail */}
       <Link
         href={`/tenants/${tenantId}/payments/${period.year}/${period.month}`}
-        className="absolute inset-0"
-        aria-label={`Ver detalle ${MONTH_NAMES_ES[period.month - 1]} ${period.year}`}
-        tabIndex={-1}
-      />
+        className="flex flex-col items-center pt-3 pb-2 px-2 hover:opacity-80 transition-opacity"
+      >
+        <span className="text-xs font-semibold text-foreground">{monthLabel}</span>
+        <span className={`text-xl font-bold mt-0.5 ${stateIconColor[state]}`}>
+          {stateIcon[state]}
+        </span>
+        {state === "unpaid-overdue" && isLate && lateFeeAmountCentavos > 0 && (
+          <span className="text-xs text-red-600 font-medium mt-0.5">
+            +{formatMXN(lateFeeAmountCentavos)}
+          </span>
+        )}
+      </Link>
+
+      {/* Bottom: action button */}
+      {!isFuture && (
+        <div className="border-t border-black/5 px-2 py-1.5">
+          {!isPaid ? (
+            <button
+              type="button"
+              onClick={handleMarkPaid}
+              disabled={pending}
+              className="w-full text-xs font-semibold rounded-md py-1 bg-primary text-white hover:opacity-90 transition-opacity disabled:opacity-50"
+            >
+              {pending ? "…" : "Cobrar"}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={handleUnmark}
+              disabled={pending}
+              className="w-full text-xs font-medium rounded-md py-1 bg-black/5 text-foreground hover:bg-black/10 transition-colors disabled:opacity-50"
+            >
+              {pending ? "…" : "Revertir"}
+            </button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

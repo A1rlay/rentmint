@@ -137,8 +137,59 @@ export const rentPayment = pgTable(
   ]
 );
 
+// ─── Recibos (utility bills) ──────────────────────────────────────────────
+
+// Owner-level bill categories: Agua, Luz, Gas, etc.
+export const billType = pgTable(
+  "bill_type",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("bill_type_owner_idx").on(t.ownerId),
+    uniqueIndex("bill_type_owner_name_unique").on(t.ownerId, t.name),
+  ]
+);
+
+// Individual bill instances per tenant
+export const bill = pgTable(
+  "bill",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "restrict" }),
+    ownerId: text("owner_id").notNull(),
+    billTypeId: uuid("bill_type_id")
+      .notNull()
+      .references(() => billType.id, { onDelete: "restrict" }),
+    periodYear: smallint("period_year"),
+    periodMonth: smallint("period_month"),
+    amountCentavos: integer("amount_centavos"),
+    imageUrl: text("image_url"),
+    imageBlobPath: text("image_blob_path"),
+    paid: boolean("paid").notNull().default(false),
+    paidAt: timestamp("paid_at"),
+    note: text("note"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("bill_owner_tenant_idx").on(t.ownerId, t.tenantId),
+    index("bill_tenant_period_idx").on(t.tenantId, t.periodYear, t.periodMonth),
+  ]
+);
+
 export type User = typeof user.$inferSelect;
 export type Tenant = typeof tenant.$inferSelect;
 export type RentPayment = typeof rentPayment.$inferSelect;
+export type BillType = typeof billType.$inferSelect;
+export type Bill = typeof bill.$inferSelect;
 export type NewTenant = typeof tenant.$inferInsert;
 export type NewRentPayment = typeof rentPayment.$inferInsert;
+export type NewBill = typeof bill.$inferInsert;

@@ -1,6 +1,7 @@
 "use server";
 
 import { redirect } from "next/navigation";
+import { headers } from "next/headers";
 import { auth } from "@/lib/auth";
 import { APIError } from "better-auth";
 
@@ -14,7 +15,6 @@ export async function signIn(formData: FormData) {
     });
   } catch (e) {
     if (e instanceof APIError) {
-      // Re-throw with a user-facing message embedded in search params
       redirect(`/login?error=${encodeURIComponent("Credenciales incorrectas")}`);
     }
     throw e;
@@ -45,8 +45,7 @@ export async function signUp(formData: FormData) {
 }
 
 export async function signOut() {
-  await auth.api.signOut({
-    headers: new Headers(),
-  });
+  const hdrs = await headers();
+  await auth.api.signOut({ headers: hdrs });
   redirect("/login");
 }

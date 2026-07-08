@@ -1,4 +1,5 @@
 import { betterAuth } from "better-auth";
+import { nextCookies } from "better-auth/next-js";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { db } from "@/lib/db";
 import * as schema from "@/lib/db/schema";
@@ -25,6 +26,8 @@ export const auth = betterAuth({
     additionalFields: {},
   },
   trustedOrigins: process.env.BETTER_AUTH_TRUSTED_ORIGINS?.split(",") ?? [],
+  // Required for server actions to write session cookies into the Next.js response
+  plugins: [nextCookies()],
 });
 
 export type Session = typeof auth.$Infer.Session;

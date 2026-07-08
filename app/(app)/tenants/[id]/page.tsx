@@ -1,33 +1,36 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
+import { Suspense } from "react";
 import { requireSession } from "@/lib/session";
 import { dal } from "@/lib/dal";
-import { Suspense } from "react";
 import PaymentCalendar from "./_components/payment-calendar";
+import RecibosTab from "./_components/recibos-tab";
+import ArchiveButton from "./_components/archive-button";
 import {
   allPeriodsFrom,
-  dueDateFor,
   formatMXN,
-  collectionColor,
   format,
   parseISO,
 } from "@/lib/dates";
-import type { RentPayment, Tenant } from "@/lib/db";
-import ArchiveButton from "./_components/archive-button";
+import type { RentPayment } from "@/lib/db";
 
 type Props = {
   params: Promise<{ id: string }>;
+  searchParams: Promise<{ tab?: string }>;
 };
 
-export default async function TenantDetailPage({ params }: Props) {
+export default async function TenantDetailPage({ params, searchParams }: Props) {
   const { id } = await params;
+  const { tab = "pagos" } = await searchParams;
   const { user } = await requireSession();
   const scoped = dal(user.id);
 
-  const [tenant, payments] = await Promise.all([
+  const [tenant, payments, bills, billTypes] = await Promise.all([
     scoped.tenants.get(id),
     scoped.payments.forTenant(id),
+    scoped.bills.forTenant(id),
+    scoped.billTypes.list(),
   ]);
 
   if (!tenant) notFound();
@@ -98,23 +101,48 @@ export default async function TenantDetailPage({ params }: Props) {
         </div>
       </div>
 
-      {/* Payment calendar */}
-      <div className="space-y-3">
-        <h2 className="text-lg font-semibold text-foreground">
-          Historial de pagos
-        </h2>
-        <Suspense
-          fallback={
-            <div className="text-sm text-muted-foreground">Cargando…</div>
-          }
-        >
-          <PaymentCalendar
+      {/* Tabs */}
+      <div>
+        <div className="flex border-b border-card-border mb-6">
+          <TabLink href={`/tenants/${id}?tab=pagos`} active={tab === "pagos"}>
+            Historial de pagos
+          </TabLink>
+          <TabLink href={`/tenants/${id}?tab=recibos`} active={tab === "recibos"}>
+            Recibos
+            {bills.length > 0 && (
+              <span className="ml-2 text-xs bg-muted text-muted-foreground rounded-full px-1.5 py-0.5">
+                {bills.length}
+              </span>
+            )}
+          </TabLink>
+        </div>
+
+        {tab === "pagos" && (
+          <Suspense fallback={<div className="text-sm text-muted-foreground">Cargando…</div>}>
+            <PaymentCalendar
+              tenantId={id}
+              tenant={tenant}
+              periods={periods}
+              paymentMap={Object.fromEntries(paymentMap)}
+            />
+          </Suspense>
+        )}
+
+        {tab === "recibos" && (
+          <RecibosTab
             tenantId={id}
-            tenant={tenant}
-            periods={periods}
-            paymentMap={Object.fromEntries(paymentMap)}
+            bills={bills.map((b) => ({
+              ...b,
+              periodYear: b.periodYear ?? null,
+              periodMonth: b.periodMonth ?? null,
+              amountCentavos: b.amountCentavos ?? null,
+              imageUrl: b.imageUrl ?? null,
+              paidAt: b.paidAt ?? null,
+              note: b.note ?? null,
+            }))}
+            billTypes={billTypes}
           />
-        </Suspense>
+        )}
       </div>
     </div>
   );
@@ -126,5 +154,28 @@ function Stat({ label, value }: { label: string; value: string }) {
       <p className="text-xs text-muted-foreground">{label}</p>
       <p className="text-sm font-semibold text-foreground">{value}</p>
     </div>
+  );
+}
+
+function TabLink({
+  href,
+  active,
+  children,
+}: {
+  href: string;
+  active: boolean;
+  children: React.ReactNode;
+}) {
+  return (
+    <Link
+      href={href}
+      className={`px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors ${
+        active
+          ? "border-primary text-primary"
+          : "border-transparent text-muted-foreground hover:text-foreground"
+      }`}
+    >
+      {children}
+    </Link>
   );
 }

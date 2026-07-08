@@ -3,8 +3,11 @@
  * Raw `db` is never imported from pages or server actions.
  */
 import { eq, and, desc } from "drizzle-orm";
-import { db, tenant, rentPayment } from "@/lib/db";
-import type { NewTenant, NewRentPayment, Tenant, RentPayment } from "@/lib/db";
+import { db, tenant, rentPayment, billType, bill } from "@/lib/db";
+import type {
+  NewTenant, NewRentPayment, Tenant, RentPayment,
+  BillType, Bill, NewBill,
+} from "@/lib/db";
 
 export function dal(ownerId: string) {
   return {
@@ -62,19 +65,12 @@ export function dal(ownerId: string) {
           .select()
           .from(rentPayment)
           .where(
-            and(
-              eq(rentPayment.tenantId, tenantId),
-              eq(rentPayment.ownerId, ownerId)
-            )
+            and(eq(rentPayment.tenantId, tenantId), eq(rentPayment.ownerId, ownerId))
           )
           .orderBy(desc(rentPayment.periodYear), desc(rentPayment.periodMonth));
       },
 
-      async get(
-        tenantId: string,
-        year: number,
-        month: number
-      ): Promise<RentPayment | null> {
+      async get(tenantId: string, year: number, month: number): Promise<RentPayment | null> {
         const rows = await db
           .select()
           .from(rentPayment)
@@ -95,11 +91,7 @@ export function dal(ownerId: string) {
           .insert(rentPayment)
           .values({ ...data, ownerId })
           .onConflictDoUpdate({
-            target: [
-              rentPayment.tenantId,
-              rentPayment.periodYear,
-              rentPayment.periodMonth,
-            ],
+            target: [rentPayment.tenantId, rentPayment.periodYear, rentPayment.periodMonth],
             set: {
               paidAmountCentavos: data.paidAmountCentavos,
               paidAt: data.paidAt,
@@ -113,11 +105,7 @@ export function dal(ownerId: string) {
         return rows[0];
       },
 
-      async unmark(
-        tenantId: string,
-        year: number,
-        month: number
-      ): Promise<boolean> {
+      async unmark(tenantId: string, year: number, month: number): Promise<boolean> {
         const rows = await db
           .update(rentPayment)
           .set({ paidAmountCentavos: null, paidAt: null, updatedAt: new Date() })
@@ -129,6 +117,110 @@ export function dal(ownerId: string) {
               eq(rentPayment.periodMonth, month)
             )
           )
+          .returning();
+        return rows.length > 0;
+      },
+    },
+
+    billTypes: {
+      async list(): Promise<BillType[]> {
+        return db
+          .select()
+          .from(billType)
+          .where(eq(billType.ownerId, ownerId))
+          .orderBy(billType.name);
+      },
+
+      async findOrCreate(name: string): Promise<BillType> {
+        const trimmed = name.trim();
+        const existing = await db
+          .select()
+          .from(billType)
+          .where(and(eq(billType.ownerId, ownerId), eq(billType.name, trimmed)))
+          .limit(1);
+        if (existing[0]) return existing[0];
+        const rows = await db
+          .insert(billType)
+          .values({ ownerId, name: trimmed })
+          .returning();
+        return rows[0];
+      },
+
+      async delete(id: string): Promise<boolean> {
+        const rows = await db
+          .delete(billType)
+          .where(and(eq(billType.id, id), eq(billType.ownerId, ownerId)))
+          .returning();
+        return rows.length > 0;
+      },
+    },
+
+    bills: {
+      async forTenant(tenantId: string): Promise<(Bill & { typeName: string })[]> {
+        const rows = await db
+          .select({
+            id: bill.id,
+            tenantId: bill.tenantId,
+            ownerId: bill.ownerId,
+            billTypeId: bill.billTypeId,
+            typeName: billType.name,
+            periodYear: bill.periodYear,
+            periodMonth: bill.periodMonth,
+            amountCentavos: bill.amountCentavos,
+            imageUrl: bill.imageUrl,
+            imageBlobPath: bill.imageBlobPath,
+            paid: bill.paid,
+            paidAt: bill.paidAt,
+            note: bill.note,
+            createdAt: bill.createdAt,
+            updatedAt: bill.updatedAt,
+          })
+          .from(bill)
+          .innerJoin(billType, eq(bill.billTypeId, billType.id))
+          .where(and(eq(bill.tenantId, tenantId), eq(bill.ownerId, ownerId)))
+          .orderBy(desc(bill.createdAt));
+        return rows;
+      },
+
+      async get(id: string): Promise<Bill | null> {
+        const rows = await db
+          .select()
+          .from(bill)
+          .where(and(eq(bill.id, id), eq(bill.ownerId, ownerId)))
+          .limit(1);
+        return rows[0] ?? null;
+      },
+
+      async create(data: Omit<NewBill, "ownerId">): Promise<Bill> {
+        const rows = await db
+          .insert(bill)
+          .values({ ...data, ownerId })
+          .returning();
+        return rows[0];
+      },
+
+      async markPaid(id: string): Promise<boolean> {
+        const rows = await db
+          .update(bill)
+          .set({ paid: true, paidAt: new Date(), updatedAt: new Date() })
+          .where(and(eq(bill.id, id), eq(bill.ownerId, ownerId)))
+          .returning();
+        return rows.length > 0;
+      },
+
+      async markUnpaid(id: string): Promise<boolean> {
+        const rows = await db
+          .update(bill)
+          .set({ paid: false, paidAt: null, updatedAt: new Date() })
+          .where(and(eq(bill.id, id), eq(bill.ownerId, ownerId)))
+          .returning();
+        return rows.length > 0;
+      },
+
+      async delete(id: string): Promise<boolean> {
+        const rows = await db
+          .delete(bill)
+          .where(and(eq(bill.id, id), eq(bill.ownerId, ownerId)))
           .returning();
         return rows.length > 0;
       },
