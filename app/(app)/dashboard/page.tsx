@@ -147,10 +147,10 @@ export default async function DashboardPage({ searchParams }: Props) {
   }
   if (filter === "overdue") {
     tenants = tenants.filter((t) => collectionInfoMap.get(t.id)?.color === "red");
-  } else if (filter === "upcoming") {
+  } else if (filter === "unpaid") {
     tenants = tenants.filter((t) => {
-      const c = collectionInfoMap.get(t.id);
-      return c && c.daysUntil >= 0 && c.daysUntil < 7;
+      const key = `${todayYear}-${todayMonth}`;
+      return !paymentsMap.get(t.id)?.get(key);
     });
   }
 

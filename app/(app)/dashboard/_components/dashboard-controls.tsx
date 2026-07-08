@@ -33,7 +33,7 @@ export default function DashboardControls() {
       >
         <option value="all">Todos</option>
         <option value="overdue">Vencidos</option>
-        <option value="upcoming">Próximos (7 días)</option>
+        <option value="unpaid">Sin pagar este mes</option>
       </select>
       <select
         defaultValue={sp.get("sort") ?? "added"}
