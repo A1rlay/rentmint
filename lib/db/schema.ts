@@ -89,6 +89,9 @@ export const tenant = pgTable(
     lateFeeGraceDays: smallint("late_fee_grace_days").notNull().default(0),
     active: boolean("active").notNull().default(true),
     archivedAt: timestamp("archived_at"),
+    // Frictionless tenant portal — unique token, valid 30 days
+    inviteToken: text("invite_token").unique(),
+    inviteExpiresAt: timestamp("invite_expires_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },

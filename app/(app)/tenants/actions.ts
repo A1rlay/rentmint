@@ -224,3 +224,25 @@ export async function unmarkPayment(
   revalidatePath("/dashboard");
   return { ok: true };
 }
+
+export async function generateInviteLink(
+  tenantId: string
+): Promise<{ token?: string; error?: string }> {
+  const owner = await getOwner();
+  const scoped = dal(owner.id);
+
+  const t = await scoped.tenants.get(tenantId);
+  if (!t) return { error: "Inquilino no encontrado" };
+
+  const token = nanoid(32);
+  const expiresAt = new Date();
+  expiresAt.setDate(expiresAt.getDate() + 30);
+
+  await scoped.tenants.update(tenantId, {
+    inviteToken: token,
+    inviteExpiresAt: expiresAt,
+  });
+
+  revalidatePath(`/tenants/${tenantId}`);
+  return { token };
+}

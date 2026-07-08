@@ -7,6 +7,7 @@ import { dal } from "@/lib/dal";
 import PaymentCalendar from "./_components/payment-calendar";
 import RecibosTab from "./_components/recibos-tab";
 import ArchiveButton from "./_components/archive-button";
+import InviteLink from "./_components/invite-link";
 import {
   allPeriodsFrom,
   formatMXN,
@@ -100,6 +101,13 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
           </div>
         </div>
       </div>
+
+      {/* Invite link */}
+      <InviteLink
+        tenantId={id}
+        currentToken={tenant.inviteToken ?? null}
+        expiresAt={tenant.inviteExpiresAt ? new Date(tenant.inviteExpiresAt) : null}
+      />
 
       {/* Tabs */}
       <div>

@@ -3,7 +3,7 @@
  * Raw `db` is never imported from pages or server actions.
  */
 import { eq, and, desc } from "drizzle-orm";
-import { db, tenant, rentPayment, billType, bill } from "@/lib/db";
+import { db, tenant, rentPayment, billType, bill, user } from "@/lib/db";
 import type {
   NewTenant, NewRentPayment, Tenant, RentPayment,
   BillType, Bill, NewBill,
@@ -226,4 +226,63 @@ export function dal(ownerId: string) {
       },
     },
   };
+}
+
+// ─── Public portal lookup (not owner-scoped) ──────────────────────────────
+
+export type PortalData = {
+  tenant: Tenant & { ownerName: string };
+  payments: RentPayment[];
+  bills: (Bill & { typeName: string })[];
+};
+
+export async function getPortalByToken(token: string): Promise<PortalData | null> {
+  const rows = await db
+    .select({
+      tenant: tenant,
+      ownerName: user.name,
+    })
+    .from(tenant)
+    .innerJoin(user, eq(tenant.ownerId, user.id))
+    .where(eq(tenant.inviteToken, token))
+    .limit(1);
+
+  if (!rows[0]) return null;
+
+  const { tenant: t, ownerName } = rows[0];
+
+  // Check expiry
+  if (!t.inviteExpiresAt || t.inviteExpiresAt < new Date()) return null;
+
+  const [payments, bills] = await Promise.all([
+    db
+      .select()
+      .from(rentPayment)
+      .where(eq(rentPayment.tenantId, t.id))
+      .orderBy(desc(rentPayment.periodYear), desc(rentPayment.periodMonth)),
+    db
+      .select({
+        id: bill.id,
+        tenantId: bill.tenantId,
+        ownerId: bill.ownerId,
+        billTypeId: bill.billTypeId,
+        typeName: billType.name,
+        periodYear: bill.periodYear,
+        periodMonth: bill.periodMonth,
+        amountCentavos: bill.amountCentavos,
+        imageUrl: bill.imageUrl,
+        imageBlobPath: bill.imageBlobPath,
+        paid: bill.paid,
+        paidAt: bill.paidAt,
+        note: bill.note,
+        createdAt: bill.createdAt,
+        updatedAt: bill.updatedAt,
+      })
+      .from(bill)
+      .innerJoin(billType, eq(bill.billTypeId, billType.id))
+      .where(eq(bill.tenantId, t.id))
+      .orderBy(desc(bill.createdAt)),
+  ]);
+
+  return { tenant: { ...t, ownerName }, payments, bills };
 }
