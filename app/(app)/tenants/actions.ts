@@ -254,6 +254,11 @@ export async function generateInviteLink(
   return { token };
 }
 
+const MESES_ES = [
+  "enero","febrero","marzo","abril","mayo","junio",
+  "julio","agosto","septiembre","octubre","noviembre","diciembre",
+];
+
 export async function getWhatsAppReminderUrl(
   tenantId: string
 ): Promise<{ url?: string; error?: string }> {
@@ -264,17 +269,28 @@ export async function getWhatsAppReminderUrl(
   if (!t) return { error: "Inquilino no encontrado" };
   if (!t.phone) return { error: "El inquilino no tiene número de teléfono registrado" };
 
+  // Derive the app's public URL from the incoming request headers so the
+  // portal link is always absolute, regardless of whether NEXT_PUBLIC_APP_URL is set.
+  const hdrs = await headers();
+  const host = hdrs.get("x-forwarded-host") ?? hdrs.get("host") ?? "";
+  const proto = hdrs.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
+  const appUrl = process.env.NEXT_PUBLIC_APP_URL ?? `${proto}://${host}`;
+
   const today = todayMX();
   const [todayYear, todayMonth] = today.split("-").map(Number);
   const dueDate = dueDateFor(t.rentSince, todayYear, todayMonth);
-  const dueDateLabel = format(parseISO(dueDate), "d 'de' MMMM yyyy");
+
+  // Parse the date string directly to avoid timezone issues with Date methods.
+  const [dueYear, dueMo, dueDay] = dueDate.split("-").map(Number);
+  const dueDateLabel = `${dueDay} de ${MESES_ES[dueMo - 1]} de ${dueYear}`;
+
   const total = formatMXN(t.rentAmountCentavos);
-  const portalUrl =
+  const portalLine =
     t.inviteToken && t.inviteExpiresAt && t.inviteExpiresAt > new Date()
-      ? `\n\nVe tu historial de pagos: ${process.env.NEXT_PUBLIC_APP_URL ?? ""}/portal/${t.inviteToken}`
+      ? `\n\nVe tu historial de pagos: ${appUrl}/portal/${t.inviteToken}`
       : "";
 
-  const message = `Hola ${t.name},\n\nEste es un recordatorio de que tu renta de ${total} vence el ${dueDateLabel}.\n\nCualquier duda estoy a tus órdenes.${portalUrl}`;
+  const message = `Hola ${t.name},\n\nEste es un recordatorio de que tu renta de ${total} vence el ${dueDateLabel}.\n\nCualquier duda estoy a tus órdenes.${portalLine}`;
   const phone = t.phone.replace(/\D/g, "");
 
   return { url: `https://wa.me/${phone}?text=${encodeURIComponent(message)}` };
