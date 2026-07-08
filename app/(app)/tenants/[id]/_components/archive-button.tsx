@@ -8,16 +8,16 @@ export default function ArchiveButton({ tenantId }: { tenantId: string }) {
   const [pending, startTransition] = useTransition();
   const { confirm } = useConfirm();
 
-  function handleClick() {
+  async function handleClick() {
+    const ok = await confirm({
+      title: "¿Archivar inquilino?",
+      message:
+        "El inquilino dejará de aparecer en el panel principal. Su historial de pagos se conserva.",
+      confirmLabel: "Archivar",
+      destructive: true,
+    });
+    if (!ok) return;
     startTransition(async () => {
-      const ok = await confirm({
-        title: "¿Archivar inquilino?",
-        message:
-          "El inquilino dejará de aparecer en el panel principal. Su historial de pagos se conserva.",
-        confirmLabel: "Archivar",
-        destructive: true,
-      });
-      if (!ok) return;
       await archiveTenant(tenantId);
     });
   }

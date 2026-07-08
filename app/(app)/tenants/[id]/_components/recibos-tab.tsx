@@ -108,14 +108,14 @@ function BillRow({ bill, tenantId }: { bill: BillWithType; tenantId: string }) {
     });
   }
 
-  function handleDelete() {
+  async function handleDelete() {
+    const ok = await confirm({
+      message: "¿Eliminar este recibo? Esta acción no se puede deshacer.",
+      confirmLabel: "Eliminar",
+      destructive: true,
+    });
+    if (!ok) return;
     startTransition(async () => {
-      const ok = await confirm({
-        message: "¿Eliminar este recibo? Esta acción no se puede deshacer.",
-        confirmLabel: "Eliminar",
-        destructive: true,
-      });
-      if (!ok) return;
       await deleteBill(tenantId, bill.id);
       toast("Recibo eliminado", "info");
     });
