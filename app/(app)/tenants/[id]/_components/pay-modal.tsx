@@ -12,6 +12,7 @@ const MONTH_NAMES_ES = [
 type Props = {
   tenantId: string;
   period: { year: number; month: number };
+  dueDate: string;
   rentAmountCentavos: number;
   lateFeeAmountCentavos: number;
   isLate: boolean;
@@ -22,6 +23,7 @@ type Props = {
 export default function PayModal({
   tenantId,
   period,
+  dueDate,
   rentAmountCentavos,
   lateFeeAmountCentavos,
   isLate,
@@ -33,6 +35,11 @@ export default function PayModal({
   const [customRent, setCustomRent] = useState(rentAmountCentavos);
 
   const total = customRent + (isLate ? lateFeeAmountCentavos : 0);
+
+  // For past periods default to the due date so historical entries show as on-time.
+  // For the current / future period default to today.
+  const todayStr = new Date().toISOString().slice(0, 10);
+  const defaultPaymentDate = dueDate < todayStr ? dueDate : todayStr;
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -103,6 +110,18 @@ export default function PayModal({
               <span className="font-bold">{formatMXN(total)}</span>
             </div>
           </div>
+          <div className="space-y-1">
+            <label className="text-sm font-medium text-foreground">Fecha de pago</label>
+            <input
+              name="paymentDate"
+              type="date"
+              required
+              defaultValue={defaultPaymentDate}
+              max={todayStr}
+              className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+          </div>
+
           <div className="space-y-1">
             <label className="text-sm font-medium text-foreground">Método de pago</label>
             <select

@@ -9,6 +9,7 @@ import { nanoid } from "nanoid";
 import { auth } from "@/lib/auth";
 import { dal } from "@/lib/dal";
 import { checkMagicBytes } from "@/lib/uploads";
+import { fromZonedTime } from "date-fns-tz";
 import {
   dueDateFor,
   computeLateFee,
@@ -18,6 +19,7 @@ import {
   formatMXN,
   format,
   parseISO,
+  TIMEZONE,
 } from "@/lib/dates";
 
 async function getOwner() {
@@ -222,6 +224,14 @@ export async function markPaymentPaid(
   const noteValue =
     ((formData.get("note") as string | null) || "").slice(0, 1000) || null;
 
+  // Use the owner-supplied payment date; fall back to now.
+  // Parse as noon Mexico City time so wasOnTime() compares correctly.
+  const paymentDateStr = (formData.get("paymentDate") as string | null)?.trim();
+  const paidAt =
+    paymentDateStr && /^\d{4}-\d{2}-\d{2}$/.test(paymentDateStr)
+      ? fromZonedTime(`${paymentDateStr}T12:00:00`, TIMEZONE)
+      : new Date();
+
   await scoped.payments.upsert({
     tenantId,
     periodYear: year,
@@ -229,7 +239,7 @@ export async function markPaymentPaid(
     dueDate,
     expectedAmountCentavos: baseAmount,
     paidAmountCentavos: baseAmount + lateFeeAmount,
-    paidAt: new Date(),
+    paidAt,
     lateFeeAmountCentavos: lateFeeAmount,
     lateFeePercent: t.lateFeePercent ?? "0",
     paymentMethod,

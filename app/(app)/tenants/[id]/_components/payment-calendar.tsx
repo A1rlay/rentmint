@@ -221,6 +221,7 @@ function CalendarCell({
         <PayModal
           tenantId={tenantId}
           period={period}
+          dueDate={dueDate}
           rentAmountCentavos={tenant.rentAmountCentavos}
           lateFeeAmountCentavos={lateFeeAmountCentavos}
           isLate={isLate}
