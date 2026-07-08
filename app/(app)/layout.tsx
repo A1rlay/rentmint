@@ -55,6 +55,13 @@ export default async function AppLayout({
             <span className="text-xs font-medium">Agregar</span>
           </Link>
           <Link
+            href="/reports"
+            className="flex-1 flex flex-col items-center justify-center py-2.5 gap-0.5 text-muted-foreground hover:text-foreground transition-colors"
+          >
+            <span className="text-xl">📊</span>
+            <span className="text-xs font-medium">Reportes</span>
+          </Link>
+          <Link
             href="/tenants/archived"
             className="flex-1 flex flex-col items-center justify-center py-2.5 gap-0.5 text-muted-foreground hover:text-foreground transition-colors"
           >

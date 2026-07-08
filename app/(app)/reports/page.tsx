@@ -1,0 +1,285 @@
+import Link from "next/link";
+import { requireSession } from "@/lib/session";
+import { dal } from "@/lib/dal";
+import {
+  dueDateFor,
+  wasOnTime,
+  formatMXN,
+  todayMX,
+} from "@/lib/dates";
+
+const MONTH_SHORT = [
+  "Ene","Feb","Mar","Abr","May","Jun",
+  "Jul","Ago","Sep","Oct","Nov","Dic",
+];
+
+const TENANT_COLORS = [
+  "#3b82f6","#8b5cf6","#ec4899","#f97316","#14b8a6",
+  "#84cc16","#f59e0b","#06b6d4","#a855f7","#10b981",
+];
+
+const CHART_HEIGHT = 160;
+
+export default async function ReportsPage() {
+  const { user } = await requireSession();
+  const scoped = dal(user.id);
+
+  const tenants = await scoped.tenants.list();
+
+  if (tenants.length === 0) {
+    return (
+      <div className="space-y-6">
+        <Link href="/dashboard" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
+          ← Inicio
+        </Link>
+        <div className="text-center py-20 text-muted-foreground">
+          <p className="text-4xl mb-4">📊</p>
+          <p className="font-medium">Sin datos aún</p>
+          <p className="text-sm mt-1">Agrega inquilinos y registra pagos para ver tus reportes</p>
+        </div>
+      </div>
+    );
+  }
+
+  const allPaymentData = await Promise.all(
+    tenants.map((t) =>
+      scoped.payments.forTenant(t.id).then((payments) => ({ tenant: t, payments }))
+    )
+  );
+
+  const today = todayMX();
+  const [todayYear, todayMonth] = today.split("-").map(Number);
+
+  // Last 12 months including current month
+  const months: { year: number; month: number }[] = [];
+  for (let i = 11; i >= 0; i--) {
+    let m = todayMonth - i;
+    let y = todayYear;
+    while (m < 1) { m += 12; y--; }
+    months.push({ year: y, month: m });
+  }
+
+  // Assign a stable color to each tenant
+  const tenantColor = new Map<string, string>(
+    tenants.map((t, i) => [t.id, TENANT_COLORS[i % TENANT_COLORS.length]])
+  );
+
+  // Build chart data per month
+  const chartData = months.map(({ year, month }) => {
+    const byTenant = allPaymentData.flatMap(({ tenant, payments }) => {
+      const p = payments.find(
+        (p) => p.periodYear === year && p.periodMonth === month && !!p.paidAt
+      );
+      if (!p || !p.paidAmountCentavos) return [];
+      return [
+        {
+          tenantId: tenant.id,
+          name: tenant.name,
+          amountCentavos: p.paidAmountCentavos,
+          color: tenantColor.get(tenant.id) ?? "#3b82f6",
+        },
+      ];
+    });
+
+    return {
+      year,
+      month,
+      totalCentavos: byTenant.reduce((s, t) => s + t.amountCentavos, 0),
+      byTenant,
+    };
+  });
+
+  const maxCentavos = Math.max(...chartData.map((m) => m.totalCentavos), 1);
+
+  // Year-to-date totals
+  const ytdMonths = chartData.filter((m) => m.year === todayYear);
+  const yearTotal = ytdMonths.reduce((s, m) => s + m.totalCentavos, 0);
+  const monthsWithIncome = chartData.filter((m) => m.totalCentavos > 0).length;
+  const avgMonthly = monthsWithIncome > 0 ? Math.round(yearTotal / monthsWithIncome) : 0;
+
+  // On-time rate per tenant (all-time)
+  const onTimeStats = allPaymentData.map(({ tenant, payments }) => {
+    const paid = payments.filter((p) => !!p.paidAt);
+    if (paid.length === 0) return { tenant, rate: null, paidCount: 0 };
+    const onTime = paid.filter((p) => {
+      const due = dueDateFor(tenant.rentSince, p.periodYear, p.periodMonth);
+      return wasOnTime(due, new Date(p.paidAt!));
+    }).length;
+    return {
+      tenant,
+      rate: Math.round((onTime / paid.length) * 100),
+      paidCount: paid.length,
+    };
+  }).filter((s) => s.paidCount > 0);
+
+  return (
+    <div className="space-y-8 max-w-4xl">
+      <div className="flex items-center gap-3">
+        <Link
+          href="/dashboard"
+          className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+        >
+          ← Inicio
+        </Link>
+      </div>
+
+      <div>
+        <h1 className="text-2xl font-bold text-foreground">Reportes</h1>
+        <p className="text-sm text-muted-foreground mt-1">Últimos 12 meses</p>
+      </div>
+
+      {/* Income timeline */}
+      <div className="bg-card border border-card-border rounded-xl p-5 space-y-5">
+        <h2 className="font-semibold text-foreground">Ingresos cobrados</h2>
+
+        {/* Bar chart */}
+        <div>
+          <div
+            className="flex items-end gap-1"
+            style={{ height: `${CHART_HEIGHT}px` }}
+            role="img"
+            aria-label="Gráfica de ingresos por mes"
+          >
+            {chartData.map((m) => {
+              const barPx =
+                m.totalCentavos > 0
+                  ? Math.max(
+                      Math.round((m.totalCentavos / maxCentavos) * CHART_HEIGHT),
+                      6
+                    )
+                  : 0;
+              const isCurrent = m.year === todayYear && m.month === todayMonth;
+
+              return (
+                <div
+                  key={`${m.year}-${m.month}`}
+                  className="flex-1 flex flex-col justify-end"
+                  title={`${MONTH_SHORT[m.month - 1]} ${m.year}: ${formatMXN(m.totalCentavos)}`}
+                >
+                  {barPx > 0 ? (
+                    <div
+                      className={`flex flex-col-reverse overflow-hidden rounded-t-sm ${isCurrent ? "opacity-60" : ""}`}
+                      style={{ height: `${barPx}px` }}
+                    >
+                      {m.byTenant.map((seg) => (
+                        <div
+                          key={seg.tenantId}
+                          style={{
+                            flex: seg.amountCentavos,
+                            backgroundColor: seg.color,
+                          }}
+                        />
+                      ))}
+                    </div>
+                  ) : (
+                    <div className="h-px bg-card-border" />
+                  )}
+                </div>
+              );
+            })}
+          </div>
+
+          {/* X-axis labels */}
+          <div className="flex gap-1 mt-2 border-t border-card-border pt-2">
+            {chartData.map((m) => {
+              const isCurrent = m.year === todayYear && m.month === todayMonth;
+              return (
+                <div
+                  key={`${m.year}-${m.month}`}
+                  className={`flex-1 text-center leading-tight ${
+                    isCurrent ? "text-primary" : "text-muted-foreground"
+                  }`}
+                >
+                  <p className="text-[10px] font-medium truncate">
+                    {MONTH_SHORT[m.month - 1]}
+                  </p>
+                  {m.year !== todayYear && (
+                    <p className="text-[9px]">{m.year % 100}</p>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Legend */}
+        <div className="flex flex-wrap gap-x-5 gap-y-2">
+          {tenants.map((t) => (
+            <div key={t.id} className="flex items-center gap-1.5 text-xs text-muted-foreground">
+              <span
+                className="w-2.5 h-2.5 rounded-sm flex-shrink-0"
+                style={{ backgroundColor: tenantColor.get(t.id) }}
+              />
+              {t.name}
+            </div>
+          ))}
+          {chartData.some((m) => m.year === todayYear && m.month === todayMonth) && (
+            <p className="text-xs text-muted-foreground w-full">
+              * Mes actual en curso (parcial)
+            </p>
+          )}
+        </div>
+      </div>
+
+      {/* Year summary cards */}
+      <div className="grid grid-cols-3 gap-3">
+        <div className="bg-card border border-card-border rounded-xl p-4 space-y-1">
+          <p className="text-xs text-muted-foreground">Total {todayYear}</p>
+          <p className="text-base font-bold text-success truncate">{formatMXN(yearTotal)}</p>
+        </div>
+        <div className="bg-card border border-card-border rounded-xl p-4 space-y-1">
+          <p className="text-xs text-muted-foreground">Promedio mensual</p>
+          <p className="text-base font-bold text-foreground truncate">{formatMXN(avgMonthly)}</p>
+        </div>
+        <div className="bg-card border border-card-border rounded-xl p-4 space-y-1">
+          <p className="text-xs text-muted-foreground">Meses cobrados</p>
+          <p className="text-base font-bold text-foreground">{monthsWithIncome} / 12</p>
+        </div>
+      </div>
+
+      {/* On-time rate per tenant */}
+      {onTimeStats.length > 0 && (
+        <div className="bg-card border border-card-border rounded-xl p-5 space-y-4">
+          <h2 className="font-semibold text-foreground">Puntualidad por inquilino</h2>
+          <div className="space-y-3">
+            {onTimeStats
+              .sort((a, b) => (b.rate ?? 0) - (a.rate ?? 0))
+              .map(({ tenant, rate, paidCount }) => (
+                <div key={tenant.id} className="space-y-1">
+                  <div className="flex items-center justify-between text-sm">
+                    <span className="text-foreground font-medium">{tenant.name}</span>
+                    <span
+                      className={`text-xs font-bold ${
+                        (rate ?? 0) >= 80
+                          ? "text-success"
+                          : (rate ?? 0) >= 50
+                          ? "text-warning"
+                          : "text-destructive"
+                      }`}
+                    >
+                      {rate}%
+                    </span>
+                  </div>
+                  <div className="h-2 bg-muted rounded-full overflow-hidden">
+                    <div
+                      className={`h-full rounded-full ${
+                        (rate ?? 0) >= 80
+                          ? "bg-success"
+                          : (rate ?? 0) >= 50
+                          ? "bg-warning"
+                          : "bg-destructive"
+                      }`}
+                      style={{ width: `${rate ?? 0}%` }}
+                    />
+                  </div>
+                  <p className="text-xs text-muted-foreground">
+                    {paidCount} pago{paidCount !== 1 ? "s" : ""} registrado{paidCount !== 1 ? "s" : ""}
+                  </p>
+                </div>
+              ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

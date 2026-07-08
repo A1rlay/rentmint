@@ -12,8 +12,14 @@ import {
   parseISO,
   differenceInCalendarDays,
   format,
+  wasOnTime,
 } from "@/lib/dates";
 import DashboardControls from "./_components/dashboard-controls";
+
+const MONTH_NAMES_FULL = [
+  "Enero","Febrero","Marzo","Abril","Mayo","Junio",
+  "Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre",
+];
 
 type CollectionInfo = {
   dueDate: string;
@@ -90,12 +96,12 @@ export default async function DashboardPage({ searchParams }: Props) {
   );
   const paymentsMap = new Map(paymentsByTenant.map((p) => [p.tenantId, p.map]));
 
-  // ── Summary bar ──────────────────────────────────────────────────────────
+  // ── Summary computations ──────────────────────────────────────────────────
   const today = todayMX();
   const [todayYear, todayMonth] = today.split("-").map(Number);
   let collectedThisMonth = 0;
-  let pendingThisMonth = 0;
   let overdueCount = 0;
+  const totalExpected = allTenants.reduce((s, t) => s + t.rentAmountCentavos, 0);
 
   for (const { tenantId, map, payments } of paymentsByTenant) {
     const t = allTenants.find((x) => x.id === tenantId)!;
@@ -105,15 +111,27 @@ export default async function DashboardPage({ searchParams }: Props) {
     if (thisMonthPayment?.paidAt) {
       collectedThisMonth += thisMonthPayment.paidAmountCentavos ?? 0;
     }
-    // Collect first unpaid period for overdue/pending tally
     const info = getNextCollectionInfo(t, map);
-    if (info.color === "red") {
-      overdueCount++;
-      pendingThisMonth += t.rentAmountCentavos;
-    }
+    if (info.color === "red") overdueCount++;
   }
 
-  // ── Filter tenants ──────────────────────────────────────────────────────
+  // ── On-time payment rate per tenant ───────────────────────────────────────
+  const onTimeRateMap = new Map<string, number | null>();
+  for (const { tenantId, payments } of paymentsByTenant) {
+    const t = allTenants.find((x) => x.id === tenantId)!;
+    const paid = payments.filter((p) => !!p.paidAt);
+    if (paid.length === 0) {
+      onTimeRateMap.set(tenantId, null);
+      continue;
+    }
+    const onTime = paid.filter((p) => {
+      const due = dueDateFor(t.rentSince, p.periodYear, p.periodMonth);
+      return wasOnTime(due, new Date(p.paidAt!));
+    }).length;
+    onTimeRateMap.set(tenantId, Math.round((onTime / paid.length) * 100));
+  }
+
+  // ── Filter tenants ────────────────────────────────────────────────────────
   const collectionInfoMap = new Map(
     allTenants.map((t) => [t.id, getNextCollectionInfo(t, paymentsMap.get(t.id) ?? new Map())])
   );
@@ -136,7 +154,6 @@ export default async function DashboardPage({ searchParams }: Props) {
     });
   }
 
-  // ── Sort tenants ─────────────────────────────────────────────────────────
   tenants = [...tenants];
   if (sort === "name") {
     tenants.sort((a, b) => a.name.localeCompare(b.name));
@@ -149,7 +166,11 @@ export default async function DashboardPage({ searchParams }: Props) {
       return da - db;
     });
   }
-  // default "added" keeps desc(createdAt) order from DB
+
+  const progressPct =
+    totalExpected > 0
+      ? Math.min(Math.round((collectedThisMonth / totalExpected) * 100), 100)
+      : 0;
 
   return (
     <div className="space-y-6">
@@ -163,7 +184,13 @@ export default async function DashboardPage({ searchParams }: Props) {
               : `${allTenants.length} inquilino${allTenants.length !== 1 ? "s" : ""}`}
           </p>
         </div>
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-3">
+          <Link
+            href="/reports"
+            className="hidden sm:inline-flex text-sm text-muted-foreground hover:text-foreground transition-colors"
+          >
+            Reportes
+          </Link>
           <Link
             href="/tenants/archived"
             className="hidden sm:inline-flex text-sm text-muted-foreground hover:text-foreground transition-colors"
@@ -179,24 +206,39 @@ export default async function DashboardPage({ searchParams }: Props) {
         </div>
       </div>
 
-      {/* Summary bar */}
+      {/* Cash flow bar */}
       {allTenants.length > 0 && (
-        <div className="grid grid-cols-3 gap-3">
-          <SummaryCard
-            label="Cobrado este mes"
-            value={formatMXN(collectedThisMonth)}
-            accent="green"
-          />
-          <SummaryCard
-            label="Pendiente / vencido"
-            value={formatMXN(pendingThisMonth)}
-            accent={pendingThisMonth > 0 ? "red" : "neutral"}
-          />
-          <SummaryCard
-            label="Vencidos"
-            value={String(overdueCount)}
-            accent={overdueCount > 0 ? "red" : "neutral"}
-          />
+        <div className="bg-card border border-card-border rounded-xl p-5 space-y-3">
+          <div className="flex items-center justify-between">
+            <p className="text-sm font-semibold text-foreground">
+              {MONTH_NAMES_FULL[todayMonth - 1]} {todayYear}
+            </p>
+            <span className="text-xs text-muted-foreground">{progressPct}% cobrado</span>
+          </div>
+          <div className="h-2.5 bg-muted rounded-full overflow-hidden">
+            <div
+              className="h-full bg-primary rounded-full"
+              style={{ width: `${progressPct}%` }}
+            />
+          </div>
+          <div className="flex gap-6">
+            <div>
+              <p className="text-xs text-muted-foreground">Cobrado</p>
+              <p className="text-sm font-bold text-success">{formatMXN(collectedThisMonth)}</p>
+            </div>
+            <div>
+              <p className="text-xs text-muted-foreground">Pendiente</p>
+              <p className="text-sm font-bold text-foreground">
+                {formatMXN(Math.max(totalExpected - collectedThisMonth, 0))}
+              </p>
+            </div>
+            {overdueCount > 0 && (
+              <div>
+                <p className="text-xs text-muted-foreground">Vencidos</p>
+                <p className="text-sm font-bold text-destructive">{overdueCount}</p>
+              </div>
+            )}
+          </div>
         </div>
       )}
 
@@ -230,7 +272,9 @@ export default async function DashboardPage({ searchParams }: Props) {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {tenants.map((tenant) => {
             const pMap = paymentsMap.get(tenant.id) ?? new Map();
-            const collection = collectionInfoMap.get(tenant.id) ?? getNextCollectionInfo(tenant, pMap);
+            const collection =
+              collectionInfoMap.get(tenant.id) ?? getNextCollectionInfo(tenant, pMap);
+            const onTimeRate = onTimeRateMap.get(tenant.id) ?? null;
 
             return (
               <Link
@@ -238,7 +282,7 @@ export default async function DashboardPage({ searchParams }: Props) {
                 href={`/tenants/${tenant.id}`}
                 className={`bg-card rounded-xl border border-card-border shadow-sm hover:shadow-md transition-shadow overflow-hidden ${cardBorderClasses[collection.color]}`}
               >
-                <div className="p-5 space-y-4">
+                <div className="p-5 space-y-3">
                   <div className="flex items-center gap-3">
                     <div className="relative w-12 h-12 rounded-full overflow-hidden bg-muted flex-shrink-0">
                       {tenant.photoUrl ? (
@@ -270,17 +314,29 @@ export default async function DashboardPage({ searchParams }: Props) {
                     </span>
                   </div>
 
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground">Desde</span>
-                    <span className="text-foreground">
-                      {format(parseISO(tenant.rentSince), "d MMM yyyy")}
-                    </span>
-                  </div>
+                  {onTimeRate !== null && (
+                    <div className="flex items-center justify-between text-sm">
+                      <span className="text-muted-foreground">Puntualidad</span>
+                      <span
+                        className={`text-xs font-bold ${
+                          onTimeRate >= 80
+                            ? "text-success"
+                            : onTimeRate >= 50
+                            ? "text-warning"
+                            : "text-destructive"
+                        }`}
+                      >
+                        {onTimeRate}%
+                      </span>
+                    </div>
+                  )}
 
                   <div className="flex items-center justify-between">
                     <span className="text-sm text-muted-foreground">Próximo cobro</span>
                     <span
-                      className={`text-xs font-semibold px-2 py-1 rounded-full border ${colorClasses[collection.color]}`}
+                      className={`text-xs font-semibold px-2 py-1 rounded-full border ${
+                        colorClasses[collection.color]
+                      }`}
                     >
                       {collection.color === "red" ? "Vencido" : collection.label}
                     </span>
@@ -291,29 +347,6 @@ export default async function DashboardPage({ searchParams }: Props) {
           })}
         </div>
       )}
-    </div>
-  );
-}
-
-function SummaryCard({
-  label,
-  value,
-  accent,
-}: {
-  label: string;
-  value: string;
-  accent: "green" | "red" | "neutral";
-}) {
-  const accentClass = {
-    green: "text-success",
-    red: "text-destructive",
-    neutral: "text-foreground",
-  }[accent];
-
-  return (
-    <div className="bg-card border border-card-border rounded-xl p-4 space-y-1">
-      <p className="text-xs text-muted-foreground">{label}</p>
-      <p className={`text-base font-bold ${accentClass} truncate`}>{value}</p>
     </div>
   );
 }

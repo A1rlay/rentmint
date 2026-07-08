@@ -43,6 +43,8 @@
   --color-destructive: var(--destructive);
   --color-success: var(--success);
   --color-warning: var(--warning);
+  --color-success-foreground: #ffffff;
+  --color-warning-foreground: #ffffff;
 }
 
 body {
