@@ -1,0 +1,61 @@
+"use client";
+
+import Image from "next/image";
+import { useState, useRef } from "react";
+
+type Props = {
+  currentPhotoUrl: string | null;
+};
+
+export default function TenantPhotoInput({ currentPhotoUrl }: Props) {
+  const [preview, setPreview] = useState<string | null>(currentPhotoUrl);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  function handleChange(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const url = URL.createObjectURL(file);
+    setPreview(url);
+  }
+
+  return (
+    <div className="flex items-center gap-4">
+      <div className="relative w-20 h-20 rounded-full overflow-hidden bg-muted flex-shrink-0 border border-card-border">
+        {preview ? (
+          <Image
+            src={preview}
+            alt="Foto de inquilino"
+            fill
+            className="object-cover"
+            sizes="80px"
+            unoptimized={preview.startsWith("blob:")}
+          />
+        ) : (
+          <div className="w-full h-full flex items-center justify-center text-3xl text-muted-foreground">
+            👤
+          </div>
+        )}
+      </div>
+
+      <div className="space-y-1">
+        <p className="text-sm font-medium text-foreground">Foto del inquilino</p>
+        <p className="text-xs text-muted-foreground">JPEG, PNG o WebP · máx. 5 MB</p>
+        <button
+          type="button"
+          onClick={() => inputRef.current?.click()}
+          className="text-xs text-primary font-medium hover:underline"
+        >
+          {preview ? "Cambiar foto" : "Seleccionar foto"}
+        </button>
+        <input
+          ref={inputRef}
+          name="photo"
+          type="file"
+          accept="image/jpeg,image/png,image/webp"
+          className="hidden"
+          onChange={handleChange}
+        />
+      </div>
+    </div>
+  );
+}
