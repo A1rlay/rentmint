@@ -14,6 +14,8 @@ import {
   todayMX,
 } from "@/lib/dates";
 import type { RentPayment } from "@/lib/db";
+import PaymentDetailList from "./_components/payment-detail-list";
+import type { PaymentDetailItem } from "./_components/payment-detail-list";
 
 type Props = { params: Promise<{ token: string }> };
 
@@ -207,90 +209,39 @@ export default async function PortalPage({ params }: Props) {
           </div>
         </div>
 
-        {/* Payment detail list */}
-        <div className="bg-card border border-card-border rounded-xl p-5 space-y-1">
-          <h2 className="font-semibold text-foreground mb-3">Detalle de pagos</h2>
-          <div className="divide-y divide-card-border">
-            {[...periods].reverse().map(({ year, month }) => {
-              const key = `${year}-${month}`;
-              const payment = paymentMap.get(key);
-              const dueDate = dueDateFor(tenant.rentSince, year, month);
-              const isPaid = !!payment?.paidAt;
-              const paidLate = isPaid && !wasOnTime(dueDate, new Date(payment!.paidAt!));
-              const overdue = !isPaid && dueDate <= today;
-
-              let statusLabel = "Pendiente";
-              let statusClass = "badge-warning";
-              if (isPaid && !paidLate) { statusLabel = "Pagado a tiempo"; statusClass = "badge-paid"; }
-              else if (isPaid && paidLate) { statusLabel = "Pagado con retraso"; statusClass = "badge-late"; }
-              else if (overdue) { statusLabel = "Vencido"; statusClass = "badge-overdue"; }
-
-              const METHOD_LABEL: Record<string, string> = {
-                efectivo: "Efectivo",
-                transferencia: "Transferencia",
-                deposito: "Depósito bancario",
-                otro: "Otro",
-              };
-
-              return (
-                <div key={key} className="py-3 first:pt-0 last:pb-0">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-medium text-foreground text-sm">
-                      {MONTH_NAMES_FULL[month - 1]} {year}
-                    </span>
-                    <span className={`text-xs px-2 py-0.5 rounded-full border flex-shrink-0 ${statusClass}`}>
-                      {statusLabel}
-                    </span>
-                  </div>
-                  <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
-                    <div>
-                      <p className="text-xs text-muted-foreground">Vencimiento</p>
-                      <p className="text-foreground">{formatES(parseISO(dueDate), "d MMM yyyy")}</p>
-                    </div>
-                    <div>
-                      <p className="text-xs text-muted-foreground">Monto</p>
-                      <p className="font-semibold text-foreground">
-                        {formatMXN(
-                          payment?.paidAmountCentavos ??
-                          payment?.expectedAmountCentavos ??
-                          tenant.rentAmountCentavos
-                        )}
-                      </p>
-                    </div>
-                    {isPaid && payment?.paidAt && (
-                      <div>
-                        <p className="text-xs text-muted-foreground">Fecha de pago</p>
-                        <p className="text-foreground">
-                          {formatES(new Date(payment.paidAt), "d MMM yyyy")}
-                        </p>
-                      </div>
-                    )}
-                    {isPaid && payment?.paymentMethod && (
-                      <div>
-                        <p className="text-xs text-muted-foreground">Método</p>
-                        <p className="text-foreground">
-                          {METHOD_LABEL[payment.paymentMethod] ?? payment.paymentMethod}
-                        </p>
-                      </div>
-                    )}
-                    {isPaid && payment?.paymentReference && (
-                      <div className="col-span-2">
-                        <p className="text-xs text-muted-foreground">Referencia</p>
-                        <p className="text-foreground">{payment.paymentReference}</p>
-                      </div>
-                    )}
-                    {isPaid && payment?.note && (
-                      <div className="col-span-2">
-                        <p className="text-xs text-muted-foreground">Nota</p>
-                        <p className="text-foreground">{payment.note}</p>
-                      </div>
-                    )}
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </div>
+        {/* Payment detail list — paginated client component */}
+        {(() => {
+          const detailItems: PaymentDetailItem[] = [...periods].reverse().map(({ year, month }) => {
+            const key = `${year}-${month}`;
+            const payment = paymentMap.get(key);
+            const dueDate = dueDateFor(tenant.rentSince, year, month);
+            const isPaid = !!payment?.paidAt;
+            const paidLate = isPaid && !wasOnTime(dueDate, new Date(payment!.paidAt!));
+            const overdue = !isPaid && dueDate <= today;
+            return {
+              year,
+              month,
+              dueDate,
+              isPaid,
+              paidLate,
+              overdue,
+              amountCentavos:
+                payment?.paidAmountCentavos ??
+                payment?.expectedAmountCentavos ??
+                tenant.rentAmountCentavos,
+              paidAtStr: payment?.paidAt ? new Date(payment.paidAt).toISOString() : null,
+              paymentMethod: payment?.paymentMethod ?? null,
+              paymentReference: payment?.paymentReference ?? null,
+              note: payment?.note ?? null,
+            };
+          });
+          return (
+            <div className="bg-card border border-card-border rounded-xl p-5">
+              <h2 className="font-semibold text-foreground mb-3">Detalle de pagos</h2>
+              <PaymentDetailList items={detailItems} />
+            </div>
+          );
+        })()}
 
         {/* Recibos — always visible */}
         <div className="bg-card border border-card-border rounded-xl p-5 space-y-4">
