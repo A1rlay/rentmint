@@ -8,6 +8,7 @@ import {
   isBefore,
   isEqual,
 } from "date-fns";
+import { es } from "date-fns/locale";
 import { toZonedTime, fromZonedTime } from "date-fns-tz";
 
 export const TIMEZONE = "America/Mexico_City";
@@ -138,6 +139,11 @@ export function allPeriodsFrom(
     cursor = addMonths(cursor, 1);
   }
   return periods;
+}
+
+/** Like `format` but always uses the Spanish (es-MX) locale for month names. */
+export function formatES(date: Date, formatStr: string): string {
+  return format(date, formatStr, { locale: es });
 }
 
 export { format, parseISO, differenceInCalendarDays };

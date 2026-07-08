@@ -12,7 +12,7 @@ import ReminderButton from "./_components/reminder-button";
 import {
   allPeriodsFrom,
   formatMXN,
-  format,
+  formatES,
   parseISO,
 } from "@/lib/dates";
 import type { RentPayment } from "@/lib/db";
@@ -94,7 +94,7 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
             <Stat label="Renta mensual" value={formatMXN(tenant.rentAmountCentavos)} />
             <Stat
               label="Inquilino desde"
-              value={format(parseISO(tenant.rentSince), "d MMM yyyy")}
+              value={formatES(parseISO(tenant.rentSince), "d MMM yyyy")}
             />
             <Stat
               label="Día de cobro"

@@ -2,7 +2,7 @@ import Link from "next/link";
 import Image from "next/image";
 import { requireSession } from "@/lib/session";
 import { dal } from "@/lib/dal";
-import { format, parseISO, formatMXN } from "@/lib/dates";
+import { formatES, parseISO, formatMXN } from "@/lib/dates";
 import RestoreButton from "./_components/restore-button";
 
 export default async function ArchivedTenantsPage() {
@@ -64,9 +64,9 @@ export default async function ArchivedTenantsPage() {
                 <p className="text-xs text-muted-foreground truncate">{tenant.address}</p>
                 <p className="text-xs text-muted-foreground">
                   {formatMXN(tenant.rentAmountCentavos)} / mes · Desde{" "}
-                  {format(parseISO(tenant.rentSince), "d MMM yyyy")}
+                  {formatES(parseISO(tenant.rentSince), "d MMM yyyy")}
                   {tenant.archivedAt && (
-                    <> · Archivado el {format(new Date(tenant.archivedAt), "d MMM yyyy")}</>
+                    <> · Archivado el {formatES(new Date(tenant.archivedAt), "d MMM yyyy")}</>
                   )}
                 </p>
               </div>

@@ -1,6 +1,6 @@
 "use client";
 
-import { useTransition, useRef } from "react";
+import { useTransition, useRef, useState } from "react";
 import { markPaymentPaid } from "@/app/(app)/tenants/actions";
 import { formatMXN } from "@/lib/dates";
 
@@ -30,8 +30,9 @@ export default function PayModal({
 }: Props) {
   const [pending, startTransition] = useTransition();
   const formRef = useRef<HTMLFormElement>(null);
+  const [customRent, setCustomRent] = useState(rentAmountCentavos);
 
-  const total = rentAmountCentavos + (isLate ? lateFeeAmountCentavos : 0);
+  const total = customRent + (isLate ? lateFeeAmountCentavos : 0);
 
   function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -58,25 +59,50 @@ export default function PayModal({
           </h3>
         </div>
 
-        {/* Amount breakdown */}
-        <div className="bg-muted rounded-xl p-4 space-y-2">
-          <div className="flex justify-between text-sm">
-            <span className="text-muted-foreground">Renta</span>
-            <span className="font-medium">{formatMXN(rentAmountCentavos)}</span>
-          </div>
-          {isLate && lateFeeAmountCentavos > 0 && (
-            <div className="flex justify-between text-sm">
-              <span className="text-red-600">Recargo por mora</span>
-              <span className="text-red-600 font-medium">+{formatMXN(lateFeeAmountCentavos)}</span>
-            </div>
-          )}
-          <div className="border-t border-card-border pt-2 flex justify-between">
-            <span className="text-sm font-semibold">Total</span>
-            <span className="font-bold">{formatMXN(total)}</span>
-          </div>
-        </div>
-
         <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
+          {/* Editable rent amount */}
+          <div className="space-y-1">
+            <label className="text-sm font-medium text-foreground">
+              Monto de renta{" "}
+              <span className="text-muted-foreground font-normal">(este mes)</span>
+            </label>
+            <div className="relative">
+              <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted-foreground">
+                $
+              </span>
+              <input
+                name="rentAmount"
+                type="number"
+                step="0.01"
+                min="0.01"
+                required
+                className="w-full rounded-lg border border-card-border bg-background pl-7 pr-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+                defaultValue={(rentAmountCentavos / 100).toFixed(2)}
+                onChange={(e) => {
+                  const v = parseFloat(e.target.value);
+                  setCustomRent(isNaN(v) ? 0 : Math.round(v * 100));
+                }}
+              />
+            </div>
+          </div>
+
+          {/* Amount breakdown */}
+          <div className="bg-muted rounded-xl p-4 space-y-2">
+            <div className="flex justify-between text-sm">
+              <span className="text-muted-foreground">Renta</span>
+              <span className="font-medium">{formatMXN(customRent)}</span>
+            </div>
+            {isLate && lateFeeAmountCentavos > 0 && (
+              <div className="flex justify-between text-sm">
+                <span className="text-red-600">Recargo por mora</span>
+                <span className="text-red-600 font-medium">+{formatMXN(lateFeeAmountCentavos)}</span>
+              </div>
+            )}
+            <div className="border-t border-card-border pt-2 flex justify-between">
+              <span className="text-sm font-semibold">Total</span>
+              <span className="font-bold">{formatMXN(total)}</span>
+            </div>
+          </div>
           <div className="space-y-1">
             <label className="text-sm font-medium text-foreground">Método de pago</label>
             <select

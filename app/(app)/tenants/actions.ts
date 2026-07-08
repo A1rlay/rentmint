@@ -201,8 +201,16 @@ export async function markPaymentPaid(
 
   const dueDate = dueDateFor(t.rentSince, year, month);
   const isLate = isLateFeeDue(dueDate, t.lateFeeGraceDays ?? 0);
+
+  // Allow per-month rent override (e.g. historical payments at a different rate)
+  const rentRaw = (formData.get("rentAmount") as string | null)?.trim();
+  const baseAmount =
+    rentRaw
+      ? Math.max(0, Math.round(parseFloat(rentRaw) * 100)) || t.rentAmountCentavos
+      : t.rentAmountCentavos;
+
   const lateFeeAmount = isLate
-    ? computeLateFee(t.rentAmountCentavos, t.lateFeePercent ?? "0")
+    ? computeLateFee(baseAmount, t.lateFeePercent ?? "0")
     : 0;
 
   const VALID_METHODS = new Set(["efectivo", "transferencia", "deposito", "otro"]);
@@ -219,8 +227,8 @@ export async function markPaymentPaid(
     periodYear: year,
     periodMonth: month,
     dueDate,
-    expectedAmountCentavos: t.rentAmountCentavos,
-    paidAmountCentavos: t.rentAmountCentavos + lateFeeAmount,
+    expectedAmountCentavos: baseAmount,
+    paidAmountCentavos: baseAmount + lateFeeAmount,
     paidAt: new Date(),
     lateFeeAmountCentavos: lateFeeAmount,
     lateFeePercent: t.lateFeePercent ?? "0",
