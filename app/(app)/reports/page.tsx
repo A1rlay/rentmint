@@ -20,6 +20,14 @@ const TENANT_COLORS = [
 
 const CHART_HEIGHT = 160;
 
+function fmtCompact(centavos: number): string {
+  const p = centavos / 100;
+  if (p >= 1_000_000) return `$${(p / 1_000_000).toFixed(1)}M`;
+  if (p >= 10_000)    return `$${Math.round(p / 1_000)}k`;
+  if (p >= 1_000)     return `$${(p / 1_000).toFixed(1)}k`;
+  return `$${Math.round(p)}`;
+}
+
 export default async function ReportsPage() {
   const { user } = await requireSession();
   const scoped = dal(user.id);
@@ -134,12 +142,39 @@ export default async function ReportsPage() {
 
         {/* Bar chart */}
         <div>
-          <div
-            className="flex items-end gap-1"
-            style={{ height: `${CHART_HEIGHT}px` }}
-            role="img"
-            aria-label="Gráfica de ingresos por mes"
-          >
+          <div className="flex gap-3">
+            {/* Y-axis labels */}
+            <div
+              className="flex flex-col justify-between text-right flex-shrink-0 pb-px"
+              style={{ height: `${CHART_HEIGHT}px`, width: "3.5rem" }}
+            >
+              <span className="text-[10px] text-muted-foreground leading-none">
+                {fmtCompact(maxCentavos)}
+              </span>
+              <span className="text-[10px] text-muted-foreground leading-none">
+                {fmtCompact(Math.round(maxCentavos / 2))}
+              </span>
+              <span className="text-[10px] text-muted-foreground leading-none">$0</span>
+            </div>
+
+            {/* Chart area */}
+            <div className="flex-1 relative">
+              {/* Horizontal guide lines */}
+              <div
+                className="absolute inset-x-0 flex flex-col justify-between pointer-events-none"
+                style={{ height: `${CHART_HEIGHT}px` }}
+              >
+                <div className="border-t border-dashed border-card-border" />
+                <div className="border-t border-dashed border-card-border" />
+                <div className="border-t border-card-border" />
+              </div>
+
+              <div
+                className="flex items-end gap-1"
+                style={{ height: `${CHART_HEIGHT}px` }}
+                role="img"
+                aria-label="Gráfica de ingresos por mes"
+              >
             {chartData.map((m) => {
               const barPx =
                 m.totalCentavos > 0
@@ -177,10 +212,12 @@ export default async function ReportsPage() {
                 </div>
               );
             })}
-          </div>
+              </div>
+            </div>{/* chart area */}
+          </div>{/* flex gap-3 */}
 
-          {/* X-axis labels */}
-          <div className="flex gap-1 mt-2 border-t border-card-border pt-2">
+          {/* X-axis labels — offset to align with bars, not y-axis */}
+          <div className="flex gap-1 mt-2 border-t border-card-border pt-2 ml-[3.8rem]">
             {chartData.map((m) => {
               const isCurrent = m.year === todayYear && m.month === todayMonth;
               return (

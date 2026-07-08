@@ -1,0 +1,134 @@
+import Link from "next/link";
+import { requireSession } from "@/lib/session";
+import { signOut } from "@/app/(auth)/actions";
+import { updateName, changePassword } from "./actions";
+
+type Props = {
+  searchParams: Promise<{ error?: string; success?: string }>;
+};
+
+const INPUT =
+  "w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary";
+
+const SECTION = "bg-card border border-card-border rounded-xl p-6 space-y-4";
+
+export default async function SettingsPage({ searchParams }: Props) {
+  const { user } = await requireSession();
+  const { error, success } = await searchParams;
+
+  return (
+    <div className="max-w-lg mx-auto space-y-6">
+      <Link
+        href="/dashboard"
+        className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+      >
+        ← Inicio
+      </Link>
+
+      {/* Identity */}
+      <div className="flex items-center gap-4 py-2">
+        <div className="w-16 h-16 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-2xl font-bold flex-shrink-0 select-none">
+          {user.name.charAt(0).toUpperCase()}
+        </div>
+        <div>
+          <p className="text-lg font-bold text-foreground">{user.name}</p>
+          <p className="text-sm text-muted-foreground">{user.email}</p>
+        </div>
+      </div>
+
+      {/* Feedback */}
+      {error && (
+        <div className="rounded-lg border alert-error px-4 py-3 text-sm">{error}</div>
+      )}
+      {success === "name" && (
+        <div className="rounded-lg border badge-paid px-4 py-3 text-sm">
+          Nombre actualizado correctamente.
+        </div>
+      )}
+      {success === "password" && (
+        <div className="rounded-lg border badge-paid px-4 py-3 text-sm">
+          Contraseña cambiada correctamente.
+        </div>
+      )}
+
+      {/* Update name */}
+      <div className={SECTION}>
+        <h2 className="font-semibold text-foreground">Nombre</h2>
+        <form action={updateName} className="space-y-3">
+          <input
+            name="name"
+            type="text"
+            required
+            defaultValue={user.name}
+            className={INPUT}
+          />
+          <button
+            type="submit"
+            className="rounded-lg bg-primary text-primary-foreground px-5 py-2 text-sm font-semibold hover:opacity-90 transition-opacity"
+          >
+            Guardar
+          </button>
+        </form>
+      </div>
+
+      {/* Change password */}
+      <div className={SECTION}>
+        <h2 className="font-semibold text-foreground">Cambiar contraseña</h2>
+        <form action={changePassword} className="space-y-3">
+          <div className="space-y-1">
+            <label className="text-sm font-medium text-foreground">Contraseña actual</label>
+            <input
+              name="currentPassword"
+              type="password"
+              required
+              autoComplete="current-password"
+              className={INPUT}
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-sm font-medium text-foreground">Nueva contraseña</label>
+            <input
+              name="newPassword"
+              type="password"
+              required
+              minLength={8}
+              autoComplete="new-password"
+              placeholder="Mínimo 8 caracteres"
+              className={INPUT}
+            />
+          </div>
+          <div className="space-y-1">
+            <label className="text-sm font-medium text-foreground">Confirmar nueva contraseña</label>
+            <input
+              name="confirmPassword"
+              type="password"
+              required
+              autoComplete="new-password"
+              className={INPUT}
+            />
+          </div>
+          <button
+            type="submit"
+            className="rounded-lg bg-primary text-primary-foreground px-5 py-2 text-sm font-semibold hover:opacity-90 transition-opacity"
+          >
+            Cambiar contraseña
+          </button>
+        </form>
+      </div>
+
+      {/* Sign out */}
+      <div className={SECTION}>
+        <h2 className="font-semibold text-foreground">Sesión</h2>
+        <p className="text-sm text-muted-foreground">{user.email}</p>
+        <form action={signOut}>
+          <button
+            type="submit"
+            className="rounded-lg border border-destructive text-destructive px-5 py-2 text-sm font-semibold hover:bg-destructive hover:text-white transition-colors"
+          >
+            Cerrar sesión
+          </button>
+        </form>
+      </div>
+    </div>
+  );
+}

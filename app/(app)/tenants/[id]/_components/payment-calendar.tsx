@@ -161,14 +161,14 @@ function CalendarCell({
       ? Number(payment?.lateFeeAmountCentavos ?? 0)
       : lateFeeAmountCentavos;
 
-  function handleUnmark() {
+  async function handleUnmark() {
+    const ok = await confirm({
+      message: `¿Revertir el pago de ${monthLabel} ${period.year}?`,
+      confirmLabel: "Revertir",
+      destructive: true,
+    });
+    if (!ok) return;
     startTransition(async () => {
-      const ok = await confirm({
-        message: `¿Revertir el pago de ${monthLabel} ${period.year}?`,
-        confirmLabel: "Revertir",
-        destructive: true,
-      });
-      if (!ok) return;
       await unmarkPayment(tenantId, period.year, period.month);
       toast(`Pago de ${monthLabel} revertido`, "info");
     });

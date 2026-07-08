@@ -1,8 +1,8 @@
-import { requireSession } from "@/lib/session";
-import { signOut } from "@/app/(auth)/actions";
 import Link from "next/link";
+import { requireSession } from "@/lib/session";
 import ClientProviders from "./client-providers";
 import ThemeToggle from "./_components/theme-toggle";
+import BottomNav from "./_components/bottom-nav";
 
 export default async function AppLayout({
   children,
@@ -18,19 +18,15 @@ export default async function AppLayout({
           <Link href="/dashboard" className="text-lg font-bold text-foreground">
             RentMind
           </Link>
-          <div className="flex items-center gap-3 sm:gap-4">
+          <div className="flex items-center gap-2">
             <ThemeToggle />
-            <span className="text-sm text-muted-foreground hidden sm:block">
-              {user.name}
-            </span>
-            <form action={signOut}>
-              <button
-                type="submit"
-                className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-              >
-                Salir
-              </button>
-            </form>
+            <Link
+              href="/settings"
+              title={user.name}
+              className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold hover:opacity-90 transition-opacity select-none"
+            >
+              {user.name.charAt(0).toUpperCase()}
+            </Link>
           </div>
         </header>
 
@@ -38,37 +34,7 @@ export default async function AppLayout({
           {children}
         </main>
 
-        {/* Mobile bottom nav */}
-        <nav className="sm:hidden fixed bottom-0 inset-x-0 bg-card border-t border-card-border z-30 flex">
-          <Link
-            href="/dashboard"
-            className="flex-1 flex flex-col items-center justify-center py-2.5 gap-0.5 text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <span className="text-xl">🏠</span>
-            <span className="text-xs font-medium">Inicio</span>
-          </Link>
-          <Link
-            href="/tenants/new"
-            className="flex-1 flex flex-col items-center justify-center py-2.5 gap-0.5 text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <span className="text-xl">➕</span>
-            <span className="text-xs font-medium">Agregar</span>
-          </Link>
-          <Link
-            href="/reports"
-            className="flex-1 flex flex-col items-center justify-center py-2.5 gap-0.5 text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <span className="text-xl">📊</span>
-            <span className="text-xs font-medium">Reportes</span>
-          </Link>
-          <Link
-            href="/tenants/archived"
-            className="flex-1 flex flex-col items-center justify-center py-2.5 gap-0.5 text-muted-foreground hover:text-foreground transition-colors"
-          >
-            <span className="text-xl">📁</span>
-            <span className="text-xs font-medium">Archivados</span>
-          </Link>
-        </nav>
+        <BottomNav />
       </div>
     </ClientProviders>
   );
