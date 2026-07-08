@@ -2,6 +2,7 @@
 
 import { useTransition, useState } from "react";
 import { generateInviteLink } from "@/app/(app)/tenants/actions";
+import { useToast } from "@/lib/toast";
 
 type Props = {
   tenantId: string;
@@ -13,7 +14,7 @@ export default function InviteLink({ tenantId, currentToken, expiresAt }: Props)
   const [pending, startTransition] = useTransition();
   const [token, setToken] = useState(currentToken);
   const [expires, setExpires] = useState(expiresAt);
-  const [copied, setCopied] = useState(false);
+  const { toast } = useToast();
 
   const isExpired = expires ? expires < new Date() : true;
   const hasValidLink = token && !isExpired;
@@ -30,16 +31,16 @@ export default function InviteLink({ tenantId, currentToken, expiresAt }: Props)
         const exp = new Date();
         exp.setDate(exp.getDate() + 30);
         setExpires(exp);
+        toast("Enlace generado. Compártelo con tu inquilino.");
+      } else if (result.error) {
+        toast(result.error, "error");
       }
     });
   }
 
   function handleCopy() {
     if (!portalUrl) return;
-    navigator.clipboard.writeText(portalUrl).then(() => {
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    });
+    navigator.clipboard.writeText(portalUrl).then(() => toast("Enlace copiado"));
   }
 
   return (
@@ -73,7 +74,7 @@ export default function InviteLink({ tenantId, currentToken, expiresAt }: Props)
             onClick={handleCopy}
             className="flex-shrink-0 text-xs font-semibold px-3 py-2 rounded-lg bg-primary text-white hover:opacity-90 transition-opacity"
           >
-            {copied ? "¡Copiado!" : "Copiar"}
+            Copiar
           </button>
         </div>
       )}
@@ -86,7 +87,12 @@ export default function InviteLink({ tenantId, currentToken, expiresAt }: Props)
 
       {hasValidLink && expires && (
         <p className="text-xs text-muted-foreground">
-          Expira el {expires.toLocaleDateString("es-MX", { day: "numeric", month: "long", year: "numeric" })}
+          Expira el{" "}
+          {expires.toLocaleDateString("es-MX", {
+            day: "numeric",
+            month: "long",
+            year: "numeric",
+          })}
         </p>
       )}
     </div>

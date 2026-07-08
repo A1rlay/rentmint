@@ -75,6 +75,7 @@ export const tenant = pgTable(
       .references(() => user.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     address: text("address").notNull(),
+    phone: text("phone"),
     photoUrl: text("photo_url"),
     photoBlobPath: text("photo_blob_path"),
     // Money stored as integer centavos (e.g. 500000 = $5,000.00 MXN)
@@ -125,6 +126,9 @@ export const rentPayment = pgTable(
     lateFeePercent: numeric("late_fee_percent", { precision: 5, scale: 2 })
       .notNull()
       .default("0"),
+    // efectivo | transferencia | deposito | otro
+    paymentMethod: text("payment_method"),
+    paymentReference: text("payment_reference"),
     note: text("note"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),

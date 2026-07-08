@@ -4,11 +4,13 @@ import { useActionState, useTransition, useState } from "react";
 import Image from "next/image";
 import { createBill, toggleBillPaid, deleteBill } from "../bills/actions";
 import { formatMXN } from "@/lib/dates";
+import { useToast } from "@/lib/toast";
+import { useConfirm } from "@/lib/confirm";
 import type { BillType } from "@/lib/db";
 
 const MONTH_NAMES_ES = [
-  "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
-  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+  "Enero","Febrero","Marzo","Abril","Mayo","Junio",
+  "Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre",
 ];
 
 const CURRENT_YEAR = new Date().getFullYear();
@@ -36,7 +38,6 @@ type Props = {
 export default function RecibosTab({ tenantId, bills, billTypes }: Props) {
   const [showForm, setShowForm] = useState(false);
 
-  // Group bills by type name for display
   const byType = new Map<string, BillWithType[]>();
   for (const b of bills) {
     if (!byType.has(b.typeName)) byType.set(b.typeName, []);
@@ -47,7 +48,9 @@ export default function RecibosTab({ tenantId, bills, billTypes }: Props) {
     <div className="space-y-6">
       <div className="flex items-center justify-between">
         <p className="text-sm text-muted-foreground">
-          {bills.length === 0 ? "Sin recibos registrados" : `${bills.length} recibo${bills.length !== 1 ? "s" : ""}`}
+          {bills.length === 0
+            ? "Sin recibos registrados"
+            : `${bills.length} recibo${bills.length !== 1 ? "s" : ""}`}
         </p>
         <button
           type="button"
@@ -95,17 +98,26 @@ export default function RecibosTab({ tenantId, bills, billTypes }: Props) {
 function BillRow({ bill, tenantId }: { bill: BillWithType; tenantId: string }) {
   const [pending, startTransition] = useTransition();
   const [lightbox, setLightbox] = useState(false);
+  const { toast } = useToast();
+  const { confirm } = useConfirm();
 
   function handleToggle() {
     startTransition(async () => {
       await toggleBillPaid(tenantId, bill.id, bill.paid);
+      toast(bill.paid ? "Recibo marcado como pendiente" : "Recibo marcado como pagado");
     });
   }
 
   function handleDelete() {
-    if (!confirm("¿Eliminar este recibo?")) return;
     startTransition(async () => {
+      const ok = await confirm({
+        message: "¿Eliminar este recibo? Esta acción no se puede deshacer.",
+        confirmLabel: "Eliminar",
+        destructive: true,
+      });
+      if (!ok) return;
       await deleteBill(tenantId, bill.id);
+      toast("Recibo eliminado", "info");
     });
   }
 
@@ -121,11 +133,10 @@ function BillRow({ bill, tenantId }: { bill: BillWithType; tenantId: string }) {
       <div
         className={`bg-card border border-card-border rounded-xl p-4 flex items-center gap-4 transition-opacity ${pending ? "opacity-50 pointer-events-none" : ""}`}
       >
-        {/* Status toggle */}
         <button
           type="button"
           onClick={handleToggle}
-          title={bill.paid ? "Marcar como no pagado" : "Marcar como pagado"}
+          title={bill.paid ? "Marcar como pendiente" : "Marcar como pagado"}
           className={`w-8 h-8 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors ${
             bill.paid
               ? "bg-green-500 border-green-500 text-white"
@@ -135,7 +146,6 @@ function BillRow({ bill, tenantId }: { bill: BillWithType; tenantId: string }) {
           {bill.paid ? "✓" : ""}
         </button>
 
-        {/* Info */}
         <div className="flex-1 min-w-0">
           <div className="flex items-center gap-2 flex-wrap">
             {periodLabel && (
@@ -146,23 +156,21 @@ function BillRow({ bill, tenantId }: { bill: BillWithType; tenantId: string }) {
                 {formatMXN(bill.amountCentavos)}
               </span>
             )}
-            {bill.paid && (
-              <span className="text-xs px-2 py-0.5 rounded-full bg-green-100 text-green-700 border border-green-200">
-                Pagado
-              </span>
-            )}
-            {!bill.paid && (
-              <span className="text-xs px-2 py-0.5 rounded-full bg-yellow-50 text-yellow-700 border border-yellow-200">
-                Pendiente
-              </span>
-            )}
+            <span
+              className={`text-xs px-2 py-0.5 rounded-full border ${
+                bill.paid
+                  ? "bg-green-100 text-green-700 border-green-200"
+                  : "bg-yellow-50 text-yellow-700 border-yellow-200"
+              }`}
+            >
+              {bill.paid ? "Pagado" : "Pendiente"}
+            </span>
           </div>
           {bill.note && (
             <p className="text-xs text-muted-foreground mt-0.5 truncate">{bill.note}</p>
           )}
         </div>
 
-        {/* Image thumbnail */}
         {bill.imageUrl && (
           <button
             type="button"
@@ -173,7 +181,6 @@ function BillRow({ bill, tenantId }: { bill: BillWithType; tenantId: string }) {
           </button>
         )}
 
-        {/* Delete */}
         <button
           type="button"
           onClick={handleDelete}
@@ -184,13 +191,15 @@ function BillRow({ bill, tenantId }: { bill: BillWithType; tenantId: string }) {
         </button>
       </div>
 
-      {/* Lightbox */}
       {lightbox && bill.imageUrl && (
         <div
           className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
           onClick={() => setLightbox(false)}
         >
-          <div className="relative max-w-2xl max-h-[90vh] w-full" onClick={(e) => e.stopPropagation()}>
+          <div
+            className="relative max-w-2xl max-h-[90vh] w-full"
+            onClick={(e) => e.stopPropagation()}
+          >
             <img
               src={bill.imageUrl}
               alt="Recibo"
@@ -219,11 +228,15 @@ function AddBillForm({
   billTypes: BillType[];
   onSuccess: () => void;
 }) {
+  const { toast } = useToast();
   const boundAction = createBill.bind(null, tenantId);
   const [state, formAction, pending] = useActionState(
     async (prev: unknown, fd: FormData) => {
       const result = await boundAction(prev, fd);
-      if (!result.error) onSuccess();
+      if (!result.error) {
+        toast("Recibo guardado");
+        onSuccess();
+      }
       return result;
     },
     {}
@@ -244,11 +257,8 @@ function AddBillForm({
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        {/* Type */}
         <div className="space-y-1">
-          <label className="text-sm font-medium text-foreground">
-            Tipo de servicio
-          </label>
+          <label className="text-sm font-medium text-foreground">Tipo de servicio</label>
           <input
             name="typeName"
             type="text"
@@ -260,9 +270,7 @@ function AddBillForm({
             className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
           />
           <datalist id="bill-types-list">
-            {billTypes.map((bt) => (
-              <option key={bt.id} value={bt.name} />
-            ))}
+            {billTypes.map((bt) => <option key={bt.id} value={bt.name} />)}
             {!billTypes.find((bt) => bt.name === "Agua") && <option value="Agua" />}
             {!billTypes.find((bt) => bt.name === "Luz") && <option value="Luz" />}
             {!billTypes.find((bt) => bt.name === "Gas") && <option value="Gas" />}
@@ -270,11 +278,8 @@ function AddBillForm({
           </datalist>
         </div>
 
-        {/* Amount */}
         <div className="space-y-1">
-          <label className="text-sm font-medium text-foreground">
-            Monto (MXN, opcional)
-          </label>
+          <label className="text-sm font-medium text-foreground">Monto (MXN, opcional)</label>
           <input
             name="amountPesos"
             type="number"
@@ -285,7 +290,6 @@ function AddBillForm({
           />
         </div>
 
-        {/* Period month */}
         <div className="space-y-1">
           <label className="text-sm font-medium text-foreground">Mes</label>
           <select
@@ -300,7 +304,6 @@ function AddBillForm({
           </select>
         </div>
 
-        {/* Period year */}
         <div className="space-y-1">
           <label className="text-sm font-medium text-foreground">Año</label>
           <select
@@ -309,17 +312,12 @@ function AddBillForm({
             className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
           >
             <option value="">— Sin año —</option>
-            {YEARS.map((y) => (
-              <option key={y} value={y}>{y}</option>
-            ))}
+            {YEARS.map((y) => <option key={y} value={y}>{y}</option>)}
           </select>
         </div>
 
-        {/* Note */}
         <div className="sm:col-span-2 space-y-1">
-          <label className="text-sm font-medium text-foreground">
-            Nota (opcional)
-          </label>
+          <label className="text-sm font-medium text-foreground">Nota (opcional)</label>
           <input
             name="note"
             type="text"
@@ -328,7 +326,6 @@ function AddBillForm({
           />
         </div>
 
-        {/* Image upload */}
         <div className="sm:col-span-2 space-y-2">
           <label className="text-sm font-medium text-foreground">
             Imagen del recibo (opcional)

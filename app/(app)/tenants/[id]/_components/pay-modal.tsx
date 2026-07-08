@@ -1,0 +1,138 @@
+"use client";
+
+import { useTransition, useRef } from "react";
+import { markPaymentPaid } from "@/app/(app)/tenants/actions";
+import { formatMXN } from "@/lib/dates";
+
+const MONTH_NAMES_ES = [
+  "Enero","Febrero","Marzo","Abril","Mayo","Junio",
+  "Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre",
+];
+
+type Props = {
+  tenantId: string;
+  period: { year: number; month: number };
+  rentAmountCentavos: number;
+  lateFeeAmountCentavos: number;
+  isLate: boolean;
+  onClose: () => void;
+  onPaid: () => void;
+};
+
+export default function PayModal({
+  tenantId,
+  period,
+  rentAmountCentavos,
+  lateFeeAmountCentavos,
+  isLate,
+  onClose,
+  onPaid,
+}: Props) {
+  const [pending, startTransition] = useTransition();
+  const formRef = useRef<HTMLFormElement>(null);
+
+  const total = rentAmountCentavos + (isLate ? lateFeeAmountCentavos : 0);
+
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    const fd = new FormData(formRef.current!);
+    startTransition(async () => {
+      await markPaymentPaid(tenantId, period.year, period.month, null, fd);
+      onPaid();
+    });
+  }
+
+  return (
+    <div
+      className="fixed inset-0 z-50 bg-black/50 flex items-end sm:items-center justify-center p-0 sm:p-4"
+      onClick={onClose}
+    >
+      <div
+        className="bg-card border border-card-border rounded-t-2xl sm:rounded-2xl w-full sm:max-w-sm shadow-xl p-6 space-y-5"
+        onClick={(e) => e.stopPropagation()}
+      >
+        <div>
+          <p className="text-sm text-muted-foreground">Registrar pago</p>
+          <h3 className="text-base font-semibold text-foreground">
+            {MONTH_NAMES_ES[period.month - 1]} {period.year}
+          </h3>
+        </div>
+
+        {/* Amount breakdown */}
+        <div className="bg-muted rounded-xl p-4 space-y-2">
+          <div className="flex justify-between text-sm">
+            <span className="text-muted-foreground">Renta</span>
+            <span className="font-medium">{formatMXN(rentAmountCentavos)}</span>
+          </div>
+          {isLate && lateFeeAmountCentavos > 0 && (
+            <div className="flex justify-between text-sm">
+              <span className="text-red-600">Recargo por mora</span>
+              <span className="text-red-600 font-medium">+{formatMXN(lateFeeAmountCentavos)}</span>
+            </div>
+          )}
+          <div className="border-t border-card-border pt-2 flex justify-between">
+            <span className="text-sm font-semibold">Total</span>
+            <span className="font-bold">{formatMXN(total)}</span>
+          </div>
+        </div>
+
+        <form ref={formRef} onSubmit={handleSubmit} className="space-y-4">
+          <div className="space-y-1">
+            <label className="text-sm font-medium text-foreground">Método de pago</label>
+            <select
+              name="paymentMethod"
+              className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            >
+              <option value="efectivo">Efectivo</option>
+              <option value="transferencia">Transferencia</option>
+              <option value="deposito">Depósito bancario</option>
+              <option value="otro">Otro</option>
+            </select>
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-sm font-medium text-foreground">
+              Referencia <span className="text-muted-foreground font-normal">(opcional)</span>
+            </label>
+            <input
+              name="paymentReference"
+              type="text"
+              placeholder="Folio, concepto…"
+              className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+          </div>
+
+          <div className="space-y-1">
+            <label className="text-sm font-medium text-foreground">
+              Nota <span className="text-muted-foreground font-normal">(opcional)</span>
+            </label>
+            <input
+              name="note"
+              type="text"
+              placeholder="Observaciones…"
+              className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            />
+          </div>
+
+          <div className="flex gap-3 pt-1">
+            <button
+              type="button"
+              onClick={onClose}
+              disabled={pending}
+              className="flex-1 rounded-lg border border-card-border bg-background py-2.5 text-sm font-medium text-foreground hover:bg-muted transition-colors"
+            >
+              Cancelar
+            </button>
+            <button
+              type="submit"
+              disabled={pending}
+              className="flex-1 rounded-lg bg-primary text-white py-2.5 text-sm font-semibold hover:opacity-90 transition-opacity disabled:opacity-50"
+            >
+              {pending ? "Guardando…" : "Confirmar cobro"}
+            </button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

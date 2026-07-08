@@ -8,6 +8,7 @@ import PaymentCalendar from "./_components/payment-calendar";
 import RecibosTab from "./_components/recibos-tab";
 import ArchiveButton from "./_components/archive-button";
 import InviteLink from "./_components/invite-link";
+import ReminderButton from "./_components/reminder-button";
 import {
   allPeriodsFrom,
   formatMXN,
@@ -64,12 +65,21 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
         </div>
 
         <div className="flex-1 space-y-3">
-          <div className="flex items-start justify-between gap-4">
+          <div className="flex items-start justify-between gap-4 flex-wrap">
             <div>
               <h1 className="text-2xl font-bold text-foreground">{tenant.name}</h1>
               <p className="text-sm text-muted-foreground">{tenant.address}</p>
+              {tenant.phone && (
+                <a
+                  href={`tel:${tenant.phone}`}
+                  className="text-xs text-primary hover:underline mt-0.5 inline-block"
+                >
+                  {tenant.phone}
+                </a>
+              )}
             </div>
-            <div className="flex items-center gap-2 flex-shrink-0">
+            <div className="flex items-center gap-2 flex-wrap">
+              <ReminderButton tenantId={id} hasPhone={!!tenant.phone} />
               <Link
                 href={`/tenants/${id}/edit`}
                 className="text-sm border border-card-border rounded-lg px-3 py-1.5 text-foreground hover:bg-muted transition-colors"

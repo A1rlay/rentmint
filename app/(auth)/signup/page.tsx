@@ -1,7 +1,11 @@
 import Link from "next/link";
 import { signUp } from "@/app/(auth)/actions";
 
-export default function SignupPage() {
+type Props = { searchParams: Promise<{ error?: string }> };
+
+export default async function SignupPage({ searchParams }: Props) {
+  const { error } = await searchParams;
+
   return (
     <div className="min-h-screen flex items-center justify-center bg-muted px-4">
       <div className="w-full max-w-sm bg-card border border-card-border rounded-2xl shadow-sm p-8 space-y-6">
@@ -9,6 +13,12 @@ export default function SignupPage() {
           <h1 className="text-2xl font-bold text-foreground">RentMind</h1>
           <p className="text-sm text-muted-foreground">Crea tu cuenta de propietario</p>
         </div>
+
+        {error && (
+          <div className="rounded-lg bg-red-50 border border-red-200 text-red-700 px-4 py-3 text-sm">
+            {error}
+          </div>
+        )}
 
         <form action={signUp} className="space-y-4">
           <div className="space-y-1">

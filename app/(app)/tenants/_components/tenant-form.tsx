@@ -28,10 +28,7 @@ export default function TenantForm({ action, defaultValues }: Props) {
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="sm:col-span-2 space-y-1">
-          <label
-            htmlFor="name"
-            className="text-sm font-medium text-foreground"
-          >
+          <label htmlFor="name" className="text-sm font-medium text-foreground">
             Nombre completo
           </label>
           <input
@@ -46,10 +43,7 @@ export default function TenantForm({ action, defaultValues }: Props) {
         </div>
 
         <div className="sm:col-span-2 space-y-1">
-          <label
-            htmlFor="address"
-            className="text-sm font-medium text-foreground"
-          >
+          <label htmlFor="address" className="text-sm font-medium text-foreground">
             Dirección
           </label>
           <input
@@ -64,10 +58,22 @@ export default function TenantForm({ action, defaultValues }: Props) {
         </div>
 
         <div className="space-y-1">
-          <label
-            htmlFor="rentAmountPesos"
-            className="text-sm font-medium text-foreground"
-          >
+          <label htmlFor="phone" className="text-sm font-medium text-foreground">
+            Teléfono / WhatsApp{" "}
+            <span className="text-muted-foreground font-normal">(opcional)</span>
+          </label>
+          <input
+            id="phone"
+            name="phone"
+            type="tel"
+            defaultValue={defaultValues?.phone ?? ""}
+            className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            placeholder="55 1234 5678"
+          />
+        </div>
+
+        <div className="space-y-1">
+          <label htmlFor="rentAmountPesos" className="text-sm font-medium text-foreground">
             Renta mensual (MXN)
           </label>
           <input
@@ -84,10 +90,7 @@ export default function TenantForm({ action, defaultValues }: Props) {
         </div>
 
         <div className="space-y-1">
-          <label
-            htmlFor="rentSince"
-            className="text-sm font-medium text-foreground"
-          >
+          <label htmlFor="rentSince" className="text-sm font-medium text-foreground">
             Fecha de entrada
           </label>
           <input
@@ -101,10 +104,7 @@ export default function TenantForm({ action, defaultValues }: Props) {
         </div>
 
         <div className="space-y-1">
-          <label
-            htmlFor="lateFeePercent"
-            className="text-sm font-medium text-foreground"
-          >
+          <label htmlFor="lateFeePercent" className="text-sm font-medium text-foreground">
             Recargo por mora (%)
           </label>
           <input
@@ -114,19 +114,14 @@ export default function TenantForm({ action, defaultValues }: Props) {
             step="0.01"
             min="0"
             max="100"
-            defaultValue={
-              defaultValues ? String(defaultValues.lateFeePercent) : "0"
-            }
+            defaultValue={defaultValues ? String(defaultValues.lateFeePercent) : "0"}
             className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
             placeholder="5"
           />
         </div>
 
         <div className="space-y-1">
-          <label
-            htmlFor="lateFeeGraceDays"
-            className="text-sm font-medium text-foreground"
-          >
+          <label htmlFor="lateFeeGraceDays" className="text-sm font-medium text-foreground">
             Días de gracia antes del recargo
           </label>
           <input

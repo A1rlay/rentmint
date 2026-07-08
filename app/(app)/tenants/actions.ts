@@ -8,8 +8,16 @@ import { put, del } from "@vercel/blob";
 import { nanoid } from "nanoid";
 import { auth } from "@/lib/auth";
 import { dal } from "@/lib/dal";
-import { dueDateFor, computeLateFee, isLateFeeDue, todayMX } from "@/lib/dates";
-import { parseISO } from "date-fns";
+import {
+  dueDateFor,
+  computeLateFee,
+  isLateFeeDue,
+  parsePesosToCentavos,
+  todayMX,
+  formatMXN,
+  format,
+  parseISO,
+} from "@/lib/dates";
 
 async function getOwner() {
   const hdrs = await headers();
@@ -21,9 +29,8 @@ async function getOwner() {
 const TenantSchema = z.object({
   name: z.string().min(1, "El nombre es requerido").max(200),
   address: z.string().min(1, "La dirección es requerida").max(500),
-  rentAmountPesos: z
-    .string()
-    .regex(/^\d+(\.\d{1,2})?$/, "Monto inválido"),
+  phone: z.string().max(30).optional(),
+  rentAmountPesos: z.string().regex(/^\d+(\.\d{1,2})?$/, "Monto inválido"),
   rentSince: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida"),
   lateFeePercent: z
     .string()
@@ -42,6 +49,7 @@ export async function createTenant(
   const raw = {
     name: formData.get("name"),
     address: formData.get("address"),
+    phone: (formData.get("phone") as string) || undefined,
     rentAmountPesos: formData.get("rentAmountPesos"),
     rentSince: formData.get("rentSince"),
     lateFeePercent: formData.get("lateFeePercent") ?? "0",
@@ -49,9 +57,7 @@ export async function createTenant(
   };
 
   const parsed = TenantSchema.safeParse(raw);
-  if (!parsed.success) {
-    return { error: parsed.error.issues[0].message };
-  }
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const d = parsed.data;
   let photoUrl: string | undefined;
@@ -59,27 +65,22 @@ export async function createTenant(
 
   const photoFile = formData.get("photo") as File | null;
   if (photoFile && photoFile.size > 0) {
-    if (photoFile.size > 5 * 1024 * 1024) {
-      return { error: "La foto no puede exceder 5 MB" };
-    }
-    if (!["image/jpeg", "image/png", "image/webp"].includes(photoFile.type)) {
+    if (photoFile.size > 5 * 1024 * 1024) return { error: "La foto no puede exceder 5 MB" };
+    if (!["image/jpeg", "image/png", "image/webp"].includes(photoFile.type))
       return { error: "Formato de imagen inválido (JPEG, PNG o WebP)" };
-    }
 
     const ext = photoFile.type.split("/")[1];
-    const tmpId = nanoid(8);
-    const path = `tenants/${owner.id}/${tmpId}.${ext}`;
+    const path = `tenants/${owner.id}/${nanoid(8)}.${ext}`;
     const blob = await put(path, photoFile, { access: "public" });
     photoUrl = blob.url;
     photoBlobPath = blob.pathname;
   }
 
-  const rentAmountCentavos = Math.round(parseFloat(d.rentAmountPesos) * 100);
-
   const tenant = await scoped.tenants.create({
     name: d.name,
     address: d.address,
-    rentAmountCentavos,
+    phone: d.phone ?? null,
+    rentAmountCentavos: parsePesosToCentavos(d.rentAmountPesos),
     rentSince: d.rentSince,
     lateFeePercent: d.lateFeePercent,
     lateFeeGraceDays: d.lateFeeGraceDays,
@@ -105,6 +106,7 @@ export async function updateTenant(
   const raw = {
     name: formData.get("name"),
     address: formData.get("address"),
+    phone: (formData.get("phone") as string) || undefined,
     rentAmountPesos: formData.get("rentAmountPesos"),
     rentSince: formData.get("rentSince"),
     lateFeePercent: formData.get("lateFeePercent") ?? "0",
@@ -112,9 +114,7 @@ export async function updateTenant(
   };
 
   const parsed = TenantSchema.safeParse(raw);
-  if (!parsed.success) {
-    return { error: parsed.error.issues[0].message };
-  }
+  if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const d = parsed.data;
   let photoUrl = existing.photoUrl ?? undefined;
@@ -122,17 +122,11 @@ export async function updateTenant(
 
   const photoFile = formData.get("photo") as File | null;
   if (photoFile && photoFile.size > 0) {
-    if (photoFile.size > 5 * 1024 * 1024) {
-      return { error: "La foto no puede exceder 5 MB" };
-    }
-    if (!["image/jpeg", "image/png", "image/webp"].includes(photoFile.type)) {
+    if (photoFile.size > 5 * 1024 * 1024) return { error: "La foto no puede exceder 5 MB" };
+    if (!["image/jpeg", "image/png", "image/webp"].includes(photoFile.type))
       return { error: "Formato de imagen inválido (JPEG, PNG o WebP)" };
-    }
 
-    // Delete old blob if exists
-    if (existing.photoBlobPath) {
-      await del(existing.photoBlobPath).catch(() => {});
-    }
+    if (existing.photoBlobPath) await del(existing.photoBlobPath).catch(() => {});
 
     const ext = photoFile.type.split("/")[1];
     const path = `tenants/${owner.id}/${tenantId}.${ext}`;
@@ -141,12 +135,11 @@ export async function updateTenant(
     photoBlobPath = blob.pathname;
   }
 
-  const rentAmountCentavos = Math.round(parseFloat(d.rentAmountPesos) * 100);
-
   await scoped.tenants.update(tenantId, {
     name: d.name,
     address: d.address,
-    rentAmountCentavos,
+    phone: d.phone ?? null,
+    rentAmountCentavos: parsePesosToCentavos(d.rentAmountPesos),
     rentSince: d.rentSince,
     lateFeePercent: d.lateFeePercent,
     lateFeeGraceDays: d.lateFeeGraceDays,
@@ -162,9 +155,23 @@ export async function updateTenant(
 export async function archiveTenant(tenantId: string): Promise<void> {
   const owner = await getOwner();
   const scoped = dal(owner.id);
+
+  // Delete photo blob (B7)
+  const existing = await scoped.tenants.get(tenantId);
+  if (existing?.photoBlobPath) await del(existing.photoBlobPath).catch(() => {});
+
   await scoped.tenants.archive(tenantId);
   revalidatePath("/dashboard");
   redirect("/dashboard");
+}
+
+export async function restoreTenant(tenantId: string): Promise<{ ok: boolean }> {
+  const owner = await getOwner();
+  const scoped = dal(owner.id);
+  const ok = await scoped.tenants.restore(tenantId);
+  revalidatePath("/tenants/archived");
+  revalidatePath("/dashboard");
+  return { ok };
 }
 
 export async function markPaymentPaid(
@@ -180,14 +187,15 @@ export async function markPaymentPaid(
   const t = await scoped.tenants.get(tenantId);
   if (!t) return { ok: false, error: "Inquilino no encontrado" };
 
-  const today = todayMX();
   const dueDate = dueDateFor(t.rentSince, year, month);
   const isLate = isLateFeeDue(dueDate, t.lateFeeGraceDays ?? 0);
   const lateFeeAmount = isLate
     ? computeLateFee(t.rentAmountCentavos, t.lateFeePercent ?? "0")
     : 0;
 
-  const noteValue = formData.get("note") as string | null;
+  const noteValue = (formData.get("note") as string | null) || null;
+  const paymentMethod = (formData.get("paymentMethod") as string | null) || null;
+  const paymentReference = (formData.get("paymentReference") as string | null) || null;
 
   await scoped.payments.upsert({
     tenantId,
@@ -199,7 +207,9 @@ export async function markPaymentPaid(
     paidAt: new Date(),
     lateFeeAmountCentavos: lateFeeAmount,
     lateFeePercent: t.lateFeePercent ?? "0",
-    note: noteValue ?? null,
+    paymentMethod,
+    paymentReference,
+    note: noteValue,
   });
 
   revalidatePath(`/tenants/${tenantId}`);
@@ -238,11 +248,34 @@ export async function generateInviteLink(
   const expiresAt = new Date();
   expiresAt.setDate(expiresAt.getDate() + 30);
 
-  await scoped.tenants.update(tenantId, {
-    inviteToken: token,
-    inviteExpiresAt: expiresAt,
-  });
+  await scoped.tenants.update(tenantId, { inviteToken: token, inviteExpiresAt: expiresAt });
 
   revalidatePath(`/tenants/${tenantId}`);
   return { token };
+}
+
+export async function getWhatsAppReminderUrl(
+  tenantId: string
+): Promise<{ url?: string; error?: string }> {
+  const owner = await getOwner();
+  const scoped = dal(owner.id);
+
+  const t = await scoped.tenants.get(tenantId);
+  if (!t) return { error: "Inquilino no encontrado" };
+  if (!t.phone) return { error: "El inquilino no tiene número de teléfono registrado" };
+
+  const today = todayMX();
+  const [todayYear, todayMonth] = today.split("-").map(Number);
+  const dueDate = dueDateFor(t.rentSince, todayYear, todayMonth);
+  const dueDateLabel = format(parseISO(dueDate), "d 'de' MMMM yyyy");
+  const total = formatMXN(t.rentAmountCentavos);
+  const portalUrl =
+    t.inviteToken && t.inviteExpiresAt && t.inviteExpiresAt > new Date()
+      ? `\n\nVe tu historial de pagos: ${process.env.NEXT_PUBLIC_APP_URL ?? ""}/portal/${t.inviteToken}`
+      : "";
+
+  const message = `Hola ${t.name},\n\nEste es un recordatorio de que tu renta de ${total} vence el ${dueDateLabel}.\n\nCualquier duda estoy a tus órdenes.${portalUrl}`;
+  const phone = t.phone.replace(/\D/g, "");
+
+  return { url: `https://wa.me/${phone}?text=${encodeURIComponent(message)}` };
 }

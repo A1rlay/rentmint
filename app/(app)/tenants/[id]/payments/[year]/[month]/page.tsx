@@ -17,9 +17,16 @@ type Props = {
 };
 
 const MONTH_NAMES_ES = [
-  "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
-  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
+  "Enero","Febrero","Marzo","Abril","Mayo","Junio",
+  "Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre",
 ];
+
+const METHOD_LABELS: Record<string, string> = {
+  efectivo: "Efectivo",
+  transferencia: "Transferencia bancaria",
+  deposito: "Depósito bancario",
+  otro: "Otro",
+};
 
 export default async function PaymentDetailPage({ params }: Props) {
   const { id, year: yearStr, month: monthStr } = await params;
@@ -61,15 +68,24 @@ export default async function PaymentDetailPage({ params }: Props) {
         </Link>
       </div>
 
-      <div>
-        <h1 className="text-2xl font-bold text-foreground">
-          {MONTH_NAMES_ES[month - 1]} {year}
-        </h1>
-        <p className="text-sm text-muted-foreground">Detalle de pago</p>
+      <div className="flex items-start justify-between gap-4">
+        <div>
+          <h1 className="text-2xl font-bold text-foreground">
+            {MONTH_NAMES_ES[month - 1]} {year}
+          </h1>
+          <p className="text-sm text-muted-foreground">Detalle de pago</p>
+        </div>
+        {isPaid && (
+          <Link
+            href={`/tenants/${id}/payments/${year}/${month}/recibo`}
+            className="text-sm border border-card-border rounded-lg px-3 py-1.5 text-foreground hover:bg-muted transition-colors flex-shrink-0"
+          >
+            🖨 Recibo
+          </Link>
+        )}
       </div>
 
       <div className="bg-card border border-card-border rounded-xl p-6 space-y-4">
-        {/* Status badge */}
         <div className="flex items-center justify-between">
           <span className="text-sm text-muted-foreground">Estado</span>
           {isPaid ? (
@@ -98,13 +114,10 @@ export default async function PaymentDetailPage({ params }: Props) {
         <Row label="Fecha de vencimiento" value={format(parseISO(dueDate), "d 'de' MMMM yyyy")} />
         <Row label="Renta esperada" value={formatMXN(payment?.expectedAmountCentavos ?? tenant.rentAmountCentavos)} />
 
-        {/* Late fee */}
         {(isLate || (payment && Number(payment.lateFeeAmountCentavos) > 0)) && (
           <Row
             label={`Recargo por mora (${payment?.lateFeePercent ?? tenant.lateFeePercent}%)`}
-            value={formatMXN(
-              payment?.lateFeeAmountCentavos ?? computedLateFee
-            )}
+            value={formatMXN(payment?.lateFeeAmountCentavos ?? computedLateFee)}
             highlight
           />
         )}
@@ -112,15 +125,20 @@ export default async function PaymentDetailPage({ params }: Props) {
         {isPaid && (
           <>
             <hr className="border-card-border" />
-            <Row
-              label="Monto cobrado"
-              value={formatMXN(payment!.paidAmountCentavos ?? 0)}
-              strong
-            />
+            <Row label="Monto cobrado" value={formatMXN(payment!.paidAmountCentavos ?? 0)} strong />
             <Row
               label="Fecha de pago"
               value={format(new Date(payment!.paidAt!), "d 'de' MMMM yyyy, HH:mm")}
             />
+            {payment?.paymentMethod && (
+              <Row
+                label="Método de pago"
+                value={METHOD_LABELS[payment.paymentMethod] ?? payment.paymentMethod}
+              />
+            )}
+            {payment?.paymentReference && (
+              <Row label="Referencia" value={payment.paymentReference} />
+            )}
           </>
         )}
 

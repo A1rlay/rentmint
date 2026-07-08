@@ -57,6 +57,23 @@ export function dal(ownerId: string) {
           .returning();
         return rows.length > 0;
       },
+
+      async restore(id: string): Promise<boolean> {
+        const rows = await db
+          .update(tenant)
+          .set({ active: true, archivedAt: null, updatedAt: new Date() })
+          .where(and(eq(tenant.id, id), eq(tenant.ownerId, ownerId)))
+          .returning();
+        return rows.length > 0;
+      },
+
+      async listArchived(): Promise<Tenant[]> {
+        return db
+          .select()
+          .from(tenant)
+          .where(and(eq(tenant.ownerId, ownerId), eq(tenant.active, false)))
+          .orderBy(desc(tenant.archivedAt));
+      },
     },
 
     payments: {
@@ -97,6 +114,8 @@ export function dal(ownerId: string) {
               paidAt: data.paidAt,
               lateFeeAmountCentavos: data.lateFeeAmountCentavos,
               lateFeePercent: data.lateFeePercent,
+              paymentMethod: data.paymentMethod,
+              paymentReference: data.paymentReference,
               note: data.note,
               updatedAt: new Date(),
             },

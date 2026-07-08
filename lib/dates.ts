@@ -80,7 +80,6 @@ export function isLateFeeDue(
 ): boolean {
   const today = parseISO(checkDate ?? todayMX());
   const due = parseISO(dueDateStr);
-  const graceDeadline = addMonths(due, 0); // start from due
   const deadline = new Date(due);
   deadline.setDate(deadline.getDate() + graceDays);
   return isAfter(today, deadline);
