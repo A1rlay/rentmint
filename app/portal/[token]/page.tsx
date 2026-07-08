@@ -53,12 +53,12 @@ export default async function PortalPage({ params }: Props) {
   }
 
   const color = nextDueDate ? collectionColor(nextDueDate) : "green";
-  const colorMap = {
-    green: { bg: "bg-green-50 border-green-200", text: "text-green-700", badge: "bg-green-100 text-green-800 border-green-200" },
-    yellow: { bg: "bg-yellow-50 border-yellow-200", text: "text-yellow-700", badge: "bg-yellow-100 text-yellow-800 border-yellow-200" },
-    red: { bg: "bg-red-50 border-red-200", text: "text-red-700", badge: "bg-red-100 text-red-800 border-red-200" },
+  const portalCards = {
+    green: { bg: "portal-card-green", text: "portal-text-green", badge: "badge-paid" },
+    yellow: { bg: "portal-card-yellow", text: "portal-text-yellow", badge: "badge-warning" },
+    red: { bg: "portal-card-red", text: "portal-text-red", badge: "badge-overdue" },
   };
-  const c = colorMap[color];
+  const c = portalCards[color];
 
   // Group bills by type
   const billsByType = new Map<string, typeof bills>();
@@ -119,7 +119,7 @@ export default async function PortalPage({ params }: Props) {
                 </p>
               )}
               {!nextDueDate && (
-                <p className="text-sm text-green-700 mt-0.5">¡Todo al corriente!</p>
+                <p className="text-sm portal-text-green mt-0.5">¡Todo al corriente!</p>
               )}
             </div>
             <div className={`text-3xl px-4 py-2 rounded-xl border font-bold ${c.badge}`}>
@@ -158,15 +158,13 @@ export default async function PortalPage({ params }: Props) {
                     : false;
                   const overdue = !payment?.paidAt && dueDate <= today;
 
-                  let bg = "bg-muted border-card-border text-muted-foreground";
+                  let bg = "cell-upcoming text-muted-foreground";
                   let icon = "–";
                   if (payment?.paidAt) {
-                    bg = isLate
-                      ? "bg-orange-100 border-orange-300 text-orange-700"
-                      : "bg-green-100 border-green-300 text-green-700";
+                    bg = isLate ? "cell-late" : "cell-paid";
                     icon = "✓";
                   } else if (overdue) {
-                    bg = "bg-red-100 border-red-300 text-red-700";
+                    bg = "cell-overdue";
                     icon = "!";
                   }
 
@@ -203,17 +201,22 @@ export default async function PortalPage({ params }: Props) {
 
           {/* Legend */}
           <div className="flex flex-wrap gap-3 pt-1 text-xs">
-            <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-green-200 border border-green-300 inline-block" /> Pagado a tiempo</span>
-            <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-orange-200 border border-orange-300 inline-block" /> Pagado con retraso</span>
-            <span className="flex items-center gap-1"><span className="w-3 h-3 rounded bg-red-200 border border-red-300 inline-block" /> Vencido</span>
+            <span className="flex items-center gap-1"><span className="w-3 h-3 rounded border legend-dot-paid inline-block" /> Pagado a tiempo</span>
+            <span className="flex items-center gap-1"><span className="w-3 h-3 rounded border legend-dot-late inline-block" /> Pagado con retraso</span>
+            <span className="flex items-center gap-1"><span className="w-3 h-3 rounded border legend-dot-overdue inline-block" /> Vencido</span>
           </div>
         </div>
 
-        {/* Recibos */}
-        {bills.length > 0 && (
-          <div className="bg-card border border-card-border rounded-xl p-5 space-y-4">
-            <h2 className="font-semibold text-foreground">Recibos de servicios</h2>
-            {Array.from(billsByType.entries()).map(([typeName, typeBills]) => (
+        {/* Recibos — always visible */}
+        <div className="bg-card border border-card-border rounded-xl p-5 space-y-4">
+          <h2 className="font-semibold text-foreground">Recibos de servicios</h2>
+          {bills.length === 0 ? (
+            <div className="text-center py-8 text-muted-foreground">
+              <p className="text-3xl mb-2">🧾</p>
+              <p className="text-sm">Sin recibos registrados</p>
+            </div>
+          ) : (
+            Array.from(billsByType.entries()).map(([typeName, typeBills]) => (
               <div key={typeName} className="space-y-2">
                 <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
                   {typeName}
@@ -230,9 +233,7 @@ export default async function PortalPage({ params }: Props) {
                     >
                       <span
                         className={`w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold flex-shrink-0 ${
-                          b.paid
-                            ? "bg-green-100 text-green-700"
-                            : "bg-yellow-50 text-yellow-700"
+                          b.paid ? "bill-icon-paid" : "bill-icon-pending"
                         }`}
                       >
                         {b.paid ? "✓" : "–"}
@@ -249,9 +250,7 @@ export default async function PortalPage({ params }: Props) {
                           )}
                           <span
                             className={`text-xs px-2 py-0.5 rounded-full border ${
-                              b.paid
-                                ? "bg-green-100 text-green-700 border-green-200"
-                                : "bg-yellow-50 text-yellow-700 border-yellow-200"
+                              b.paid ? "badge-paid" : "badge-warning"
                             }`}
                           >
                             {b.paid ? "Pagado" : "Pendiente"}
@@ -275,9 +274,9 @@ export default async function PortalPage({ params }: Props) {
                   );
                 })}
               </div>
-            ))}
-          </div>
-        )}
+            ))
+          )}
+        </div>
 
         <p className="text-center text-xs text-muted-foreground pb-4">
           Este enlace es exclusivo para ti · RentMind

@@ -110,6 +110,7 @@ export function dal(ownerId: string) {
           .onConflictDoUpdate({
             target: [rentPayment.tenantId, rentPayment.periodYear, rentPayment.periodMonth],
             set: {
+              expectedAmountCentavos: data.expectedAmountCentavos,
               paidAmountCentavos: data.paidAmountCentavos,
               paidAt: data.paidAt,
               lateFeeAmountCentavos: data.lateFeeAmountCentavos,

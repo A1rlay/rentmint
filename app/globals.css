@@ -21,7 +21,7 @@
   --foreground: #f1f5f9;
   --card: #1e293b;
   --card-border: #334155;
-  --muted: #1e293b;
+  --muted: #162032;
   --muted-foreground: #94a3b8;
   --primary: #3b82f6;
   --primary-foreground: #ffffff;
@@ -52,7 +52,87 @@ body {
   -webkit-font-smoothing: antialiased;
 }
 
-/* Toast animation */
+/* ── Semantic text utilities ────────────────────────────────────────────── */
+
+.text-success { color: var(--success); }
+.text-warning { color: var(--warning); }
+
+/* ── Calendar cells — bg, border, AND inherited text color ──────────────── */
+
+.cell-paid    { background-color: #dcfce7; border-color: #86efac; color: #166534; }
+.cell-late    { background-color: #ffedd5; border-color: #fdba74; color: #9a3412; }
+.cell-overdue { background-color: #fef2f2; border-color: #fca5a5; color: #991b1b; }
+.cell-upcoming { background-color: var(--muted); border-color: var(--card-border); }
+
+[data-theme="dark"] .cell-paid    { background-color: rgba(22,101,52,.22);  border-color: rgba(134,239,172,.3);  color: #86efac; }
+[data-theme="dark"] .cell-late    { background-color: rgba(154,52,18,.22);  border-color: rgba(253,186,116,.3);  color: #fdba74; }
+[data-theme="dark"] .cell-overdue { background-color: rgba(153,27,27,.22);  border-color: rgba(252,165,165,.3);  color: #fca5a5; }
+
+/* ── Legend dots ────────────────────────────────────────────────────────── */
+
+.legend-dot-paid    { background-color: #bbf7d0; border-color: #86efac; }
+.legend-dot-late    { background-color: #fed7aa; border-color: #fdba74; }
+.legend-dot-overdue { background-color: #fecaca; border-color: #fca5a5; }
+
+[data-theme="dark"] .legend-dot-paid    { background-color: rgba(22,101,52,.3);  border-color: rgba(134,239,172,.5); }
+[data-theme="dark"] .legend-dot-late    { background-color: rgba(154,52,18,.3);  border-color: rgba(253,186,116,.5); }
+[data-theme="dark"] .legend-dot-overdue { background-color: rgba(153,27,27,.3);  border-color: rgba(252,165,165,.5); }
+
+/* ── Status badges (bg + text + border-color; pair with Tailwind `border`) ── */
+
+.badge-paid    { background-color: #dcfce7; color: #166534; border-color: #bbf7d0; }
+.badge-late    { background-color: #ffedd5; color: #9a3412; border-color: #fed7aa; }
+.badge-overdue { background-color: #fef2f2; color: #991b1b; border-color: #fecaca; }
+.badge-warning { background-color: #fefce8; color: #854d0e; border-color: #fef08a; }
+.badge-pending { background-color: var(--muted); color: var(--muted-foreground); border-color: var(--card-border); }
+
+[data-theme="dark"] .badge-paid    { background-color: rgba(22,101,52,.22);  color: #86efac; border-color: rgba(134,239,172,.35); }
+[data-theme="dark"] .badge-late    { background-color: rgba(154,52,18,.22);  color: #fdba74; border-color: rgba(253,186,116,.35); }
+[data-theme="dark"] .badge-overdue { background-color: rgba(153,27,27,.22);  color: #fca5a5; border-color: rgba(252,165,165,.35); }
+[data-theme="dark"] .badge-warning { background-color: rgba(133,77,14,.22);  color: #fde047; border-color: rgba(253,224,71,.35); }
+
+/* ── Alert banners ──────────────────────────────────────────────────────── */
+
+.alert-error   { background-color: #fef2f2; color: #991b1b; border-color: #fecaca; }
+.alert-warning { background-color: #fefce8; color: #854d0e; border-color: #fef08a; }
+
+[data-theme="dark"] .alert-error   { background-color: rgba(153,27,27,.22);  color: #fca5a5; border-color: rgba(252,165,165,.35); }
+[data-theme="dark"] .alert-warning { background-color: rgba(133,77,14,.22);  color: #fde047; border-color: rgba(253,224,71,.35); }
+
+/* ── Card left-border status accents ────────────────────────────────────── */
+
+.accent-green  { border-left: 4px solid #22c55e; }
+.accent-yellow { border-left: 4px solid #eab308; }
+.accent-red    { border-left: 4px solid #ef4444; }
+
+/* ── Portal status card ─────────────────────────────────────────────────── */
+
+.portal-card-green  { background-color: #f0fdf4; border-color: #bbf7d0; }
+.portal-card-yellow { background-color: #fefce8; border-color: #fef08a; }
+.portal-card-red    { background-color: #fef2f2; border-color: #fecaca; }
+
+.portal-text-green  { color: #15803d; }
+.portal-text-yellow { color: #a16207; }
+.portal-text-red    { color: #b91c1c; }
+
+[data-theme="dark"] .portal-card-green  { background-color: rgba(22,101,52,.18);  border-color: rgba(134,239,172,.3); }
+[data-theme="dark"] .portal-card-yellow { background-color: rgba(133,77,14,.18);  border-color: rgba(253,224,71,.3); }
+[data-theme="dark"] .portal-card-red    { background-color: rgba(153,27,27,.18);  border-color: rgba(252,165,165,.3); }
+
+[data-theme="dark"] .portal-text-green  { color: #86efac; }
+[data-theme="dark"] .portal-text-yellow { color: #fde047; }
+[data-theme="dark"] .portal-text-red    { color: #fca5a5; }
+
+/* ── Bill paid icon dot ─────────────────────────────────────────────────── */
+
+.bill-icon-paid    { background-color: #dcfce7; color: #15803d; }
+.bill-icon-pending { background-color: #fefce8; color: #a16207; }
+
+[data-theme="dark"] .bill-icon-paid    { background-color: rgba(22,101,52,.22);  color: #86efac; }
+[data-theme="dark"] .bill-icon-pending { background-color: rgba(133,77,14,.22);  color: #fde047; }
+
+/* ── Toast animation ────────────────────────────────────────────────────── */
+
 @keyframes toast-in {
   from { opacity: 0; transform: translateY(6px) scale(0.97); }
   to   { opacity: 1; transform: translateY(0)   scale(1); }

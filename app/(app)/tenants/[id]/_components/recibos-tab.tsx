@@ -158,9 +158,7 @@ function BillRow({ bill, tenantId }: { bill: BillWithType; tenantId: string }) {
             )}
             <span
               className={`text-xs px-2 py-0.5 rounded-full border ${
-                bill.paid
-                  ? "bg-green-100 text-green-700 border-green-200"
-                  : "bg-yellow-50 text-yellow-700 border-yellow-200"
+                bill.paid ? "badge-paid" : "badge-warning"
               }`}
             >
               {bill.paid ? "Pagado" : "Pendiente"}
@@ -251,7 +249,7 @@ function AddBillForm({
       className="bg-muted border border-card-border rounded-xl p-5 space-y-4"
     >
       {state?.error && (
-        <div className="rounded-lg bg-red-50 border border-red-200 text-red-700 px-4 py-2 text-sm">
+        <div className="rounded-lg border alert-error px-4 py-2 text-sm">
           {state.error}
         </div>
       )}

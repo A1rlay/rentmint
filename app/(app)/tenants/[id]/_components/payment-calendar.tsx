@@ -89,9 +89,9 @@ export default function PaymentCalendar({ tenantId, tenant, periods, paymentMap 
       ))}
 
       <div className="flex flex-wrap gap-3 pt-2 text-xs">
-        <LegendItem color="bg-green-200 border-green-300" label="Pagado a tiempo" />
-        <LegendItem color="bg-orange-200 border-orange-300" label="Pagado con retraso" />
-        <LegendItem color="bg-red-200 border-red-300" label="Vencido sin pagar" />
+        <LegendItem color="legend-dot-paid" label="Pagado a tiempo" />
+        <LegendItem color="legend-dot-late" label="Pagado con retraso" />
+        <LegendItem color="legend-dot-overdue" label="Vencido sin pagar" />
         <LegendItem color="bg-muted border-card-border" label="Pendiente" />
       </div>
     </div>
@@ -119,10 +119,10 @@ type CellProps = {
 };
 
 const stateBg: Record<CellState, string> = {
-  "paid-on-time":    "bg-green-100 border-green-300",
-  "paid-late":       "bg-orange-100 border-orange-300",
-  "unpaid-overdue":  "bg-red-50 border-red-300",
-  "unpaid-upcoming": "bg-muted border-card-border",
+  "paid-on-time":    "cell-paid",
+  "paid-late":       "cell-late",
+  "unpaid-overdue":  "cell-overdue",
+  "unpaid-upcoming": "cell-upcoming",
 };
 
 const stateIcon: Record<CellState, string> = {
@@ -130,13 +130,6 @@ const stateIcon: Record<CellState, string> = {
   "paid-late":       "✓",
   "unpaid-overdue":  "!",
   "unpaid-upcoming": "–",
-};
-
-const stateIconColor: Record<CellState, string> = {
-  "paid-on-time":    "text-green-700",
-  "paid-late":       "text-orange-700",
-  "unpaid-overdue":  "text-red-600",
-  "unpaid-upcoming": "text-muted-foreground",
 };
 
 function CalendarCell({
@@ -191,11 +184,11 @@ function CalendarCell({
           className="flex flex-col items-center pt-3 pb-2 px-2 hover:opacity-80 transition-opacity"
         >
           <span className="text-xs font-semibold text-foreground">{monthLabel}</span>
-          <span className={`text-xl font-bold mt-0.5 ${stateIconColor[state]}`}>
+          <span className="text-xl font-bold mt-0.5">
             {stateIcon[state]}
           </span>
           {showLateFee && (
-            <span className="text-xs text-red-600 font-medium mt-0.5">
+            <span className="text-xs font-medium mt-0.5">
               +{formatMXN(lateFeeDisplay)}
             </span>
           )}
@@ -216,7 +209,7 @@ function CalendarCell({
               type="button"
               onClick={handleUnmark}
               disabled={pending}
-              className="w-full text-xs font-medium rounded-md py-1 bg-black/5 text-foreground hover:bg-black/10 transition-colors disabled:opacity-50"
+              className="w-full text-xs font-medium rounded-md py-1 bg-foreground/5 text-foreground hover:bg-foreground/10 transition-colors disabled:opacity-50"
             >
               {pending ? "…" : "Revertir"}
             </button>

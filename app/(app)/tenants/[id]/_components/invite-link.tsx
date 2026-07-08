@@ -80,7 +80,7 @@ export default function InviteLink({ tenantId, currentToken, expiresAt }: Props)
       )}
 
       {token && isExpired && (
-        <p className="text-xs text-yellow-700 bg-yellow-50 border border-yellow-200 rounded-lg px-3 py-2">
+        <p className="text-xs border alert-warning rounded-lg px-3 py-2">
           El enlace expiró. Haz clic en "Regenerar" para crear uno nuevo.
         </p>
       )}

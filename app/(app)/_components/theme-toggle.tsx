@@ -21,7 +21,7 @@ export default function ThemeToggle() {
       type="button"
       onClick={toggle}
       title={dark ? "Modo claro" : "Modo oscuro"}
-      className="text-muted-foreground hover:text-foreground transition-colors text-base leading-none"
+      className="cursor-pointer text-muted-foreground hover:text-foreground transition-colors text-base leading-none"
       aria-label="Cambiar tema"
     >
       {dark ? "☀️" : "🌙"}

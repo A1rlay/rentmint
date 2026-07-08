@@ -91,19 +91,17 @@ export default async function PaymentDetailPage({ params }: Props) {
           {isPaid ? (
             <span
               className={`text-xs font-semibold px-3 py-1 rounded-full border ${
-                paidOnTime
-                  ? "bg-green-100 text-green-800 border-green-200"
-                  : "bg-orange-100 text-orange-800 border-orange-200"
+                paidOnTime ? "badge-paid" : "badge-late"
               }`}
             >
               {paidOnTime ? "Pagado a tiempo" : "Pagado con retraso"}
             </span>
           ) : isLate ? (
-            <span className="text-xs font-semibold px-3 py-1 rounded-full border bg-red-100 text-red-800 border-red-200">
+            <span className="text-xs font-semibold px-3 py-1 rounded-full border badge-overdue">
               Vencido
             </span>
           ) : (
-            <span className="text-xs font-semibold px-3 py-1 rounded-full border bg-muted text-muted-foreground border-card-border">
+            <span className="text-xs font-semibold px-3 py-1 rounded-full border badge-pending">
               Pendiente
             </span>
           )}

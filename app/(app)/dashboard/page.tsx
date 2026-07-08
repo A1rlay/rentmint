@@ -56,14 +56,14 @@ function getNextCollectionInfo(
 }
 
 const colorClasses: Record<string, string> = {
-  green: "bg-green-100 text-green-800 border-green-200",
-  yellow: "bg-yellow-100 text-yellow-800 border-yellow-200",
-  red: "bg-red-100 text-red-800 border-red-200",
+  green: "badge-paid",
+  yellow: "badge-warning",
+  red: "badge-overdue",
 };
 const cardBorderClasses: Record<string, string> = {
-  green: "border-l-4 border-l-green-500",
-  yellow: "border-l-4 border-l-yellow-500",
-  red: "border-l-4 border-l-red-500",
+  green: "accent-green",
+  yellow: "accent-yellow",
+  red: "accent-red",
 };
 
 type Props = {
@@ -305,8 +305,8 @@ function SummaryCard({
   accent: "green" | "red" | "neutral";
 }) {
   const accentClass = {
-    green: "text-green-700",
-    red: "text-red-600",
+    green: "text-success",
+    red: "text-destructive",
     neutral: "text-foreground",
   }[accent];
 
