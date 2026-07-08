@@ -39,7 +39,7 @@ export async function changePassword(formData: FormData) {
   try {
     const hdrs = await headers();
     await auth.api.changePassword({
-      body: { currentPassword, newPassword, revokeOtherSessions: false },
+      body: { currentPassword, newPassword, revokeOtherSessions: true },
       headers: hdrs,
     });
   } catch (e) {

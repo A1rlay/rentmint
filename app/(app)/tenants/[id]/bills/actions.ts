@@ -6,6 +6,8 @@ import { put, del } from "@vercel/blob";
 import { nanoid } from "nanoid";
 import { auth } from "@/lib/auth";
 import { dal } from "@/lib/dal";
+import { parsePesosToCentavos } from "@/lib/dates";
+import { checkMagicBytes } from "@/lib/uploads";
 
 async function getOwner() {
   const hdrs = await headers();
@@ -41,9 +43,7 @@ export async function createBill(
   }
 
   const amountCentavos =
-    amountRaw && amountRaw.trim()
-      ? Math.round(parseFloat(amountRaw.replace(/[$,\sMXN]/g, "")) * 100)
-      : null;
+    amountRaw && amountRaw.trim() ? parsePesosToCentavos(amountRaw) : null;
 
   if (amountCentavos !== null && isNaN(amountCentavos)) {
     return { error: "Monto inválido" };
@@ -60,8 +60,12 @@ export async function createBill(
     if (imageFile.size > 10 * 1024 * 1024) {
       return { error: "La imagen no puede exceder 10 MB" };
     }
-    if (!["image/jpeg", "image/png", "image/webp", "application/pdf"].includes(imageFile.type)) {
+    const allowedBillTypes = ["image/jpeg", "image/png", "image/webp", "application/pdf"];
+    if (!allowedBillTypes.includes(imageFile.type)) {
       return { error: "Formato inválido (JPEG, PNG, WebP o PDF)" };
+    }
+    if (!(await checkMagicBytes(imageFile, allowedBillTypes))) {
+      return { error: "El archivo no es una imagen o PDF válido" };
     }
 
     const ext = imageFile.type === "application/pdf" ? "pdf" : imageFile.type.split("/")[1];

@@ -52,7 +52,13 @@ export function dal(ownerId: string) {
       async archive(id: string): Promise<boolean> {
         const rows = await db
           .update(tenant)
-          .set({ active: false, archivedAt: new Date(), updatedAt: new Date() })
+          .set({
+            active: false,
+            archivedAt: new Date(),
+            updatedAt: new Date(),
+            inviteToken: null,
+            inviteExpiresAt: null,
+          })
           .where(and(eq(tenant.id, id), eq(tenant.ownerId, ownerId)))
           .returning();
         return rows.length > 0;
@@ -264,7 +270,7 @@ export async function getPortalByToken(token: string): Promise<PortalData | null
     })
     .from(tenant)
     .innerJoin(user, eq(tenant.ownerId, user.id))
-    .where(eq(tenant.inviteToken, token))
+    .where(and(eq(tenant.inviteToken, token), eq(tenant.active, true)))
     .limit(1);
 
   if (!rows[0]) return null;

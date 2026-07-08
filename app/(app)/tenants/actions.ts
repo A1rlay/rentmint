@@ -8,6 +8,7 @@ import { put, del } from "@vercel/blob";
 import { nanoid } from "nanoid";
 import { auth } from "@/lib/auth";
 import { dal } from "@/lib/dal";
+import { checkMagicBytes } from "@/lib/uploads";
 import {
   dueDateFor,
   computeLateFee,
@@ -66,8 +67,11 @@ export async function createTenant(
   const photoFile = formData.get("photo") as File | null;
   if (photoFile && photoFile.size > 0) {
     if (photoFile.size > 5 * 1024 * 1024) return { error: "La foto no puede exceder 5 MB" };
-    if (!["image/jpeg", "image/png", "image/webp"].includes(photoFile.type))
+    const allowedPhotoTypes = ["image/jpeg", "image/png", "image/webp"];
+    if (!allowedPhotoTypes.includes(photoFile.type))
       return { error: "Formato de imagen inválido (JPEG, PNG o WebP)" };
+    if (!(await checkMagicBytes(photoFile, allowedPhotoTypes)))
+      return { error: "El archivo no es una imagen válida" };
 
     const ext = photoFile.type.split("/")[1];
     const path = `tenants/${owner.id}/${nanoid(8)}.${ext}`;
@@ -123,8 +127,11 @@ export async function updateTenant(
   const photoFile = formData.get("photo") as File | null;
   if (photoFile && photoFile.size > 0) {
     if (photoFile.size > 5 * 1024 * 1024) return { error: "La foto no puede exceder 5 MB" };
-    if (!["image/jpeg", "image/png", "image/webp"].includes(photoFile.type))
+    const allowedPhotoTypes = ["image/jpeg", "image/png", "image/webp"];
+    if (!allowedPhotoTypes.includes(photoFile.type))
       return { error: "Formato de imagen inválido (JPEG, PNG o WebP)" };
+    if (!(await checkMagicBytes(photoFile, allowedPhotoTypes)))
+      return { error: "El archivo no es una imagen válida" };
 
     if (existing.photoBlobPath) await del(existing.photoBlobPath).catch(() => {});
 
@@ -181,6 +188,11 @@ export async function markPaymentPaid(
   _prev: unknown,
   formData: FormData
 ): Promise<{ ok: boolean; error?: string }> {
+  if (!Number.isInteger(year) || year < 2000 || year > 2100)
+    return { ok: false, error: "Período inválido" };
+  if (!Number.isInteger(month) || month < 1 || month > 12)
+    return { ok: false, error: "Período inválido" };
+
   const owner = await getOwner();
   const scoped = dal(owner.id);
 
@@ -193,9 +205,14 @@ export async function markPaymentPaid(
     ? computeLateFee(t.rentAmountCentavos, t.lateFeePercent ?? "0")
     : 0;
 
-  const noteValue = (formData.get("note") as string | null) || null;
-  const paymentMethod = (formData.get("paymentMethod") as string | null) || null;
-  const paymentReference = (formData.get("paymentReference") as string | null) || null;
+  const VALID_METHODS = new Set(["efectivo", "transferencia", "deposito", "otro"]);
+  const paymentMethodRaw = (formData.get("paymentMethod") as string | null) || null;
+  const paymentMethod =
+    paymentMethodRaw && VALID_METHODS.has(paymentMethodRaw) ? paymentMethodRaw : null;
+  const paymentReference =
+    ((formData.get("paymentReference") as string | null) || "").slice(0, 200) || null;
+  const noteValue =
+    ((formData.get("note") as string | null) || "").slice(0, 1000) || null;
 
   await scoped.payments.upsert({
     tenantId,

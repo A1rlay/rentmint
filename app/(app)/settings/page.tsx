@@ -116,6 +116,18 @@ export default async function SettingsPage({ searchParams }: Props) {
         </form>
       </div>
 
+      {/* Quick links */}
+      <div className={SECTION}>
+        <h2 className="font-semibold text-foreground">Gestión</h2>
+        <Link
+          href="/tenants/archived"
+          className="flex items-center justify-between text-sm text-foreground hover:text-primary transition-colors py-0.5"
+        >
+          <span>Inquilinos archivados</span>
+          <span className="text-muted-foreground">→</span>
+        </Link>
+      </div>
+
       {/* Sign out */}
       <div className={SECTION}>
         <h2 className="font-semibold text-foreground">Sesión</h2>
