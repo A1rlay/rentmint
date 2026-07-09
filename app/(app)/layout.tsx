@@ -16,13 +16,13 @@ export default async function AppLayout({
     <ClientProviders>
       <div className="min-h-screen flex flex-col">
         <header className="bg-card border-b border-card-border px-4 sm:px-6 py-3 flex items-center justify-between sticky top-0 z-30">
-          <Link href="/dashboard" className="flex items-center">
+          <Link href="/dashboard" className="flex items-center bg-[#0f172a] rounded-lg px-3 py-1.5">
             <Image
               src="/logo.png"
               alt="RentMind"
-              width={650}
-              height={665}
-              className="h-11 w-auto rounded-lg"
+              width={467}
+              height={482}
+              className="h-11 w-auto"
               priority
             />
           </Link>
