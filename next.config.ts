@@ -17,14 +17,6 @@ const nextConfig: NextConfig = {
       },
     ];
   },
-  images: {
-    remotePatterns: [
-      {
-        protocol: "https",
-        hostname: "*.public.blob.vercel-storage.com",
-      },
-    ],
-  },
   experimental: {
     serverActions: {
       // Raised from 1MB default — bill attachments allow up to 10MB
