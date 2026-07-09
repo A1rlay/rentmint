@@ -1,4 +1,5 @@
 import Link from "next/link";
+import Image from "next/image";
 import { requireSession } from "@/lib/session";
 import ClientProviders from "./client-providers";
 import ThemeToggle from "./_components/theme-toggle";
@@ -15,8 +16,15 @@ export default async function AppLayout({
     <ClientProviders>
       <div className="min-h-screen flex flex-col">
         <header className="bg-card border-b border-card-border px-4 sm:px-6 py-3 flex items-center justify-between sticky top-0 z-30">
-          <Link href="/dashboard" className="text-lg font-bold text-foreground">
-            RentMind
+          <Link href="/dashboard" className="flex items-center">
+            <Image
+              src="/logo.png"
+              alt="RentMind"
+              width={650}
+              height={665}
+              className="h-11 w-auto rounded-lg"
+              priority
+            />
           </Link>
           <div className="flex items-center gap-2">
             <ThemeToggle />
