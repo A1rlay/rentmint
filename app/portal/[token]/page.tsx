@@ -89,8 +89,14 @@ export default async function PortalPage({ params }: Props) {
         {/* Tenant identity */}
         <div className="bg-card border border-card-border rounded-xl p-6 flex items-center gap-4">
           <div className="relative w-16 h-16 rounded-full overflow-hidden bg-muted border border-card-border flex-shrink-0">
-            {tenant.photoUrl ? (
-              <Image src={tenant.photoUrl} alt={tenant.name} fill className="object-cover" sizes="64px" />
+            {tenant.photoDocumentId ? (
+              <Image
+                src={`/api/documents/${tenant.photoDocumentId}?token=${token}`}
+                alt={tenant.name}
+                fill
+                className="object-cover"
+                sizes="64px"
+              />
             ) : (
               <div className="w-full h-full flex items-center justify-center text-2xl font-bold text-muted-foreground">
                 {tenant.name.charAt(0).toUpperCase()}
@@ -297,9 +303,9 @@ export default async function PortalPage({ params }: Props) {
                           <p className="text-xs text-muted-foreground mt-0.5">{b.note}</p>
                         )}
                       </div>
-                      {b.imageUrl && (
+                      {b.imageDocumentId && (
                         <a
-                          href={b.imageUrl}
+                          href={`/api/documents/${b.imageDocumentId}?token=${token}`}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="text-xs text-primary underline flex-shrink-0"

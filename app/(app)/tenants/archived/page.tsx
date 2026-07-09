@@ -44,9 +44,9 @@ export default async function ArchivedTenantsPage() {
               className="bg-card border border-card-border rounded-xl p-4 flex items-center gap-4"
             >
               <div className="relative w-12 h-12 rounded-full overflow-hidden bg-muted flex-shrink-0">
-                {tenant.photoUrl ? (
+                {tenant.photoDocumentId ? (
                   <Image
-                    src={tenant.photoUrl}
+                    src={`/api/documents/${tenant.photoDocumentId}`}
                     alt={tenant.name}
                     fill
                     className="object-cover"

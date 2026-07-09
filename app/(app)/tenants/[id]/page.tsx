@@ -49,9 +49,9 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
       {/* Profile header */}
       <div className="bg-card border border-card-border rounded-xl p-6 flex flex-col sm:flex-row gap-6">
         <div className="relative w-24 h-24 rounded-full overflow-hidden bg-muted flex-shrink-0 border border-card-border self-center sm:self-start">
-          {tenant.photoUrl ? (
+          {tenant.photoDocumentId ? (
             <Image
-              src={tenant.photoUrl}
+              src={`/api/documents/${tenant.photoDocumentId}`}
               alt={tenant.name}
               fill
               className="object-cover"
@@ -154,7 +154,7 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
               periodYear: b.periodYear ?? null,
               periodMonth: b.periodMonth ?? null,
               amountCentavos: b.amountCentavos ?? null,
-              imageUrl: b.imageUrl ?? null,
+              imageUrl: b.imageDocumentId ? `/api/documents/${b.imageDocumentId}` : null,
               paidAt: b.paidAt ?? null,
               note: b.note ?? null,
             }))}

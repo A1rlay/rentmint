@@ -4,11 +4,11 @@ import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { z } from "zod";
-import { put, del } from "@vercel/blob";
 import { nanoid } from "nanoid";
 import { auth } from "@/lib/auth";
 import { dal } from "@/lib/dal";
 import { checkMagicBytes } from "@/lib/uploads";
+import { recordAudit } from "@/lib/audit";
 import { fromZonedTime } from "date-fns-tz";
 import {
   dueDateFor,
@@ -63,10 +63,9 @@ export async function createTenant(
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const d = parsed.data;
-  let photoUrl: string | undefined;
-  let photoBlobPath: string | undefined;
 
   const photoFile = formData.get("photo") as File | null;
+  let photoBuffer: Buffer | null = null;
   if (photoFile && photoFile.size > 0) {
     if (photoFile.size > 5 * 1024 * 1024) return { error: "La foto no puede exceder 5 MB" };
     const allowedPhotoTypes = ["image/jpeg", "image/png", "image/webp"];
@@ -74,12 +73,7 @@ export async function createTenant(
       return { error: "Formato de imagen inválido (JPEG, PNG o WebP)" };
     if (!(await checkMagicBytes(photoFile, allowedPhotoTypes)))
       return { error: "El archivo no es una imagen válida" };
-
-    const ext = photoFile.type.split("/")[1];
-    const path = `tenants/${owner.id}/${nanoid(8)}.${ext}`;
-    const blob = await put(path, photoFile, { access: "public" });
-    photoUrl = blob.url;
-    photoBlobPath = blob.pathname;
+    photoBuffer = Buffer.from(await photoFile.arrayBuffer());
   }
 
   const tenant = await scoped.tenants.create({
@@ -90,8 +84,31 @@ export async function createTenant(
     rentSince: d.rentSince,
     lateFeePercent: d.lateFeePercent,
     lateFeeGraceDays: d.lateFeeGraceDays,
-    photoUrl,
-    photoBlobPath,
+  });
+
+  if (photoFile && photoBuffer) {
+    const doc = await scoped.documents.create({
+      tenantId: tenant.id,
+      category: "tenant_photo",
+      relatedType: "tenant",
+      relatedId: tenant.id,
+      filename: photoFile.name || "photo",
+      mimeType: photoFile.type,
+      sizeBytes: photoBuffer.byteLength,
+      content: photoBuffer,
+      uploadedBy: owner.id,
+    });
+    await scoped.tenants.update(tenant.id, { photoDocumentId: doc.id });
+  }
+
+  await recordAudit({
+    ownerId: owner.id,
+    actorType: "owner",
+    actorId: owner.id,
+    action: "tenant.created",
+    entityType: "tenant",
+    entityId: tenant.id,
+    next: { name: d.name, address: d.address, phone: d.phone ?? null, rentSince: d.rentSince },
   });
 
   revalidatePath("/dashboard");
@@ -123,8 +140,7 @@ export async function updateTenant(
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const d = parsed.data;
-  let photoUrl = existing.photoUrl ?? undefined;
-  let photoBlobPath = existing.photoBlobPath ?? undefined;
+  let photoDocumentId = existing.photoDocumentId ?? undefined;
 
   const photoFile = formData.get("photo") as File | null;
   if (photoFile && photoFile.size > 0) {
@@ -135,13 +151,20 @@ export async function updateTenant(
     if (!(await checkMagicBytes(photoFile, allowedPhotoTypes)))
       return { error: "El archivo no es una imagen válida" };
 
-    if (existing.photoBlobPath) await del(existing.photoBlobPath).catch(() => {});
-
-    const ext = photoFile.type.split("/")[1];
-    const path = `tenants/${owner.id}/${tenantId}.${ext}`;
-    const blob = await put(path, photoFile, { access: "public" });
-    photoUrl = blob.url;
-    photoBlobPath = blob.pathname;
+    const photoBuffer = Buffer.from(await photoFile.arrayBuffer());
+    const doc = await scoped.documents.create({
+      tenantId,
+      category: "tenant_photo",
+      relatedType: "tenant",
+      relatedId: tenantId,
+      filename: photoFile.name || "photo",
+      mimeType: photoFile.type,
+      sizeBytes: photoBuffer.byteLength,
+      content: photoBuffer,
+      uploadedBy: owner.id,
+    });
+    if (existing.photoDocumentId) await scoped.documents.delete(existing.photoDocumentId);
+    photoDocumentId = doc.id;
   }
 
   await scoped.tenants.update(tenantId, {
@@ -152,8 +175,34 @@ export async function updateTenant(
     rentSince: d.rentSince,
     lateFeePercent: d.lateFeePercent,
     lateFeeGraceDays: d.lateFeeGraceDays,
-    photoUrl,
-    photoBlobPath,
+    photoDocumentId,
+  });
+
+  await recordAudit({
+    ownerId: owner.id,
+    actorType: "owner",
+    actorId: owner.id,
+    action: "tenant.updated",
+    entityType: "tenant",
+    entityId: tenantId,
+    previous: {
+      name: existing.name,
+      address: existing.address,
+      phone: existing.phone,
+      rentAmountCentavos: existing.rentAmountCentavos,
+      rentSince: existing.rentSince,
+      lateFeePercent: existing.lateFeePercent,
+      lateFeeGraceDays: existing.lateFeeGraceDays,
+    },
+    next: {
+      name: d.name,
+      address: d.address,
+      phone: d.phone ?? null,
+      rentAmountCentavos: parsePesosToCentavos(d.rentAmountPesos),
+      rentSince: d.rentSince,
+      lateFeePercent: d.lateFeePercent,
+      lateFeeGraceDays: d.lateFeeGraceDays,
+    },
   });
 
   revalidatePath(`/tenants/${tenantId}`);
@@ -165,11 +214,15 @@ export async function archiveTenant(tenantId: string): Promise<void> {
   const owner = await getOwner();
   const scoped = dal(owner.id);
 
-  // Delete photo blob (B7)
-  const existing = await scoped.tenants.get(tenantId);
-  if (existing?.photoBlobPath) await del(existing.photoBlobPath).catch(() => {});
-
   await scoped.tenants.archive(tenantId);
+  await recordAudit({
+    ownerId: owner.id,
+    actorType: "owner",
+    actorId: owner.id,
+    action: "tenant.archived",
+    entityType: "tenant",
+    entityId: tenantId,
+  });
   revalidatePath("/dashboard");
   redirect("/dashboard");
 }
@@ -178,6 +231,16 @@ export async function restoreTenant(tenantId: string): Promise<{ ok: boolean }> 
   const owner = await getOwner();
   const scoped = dal(owner.id);
   const ok = await scoped.tenants.restore(tenantId);
+  if (ok) {
+    await recordAudit({
+      ownerId: owner.id,
+      actorType: "owner",
+      actorId: owner.id,
+      action: "tenant.restored",
+      entityType: "tenant",
+      entityId: tenantId,
+    });
+  }
   revalidatePath("/tenants/archived");
   revalidatePath("/dashboard");
   return { ok };
@@ -200,6 +263,8 @@ export async function markPaymentPaid(
 
   const t = await scoped.tenants.get(tenantId);
   if (!t) return { ok: false, error: "Inquilino no encontrado" };
+
+  const existingPayment = await scoped.payments.get(tenantId, year, month);
 
   const dueDate = dueDateFor(t.rentSince, year, month);
   const isLate = isLateFeeDue(dueDate, t.lateFeeGraceDays ?? 0);
@@ -232,7 +297,7 @@ export async function markPaymentPaid(
       ? fromZonedTime(`${paymentDateStr}T12:00:00`, TIMEZONE)
       : new Date();
 
-  await scoped.payments.upsert({
+  const payment = await scoped.payments.upsert({
     tenantId,
     periodYear: year,
     periodMonth: month,
@@ -245,6 +310,17 @@ export async function markPaymentPaid(
     paymentMethod,
     paymentReference,
     note: noteValue,
+  });
+
+  await recordAudit({
+    ownerId: owner.id,
+    actorType: "owner",
+    actorId: owner.id,
+    action: existingPayment ? "payment.updated" : "payment.created",
+    entityType: "rentPayment",
+    entityId: payment.id,
+    previous: existingPayment,
+    next: payment,
   });
 
   revalidatePath(`/tenants/${tenantId}`);
@@ -263,7 +339,20 @@ export async function unmarkPayment(
   const t = await scoped.tenants.get(tenantId);
   if (!t) return { ok: false, error: "Inquilino no encontrado" };
 
+  const existingPayment = await scoped.payments.get(tenantId, year, month);
   await scoped.payments.unmark(tenantId, year, month);
+
+  if (existingPayment) {
+    await recordAudit({
+      ownerId: owner.id,
+      actorType: "owner",
+      actorId: owner.id,
+      action: "payment.unmarked",
+      entityType: "rentPayment",
+      entityId: existingPayment.id,
+      previous: existingPayment,
+    });
+  }
 
   revalidatePath(`/tenants/${tenantId}`);
   revalidatePath("/dashboard");

@@ -29,6 +29,20 @@
       "when": 1751929200000,
       "tag": "0003_phone_payment_method",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1783560194122,
+      "tag": "0004_add_documents_and_audit_log",
+      "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1783560194123,
+      "tag": "0005_drop_legacy_blob_columns",
+      "breakpoints": true
     }
   ]
 }

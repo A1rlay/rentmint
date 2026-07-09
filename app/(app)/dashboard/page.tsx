@@ -285,9 +285,9 @@ export default async function DashboardPage({ searchParams }: Props) {
                 <div className="p-5 space-y-3">
                   <div className="flex items-center gap-3">
                     <div className="relative w-12 h-12 rounded-full overflow-hidden bg-muted flex-shrink-0">
-                      {tenant.photoUrl ? (
+                      {tenant.photoDocumentId ? (
                         <Image
-                          src={tenant.photoUrl}
+                          src={`/api/documents/${tenant.photoDocumentId}`}
                           alt={tenant.name}
                           fill
                           className="object-cover"

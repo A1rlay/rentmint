@@ -24,7 +24,11 @@ export default function TenantForm({ action, defaultValues }: Props) {
         </div>
       )}
 
-      <TenantPhotoInput currentPhotoUrl={defaultValues?.photoUrl ?? null} />
+      <TenantPhotoInput
+        currentPhotoUrl={
+          defaultValues?.photoDocumentId ? `/api/documents/${defaultValues.photoDocumentId}` : null
+        }
+      />
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div className="sm:col-span-2 space-y-1">

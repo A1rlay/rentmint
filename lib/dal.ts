@@ -2,11 +2,13 @@
  * Data Access Layer — all queries are owner-scoped.
  * Raw `db` is never imported from pages or server actions.
  */
-import { eq, and, desc } from "drizzle-orm";
-import { db, tenant, rentPayment, billType, bill, user } from "@/lib/db";
+import { eq, and, desc, sql } from "drizzle-orm";
+import {
+  db, tenant, rentPayment, billType, bill, user, document, receiptCounter,
+} from "@/lib/db";
 import type {
   NewTenant, NewRentPayment, Tenant, RentPayment,
-  BillType, Bill, NewBill,
+  BillType, Bill, NewBill, Document, NewDocument,
 } from "@/lib/db";
 
 export function dal(ownerId: string) {
@@ -146,6 +148,86 @@ export function dal(ownerId: string) {
           .returning();
         return rows.length > 0;
       },
+
+      /**
+       * Assigns a permanent receipt number on first access and returns it.
+       * Never reassigns or reuses a number once issued, even across
+       * unmark/re-mark cycles.
+       */
+      async getOrAssignReceiptNumber(
+        tenantId: string,
+        year: number,
+        month: number
+      ): Promise<string | null> {
+        const rows = await db
+          .select({ id: rentPayment.id, receiptNumber: rentPayment.receiptNumber })
+          .from(rentPayment)
+          .where(
+            and(
+              eq(rentPayment.tenantId, tenantId),
+              eq(rentPayment.ownerId, ownerId),
+              eq(rentPayment.periodYear, year),
+              eq(rentPayment.periodMonth, month)
+            )
+          )
+          .limit(1);
+        const existing = rows[0];
+        if (!existing) return null;
+        if (existing.receiptNumber) return existing.receiptNumber;
+
+        const issueYear = new Date().getFullYear();
+        const counterRows = await db
+          .insert(receiptCounter)
+          .values({ ownerId, year: issueYear, lastNumber: 1 })
+          .onConflictDoUpdate({
+            target: [receiptCounter.ownerId, receiptCounter.year],
+            set: { lastNumber: sql`${receiptCounter.lastNumber} + 1` },
+          })
+          .returning();
+        const number = `RM-${issueYear}-${String(counterRows[0].lastNumber).padStart(6, "0")}`;
+
+        const updated = await db
+          .update(rentPayment)
+          .set({ receiptNumber: number })
+          .where(and(eq(rentPayment.id, existing.id), sql`${rentPayment.receiptNumber} IS NULL`))
+          .returning({ receiptNumber: rentPayment.receiptNumber });
+        if (updated[0]) return updated[0].receiptNumber;
+
+        // Lost the race to a concurrent request — read back whatever it assigned.
+        const reread = await db
+          .select({ receiptNumber: rentPayment.receiptNumber })
+          .from(rentPayment)
+          .where(eq(rentPayment.id, existing.id))
+          .limit(1);
+        return reread[0]?.receiptNumber ?? number;
+      },
+    },
+
+    documents: {
+      async create(data: Omit<NewDocument, "ownerId">): Promise<Document> {
+        const rows = await db
+          .insert(document)
+          .values({ ...data, ownerId })
+          .returning();
+        return rows[0];
+      },
+
+      async get(id: string): Promise<Document | null> {
+        const rows = await db
+          .select()
+          .from(document)
+          .where(and(eq(document.id, id), eq(document.ownerId, ownerId)))
+          .limit(1);
+        return rows[0] ?? null;
+      },
+
+      async delete(id: string): Promise<boolean> {
+        const rows = await db
+          .delete(document)
+          .where(and(eq(document.id, id), eq(document.ownerId, ownerId)))
+          .returning();
+        return rows.length > 0;
+      },
     },
 
     billTypes: {
@@ -193,8 +275,7 @@ export function dal(ownerId: string) {
             periodYear: bill.periodYear,
             periodMonth: bill.periodMonth,
             amountCentavos: bill.amountCentavos,
-            imageUrl: bill.imageUrl,
-            imageBlobPath: bill.imageBlobPath,
+            imageDocumentId: bill.imageDocumentId,
             paid: bill.paid,
             paidAt: bill.paidAt,
             note: bill.note,
@@ -223,6 +304,18 @@ export function dal(ownerId: string) {
           .values({ ...data, ownerId })
           .returning();
         return rows[0];
+      },
+
+      async update(
+        id: string,
+        data: Partial<Omit<NewBill, "id" | "ownerId">>
+      ): Promise<Bill | null> {
+        const rows = await db
+          .update(bill)
+          .set({ ...data, updatedAt: new Date() })
+          .where(and(eq(bill.id, id), eq(bill.ownerId, ownerId)))
+          .returning();
+        return rows[0] ?? null;
       },
 
       async markPaid(id: string): Promise<boolean> {
@@ -296,8 +389,7 @@ export async function getPortalByToken(token: string): Promise<PortalData | null
         periodYear: bill.periodYear,
         periodMonth: bill.periodMonth,
         amountCentavos: bill.amountCentavos,
-        imageUrl: bill.imageUrl,
-        imageBlobPath: bill.imageBlobPath,
+        imageDocumentId: bill.imageDocumentId,
         paid: bill.paid,
         paidAt: bill.paidAt,
         note: bill.note,
@@ -311,4 +403,30 @@ export async function getPortalByToken(token: string): Promise<PortalData | null
   ]);
 
   return { tenant: { ...t, ownerName }, payments, bills };
+}
+
+/**
+ * Serves a document to an unauthenticated portal visitor. Scoped to the
+ * tenant behind the invite token — never owner-scoped, since the caller
+ * has no session.
+ */
+export async function getDocumentForPortalToken(
+  token: string,
+  documentId: string
+): Promise<Document | null> {
+  const rows = await db
+    .select({ id: tenant.id, inviteExpiresAt: tenant.inviteExpiresAt })
+    .from(tenant)
+    .where(and(eq(tenant.inviteToken, token), eq(tenant.active, true)))
+    .limit(1);
+  const t = rows[0];
+  if (!t) return null;
+  if (!t.inviteExpiresAt || t.inviteExpiresAt < new Date()) return null;
+
+  const docRows = await db
+    .select()
+    .from(document)
+    .where(and(eq(document.id, documentId), eq(document.tenantId, t.id)))
+    .limit(1);
+  return docRows[0] ?? null;
 }

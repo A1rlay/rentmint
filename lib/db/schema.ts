@@ -10,7 +10,14 @@ import {
   numeric,
   uniqueIndex,
   index,
+  customType,
 } from "drizzle-orm/pg-core";
+
+const bytea = customType<{ data: Buffer }>({
+  dataType() {
+    return "bytea";
+  },
+});
 
 // ─── Better-Auth tables ────────────────────────────────────────────────────
 
@@ -76,8 +83,9 @@ export const tenant = pgTable(
     name: text("name").notNull(),
     address: text("address").notNull(),
     phone: text("phone"),
-    photoUrl: text("photo_url"),
-    photoBlobPath: text("photo_blob_path"),
+    // No DB-level FK to `document` (would create a type-inference cycle
+    // between the two tables) — the relationship is enforced in the DAL.
+    photoDocumentId: uuid("photo_document_id"),
     // Money stored as integer centavos (e.g. 500000 = $5,000.00 MXN)
     rentAmountCentavos: integer("rent_amount_centavos").notNull(),
     // Move-in date; due day is derived via extract(day from rent_since)
@@ -130,6 +138,8 @@ export const rentPayment = pgTable(
     paymentMethod: text("payment_method"),
     paymentReference: text("payment_reference"),
     note: text("note"),
+    // Permanent, sequential, never reissued once assigned — see receiptCounter
+    receiptNumber: text("receipt_number").unique(),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
@@ -178,8 +188,8 @@ export const bill = pgTable(
     periodYear: smallint("period_year"),
     periodMonth: smallint("period_month"),
     amountCentavos: integer("amount_centavos"),
-    imageUrl: text("image_url"),
-    imageBlobPath: text("image_blob_path"),
+    // No DB-level FK to `document` — see note on tenant.photoDocumentId.
+    imageDocumentId: uuid("image_document_id"),
     paid: boolean("paid").notNull().default(false),
     paidAt: timestamp("paid_at"),
     note: text("note"),
@@ -192,11 +202,81 @@ export const bill = pgTable(
   ]
 );
 
+// ─── Documents (files stored in the DB — replaces Vercel Blob) ───────────
+
+export const document = pgTable(
+  "document",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: text("owner_id")
+      .notNull()
+      .references(() => user.id, { onDelete: "cascade" }),
+    tenantId: uuid("tenant_id").references(() => tenant.id, { onDelete: "restrict" }),
+    // tenant_photo | bill_image | lease | amendment | inventory |
+    // move_in_inspection | move_out_inspection | other
+    category: text("category").notNull(),
+    relatedType: text("related_type"), // "tenant" | "rentPayment" | "bill" | null
+    relatedId: uuid("related_id"),
+    filename: text("filename").notNull(),
+    mimeType: text("mime_type").notNull(),
+    sizeBytes: integer("size_bytes").notNull(),
+    content: bytea("content").notNull(),
+    description: text("description"),
+    uploadedBy: text("uploaded_by").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("document_owner_tenant_idx").on(t.ownerId, t.tenantId),
+    index("document_related_idx").on(t.relatedType, t.relatedId),
+  ]
+);
+
+// ─── Immutable audit log ──────────────────────────────────────────────────
+// No update/delete method exists anywhere in the DAL for this table —
+// that omission is the enforcement mechanism.
+
+export const auditLog = pgTable(
+  "audit_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: text("owner_id").notNull(),
+    actorType: text("actor_type").notNull(), // "owner" | "tenant" | "system"
+    actorId: text("actor_id"),
+    action: text("action").notNull(), // e.g. "payment.created", "tenant.updated"
+    entityType: text("entity_type").notNull(),
+    entityId: uuid("entity_id").notNull(),
+    previousValue: text("previous_value"), // JSON snapshot
+    newValue: text("new_value"), // JSON snapshot
+    ipAddress: text("ip_address"),
+    userAgent: text("user_agent"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("audit_log_owner_entity_idx").on(t.ownerId, t.entityType, t.entityId)]
+);
+
+// ─── Receipt numbering ─────────────────────────────────────────────────────
+// One row per (owner, year); lastNumber increments atomically and is never
+// decremented or reused, even if a receipt number is later orphaned.
+
+export const receiptCounter = pgTable(
+  "receipt_counter",
+  {
+    ownerId: text("owner_id").notNull(),
+    year: smallint("year").notNull(),
+    lastNumber: integer("last_number").notNull().default(0),
+  },
+  (t) => [uniqueIndex("receipt_counter_owner_year").on(t.ownerId, t.year)]
+);
+
 export type User = typeof user.$inferSelect;
 export type Tenant = typeof tenant.$inferSelect;
 export type RentPayment = typeof rentPayment.$inferSelect;
 export type BillType = typeof billType.$inferSelect;
 export type Bill = typeof bill.$inferSelect;
+export type Document = typeof document.$inferSelect;
+export type AuditLog = typeof auditLog.$inferSelect;
 export type NewTenant = typeof tenant.$inferInsert;
 export type NewRentPayment = typeof rentPayment.$inferInsert;
 export type NewBill = typeof bill.$inferInsert;
+export type NewDocument = typeof document.$inferInsert;
+export type NewAuditLog = typeof auditLog.$inferInsert;

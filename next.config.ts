@@ -27,8 +27,8 @@ const nextConfig: NextConfig = {
   },
   experimental: {
     serverActions: {
-      // Raised from 1MB default to support tenant photo uploads
-      bodySizeLimit: "8mb",
+      // Raised from 1MB default — bill attachments allow up to 10MB
+      bodySizeLimit: "12mb",
     },
   },
 };

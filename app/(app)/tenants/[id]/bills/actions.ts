@@ -2,12 +2,11 @@
 
 import { revalidatePath } from "next/cache";
 import { headers } from "next/headers";
-import { put, del } from "@vercel/blob";
-import { nanoid } from "nanoid";
 import { auth } from "@/lib/auth";
 import { dal } from "@/lib/dal";
 import { parsePesosToCentavos } from "@/lib/dates";
 import { checkMagicBytes } from "@/lib/uploads";
+import { recordAudit } from "@/lib/audit";
 
 async function getOwner() {
   const hdrs = await headers();
@@ -49,14 +48,9 @@ export async function createBill(
     return { error: "Monto inválido" };
   }
 
-  let imageUrl: string | undefined;
-  let imageBlobPath: string | undefined;
-
   const imageFile = formData.get("image") as File | null;
+  let imageBuffer: Buffer | null = null;
   if (imageFile && imageFile.size > 0) {
-    if (!process.env.BLOB_READ_WRITE_TOKEN) {
-      return { error: "El almacenamiento de imágenes no está configurado (BLOB_READ_WRITE_TOKEN)" };
-    }
     if (imageFile.size > 10 * 1024 * 1024) {
       return { error: "La imagen no puede exceder 10 MB" };
     }
@@ -67,25 +61,43 @@ export async function createBill(
     if (!(await checkMagicBytes(imageFile, allowedBillTypes))) {
       return { error: "El archivo no es una imagen o PDF válido" };
     }
-
-    const ext = imageFile.type === "application/pdf" ? "pdf" : imageFile.type.split("/")[1];
-    const path = `bills/${owner.id}/${tenantId}/${nanoid(8)}.${ext}`;
-    const blob = await put(path, imageFile, { access: "public" });
-    imageUrl = blob.url;
-    imageBlobPath = blob.pathname;
+    imageBuffer = Buffer.from(await imageFile.arrayBuffer());
   }
 
   const billTypeRow = await scoped.billTypes.findOrCreate(typeName);
 
-  await scoped.bills.create({
+  const bill = await scoped.bills.create({
     tenantId,
     billTypeId: billTypeRow.id,
     periodYear: periodYear as number | undefined,
     periodMonth: periodMonth as number | undefined,
     amountCentavos,
-    imageUrl,
-    imageBlobPath,
     note: note || null,
+  });
+
+  if (imageFile && imageBuffer) {
+    const doc = await scoped.documents.create({
+      tenantId,
+      category: "bill_attachment",
+      relatedType: "bill",
+      relatedId: bill.id,
+      filename: imageFile.name || "recibo",
+      mimeType: imageFile.type,
+      sizeBytes: imageBuffer.byteLength,
+      content: imageBuffer,
+      uploadedBy: owner.id,
+    });
+    await scoped.bills.update(bill.id, { imageDocumentId: doc.id });
+  }
+
+  await recordAudit({
+    ownerId: owner.id,
+    actorType: "owner",
+    actorId: owner.id,
+    action: "bill.created",
+    entityType: "bill",
+    entityId: bill.id,
+    next: { typeName, periodYear, periodMonth, amountCentavos, note: note || null },
   });
 
   revalidatePath(`/tenants/${tenantId}`);
@@ -106,6 +118,17 @@ export async function toggleBillPaid(
 
   if (!ok) return { error: "Recibo no encontrado" };
 
+  await recordAudit({
+    ownerId: owner.id,
+    actorType: "owner",
+    actorId: owner.id,
+    action: "bill.updated",
+    entityType: "bill",
+    entityId: billId,
+    previous: { paid: currentlyPaid },
+    next: { paid: !currentlyPaid },
+  });
+
   revalidatePath(`/tenants/${tenantId}`);
   return {};
 }
@@ -120,11 +143,21 @@ export async function deleteBill(
   const existing = await scoped.bills.get(billId);
   if (!existing) return { error: "Recibo no encontrado" };
 
-  if (existing.imageBlobPath) {
-    await del(existing.imageBlobPath).catch(() => {});
+  await scoped.bills.delete(billId);
+  if (existing.imageDocumentId) {
+    await scoped.documents.delete(existing.imageDocumentId);
   }
 
-  await scoped.bills.delete(billId);
+  await recordAudit({
+    ownerId: owner.id,
+    actorType: "owner",
+    actorId: owner.id,
+    action: "bill.deleted",
+    entityType: "bill",
+    entityId: billId,
+    previous: existing,
+  });
+
   revalidatePath(`/tenants/${tenantId}`);
   return {};
 }

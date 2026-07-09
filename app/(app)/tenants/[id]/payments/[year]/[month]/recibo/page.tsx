@@ -47,6 +47,8 @@ export default async function ReciboPage({ params }: Props) {
   if (!tenant) notFound();
   if (!payment?.paidAt) notFound();
 
+  const receiptNumber = await scoped.payments.getOrAssignReceiptNumber(id, year, month);
+
   const dueDate = dueDateFor(tenant.rentSince, year, month);
   const paidOnTime = wasOnTime(dueDate, new Date(payment.paidAt));
   const lateFee = Number(payment.lateFeeAmountCentavos ?? 0);
@@ -64,6 +66,12 @@ export default async function ReciboPage({ params }: Props) {
           ← Volver
         </Link>
         <PrintButton />
+        <a
+          href={`/tenants/${id}/payments/${year}/${month}/recibo/pdf`}
+          className="rounded-lg border border-card-border px-4 py-2 text-sm font-semibold text-foreground hover:bg-muted transition-colors"
+        >
+          ⬇ Descargar PDF
+        </a>
       </div>
 
       {/* Receipt */}
@@ -80,6 +88,9 @@ export default async function ReciboPage({ params }: Props) {
           <p className="text-sm text-slate-500">
             {monthLabel} {year}
           </p>
+          {receiptNumber && (
+            <p className="text-xs text-slate-400">{receiptNumber}</p>
+          )}
         </div>
 
         {/* Parties */}
