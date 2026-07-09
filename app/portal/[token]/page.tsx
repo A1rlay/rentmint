@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import Image from "next/image";
+import Logo from "@/app/_components/logo";
 import { getPortalByToken } from "@/lib/dal";
 import {
   allPeriodsFrom,
@@ -80,7 +81,7 @@ export default async function PortalPage({ params }: Props) {
     <div className="min-h-screen bg-muted">
       {/* Header */}
       <div className="bg-card border-b border-card-border px-6 py-4 flex items-center justify-between">
-        <span className="font-bold text-foreground">RentMind</span>
+        <Logo className="h-9 w-auto" />
         <span className="text-sm text-muted-foreground">Portal del inquilino</span>
       </div>
 

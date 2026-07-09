@@ -1,9 +1,9 @@
 import Link from "next/link";
-import Image from "next/image";
 import { requireSession } from "@/lib/session";
 import ClientProviders from "./client-providers";
 import ThemeToggle from "./_components/theme-toggle";
 import BottomNav from "./_components/bottom-nav";
+import Logo from "@/app/_components/logo";
 
 export default async function AppLayout({
   children,
@@ -17,22 +17,7 @@ export default async function AppLayout({
       <div className="min-h-screen flex flex-col">
         <header className="bg-card border-b border-card-border px-4 sm:px-6 py-3 flex items-center justify-between sticky top-0 z-30">
           <Link href="/dashboard" className="flex items-center">
-            <Image
-              src="/logo.png"
-              alt="RentMind"
-              width={467}
-              height={482}
-              className="logo-dark h-11 w-auto"
-              priority
-            />
-            <Image
-              src="/logo-light.png"
-              alt="RentMind"
-              width={462}
-              height={480}
-              className="logo-light h-11 w-auto"
-              priority
-            />
+            <Logo className="h-11 w-auto" />
           </Link>
           <div className="flex items-center gap-2">
             <ThemeToggle />

@@ -1,5 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import Image from "next/image";
 import { requireSession } from "@/lib/session";
 import { dal } from "@/lib/dal";
 import PrintButton from "./_components/print-button";
@@ -72,9 +73,9 @@ export default async function ReciboPage({ params }: Props) {
       >
         {/* Header */}
         <div className="text-center space-y-1 border-b border-slate-200 pb-6">
-          <p className="text-xs font-semibold uppercase tracking-widest text-slate-500">
-            RentMind
-          </p>
+          <div className="flex justify-center">
+            <Image src="/logo-light.png" alt="RentMind" width={462} height={480} className="h-8 w-auto" />
+          </div>
           <h1 className="text-xl font-bold">Recibo de Pago</h1>
           <p className="text-sm text-slate-500">
             {monthLabel} {year}

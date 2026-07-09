@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { signUp } from "@/app/(auth)/actions";
+import Logo from "@/app/_components/logo";
 
 type Props = { searchParams: Promise<{ error?: string }> };
 
@@ -9,8 +10,10 @@ export default async function SignupPage({ searchParams }: Props) {
   return (
     <div className="min-h-screen flex items-center justify-center bg-muted px-4">
       <div className="w-full max-w-sm bg-card border border-card-border rounded-2xl shadow-sm p-8 space-y-6">
-        <div className="text-center space-y-1">
-          <h1 className="text-2xl font-bold text-foreground">RentMind</h1>
+        <div className="text-center space-y-2">
+          <div className="flex justify-center">
+            <Logo className="h-12 w-auto" />
+          </div>
           <p className="text-sm text-muted-foreground">Crea tu cuenta de propietario</p>
         </div>
 
