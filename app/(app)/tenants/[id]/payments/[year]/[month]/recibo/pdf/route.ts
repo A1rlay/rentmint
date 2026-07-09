@@ -1,9 +1,10 @@
-import { NextResponse } from "next/server";
+import { NextRequest, NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
-import { requireSession } from "@/lib/session";
-import { dal } from "@/lib/dal";
+import { getSession } from "@/lib/session";
+import { dal, getReceiptDataForPortalToken } from "@/lib/dal";
 import { ReceiptDocument } from "@/lib/receipt-pdf";
 import { dueDateFor, wasOnTime } from "@/lib/dates";
+import type { Tenant, RentPayment } from "@/lib/db";
 
 type Params = {
   params: Promise<{ id: string; year: string; month: string }>;
@@ -14,7 +15,7 @@ const MONTH_NAMES_ES = [
   "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
 ];
 
-export async function GET(_req: Request, { params }: Params) {
+export async function GET(req: NextRequest, { params }: Params) {
   const { id, year: yearStr, month: monthStr } = await params;
   const year = parseInt(yearStr, 10);
   const month = parseInt(monthStr, 10);
@@ -22,21 +23,42 @@ export async function GET(_req: Request, { params }: Params) {
     return new NextResponse("Not found", { status: 404 });
   }
 
-  const { user } = await requireSession();
-  const scoped = dal(user.id);
+  const session = await getSession();
 
-  const [tenant, payment] = await Promise.all([
-    scoped.tenants.get(id),
-    scoped.payments.get(id, year, month),
-  ]);
-  if (!tenant || !payment?.paidAt) {
-    return new NextResponse("Not found", { status: 404 });
+  let tenant: Tenant;
+  let payment: RentPayment;
+  let ownerId: string;
+  let ownerName: string;
+  let ownerEmail: string;
+  let receiptNumber: string | null;
+
+  if (session) {
+    const scoped = dal(session.user.id);
+    const [t, p] = await Promise.all([scoped.tenants.get(id), scoped.payments.get(id, year, month)]);
+    if (!t || !p?.paidAt) return new NextResponse("Not found", { status: 404 });
+    tenant = t;
+    payment = p;
+    ownerId = session.user.id;
+    ownerName = session.user.name;
+    ownerEmail = session.user.email;
+    receiptNumber = await scoped.payments.getOrAssignReceiptNumber(id, year, month);
+  } else {
+    const token = req.nextUrl.searchParams.get("token");
+    if (!token) return new NextResponse("Not found", { status: 404 });
+    const data = await getReceiptDataForPortalToken(token, id, year, month);
+    if (!data || !data.payment.paidAt) return new NextResponse("Not found", { status: 404 });
+    tenant = data.tenant;
+    payment = data.payment;
+    ownerId = tenant.ownerId;
+    ownerName = data.ownerName;
+    ownerEmail = data.ownerEmail;
+    receiptNumber = await dal(ownerId).payments.getOrAssignReceiptNumber(id, year, month);
   }
 
-  const receiptNumber = await scoped.payments.getOrAssignReceiptNumber(id, year, month);
-  if (!receiptNumber) {
+  if (!receiptNumber || !payment.paidAt) {
     return new NextResponse("Not found", { status: 404 });
   }
+  const paidAt = payment.paidAt;
 
   const dueDate = dueDateFor(tenant.rentSince, year, month);
   const lateFee = Number(payment.lateFeeAmountCentavos ?? 0);
@@ -49,13 +71,13 @@ export async function GET(_req: Request, { params }: Params) {
       tenantName: tenant.name,
       tenantAddress: tenant.address,
       tenantPhone: tenant.phone,
-      ownerName: user.name,
-      ownerEmail: user.email,
+      ownerName,
+      ownerEmail,
       monthLabel: MONTH_NAMES_ES[month - 1],
       year,
       dueDate,
-      paidAt: new Date(payment.paidAt),
-      paidOnTime: wasOnTime(dueDate, new Date(payment.paidAt)),
+      paidAt: new Date(paidAt),
+      paidOnTime: wasOnTime(dueDate, new Date(paidAt)),
       paymentMethod: payment.paymentMethod,
       paymentReference: payment.paymentReference,
       expectedAmountCentavos: payment.expectedAmountCentavos,

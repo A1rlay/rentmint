@@ -10,7 +10,7 @@ import {
   computeLateFee,
   formatMXN,
   formatPhone,
-  format,
+  formatES,
   parseISO,
 } from "@/lib/dates";
 
@@ -120,11 +120,11 @@ export default async function ReciboPage({ params }: Props) {
           <Row label="Período" value={`${monthLabel} ${year}`} />
           <Row
             label="Fecha de vencimiento"
-            value={format(parseISO(dueDate), "d 'de' MMMM yyyy")}
+            value={formatES(parseISO(dueDate), "d 'de' MMMM yyyy")}
           />
           <Row
             label="Fecha de pago"
-            value={format(new Date(payment.paidAt!), "d 'de' MMMM yyyy, HH:mm")}
+            value={formatES(new Date(payment.paidAt!), "d 'de' MMMM yyyy, HH:mm")}
           />
           <Row
             label="Estado"
@@ -168,7 +168,7 @@ export default async function ReciboPage({ params }: Props) {
           <p>Este recibo fue generado automáticamente por RentMind.</p>
           <p>
             Emitido el{" "}
-            {format(new Date(), "d 'de' MMMM yyyy")}
+            {formatES(new Date(), "d 'de' MMMM yyyy")}
           </p>
         </div>
       </div>

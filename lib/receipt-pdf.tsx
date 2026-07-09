@@ -1,5 +1,5 @@
 import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
-import { formatMXN, formatPhone, format, parseISO } from "@/lib/dates";
+import { formatMXN, formatPhone, formatES, parseISO } from "@/lib/dates";
 
 const METHOD_LABELS: Record<string, string> = {
   efectivo: "Efectivo",
@@ -70,7 +70,7 @@ export function ReceiptDocument(props: ReceiptPdfProps) {
           <Text style={styles.title}>Recibo de Pago</Text>
           <Text style={styles.subtitle}>{props.monthLabel} {props.year}</Text>
           <Text style={styles.receiptNumber}>
-            {props.receiptNumber} · Emitido el {format(props.issuedAt, "d 'de' MMMM yyyy, HH:mm")}
+            {props.receiptNumber} · Emitido el {formatES(props.issuedAt, "d 'de' MMMM yyyy, HH:mm")}
           </Text>
         </View>
 
@@ -90,8 +90,8 @@ export function ReceiptDocument(props: ReceiptPdfProps) {
 
         <View style={styles.section}>
           <Row label="Período" value={`${props.monthLabel} ${props.year}`} />
-          <Row label="Fecha de vencimiento" value={format(parseISO(props.dueDate), "d 'de' MMMM yyyy")} />
-          <Row label="Fecha de pago" value={format(props.paidAt, "d 'de' MMMM yyyy, HH:mm")} />
+          <Row label="Fecha de vencimiento" value={formatES(parseISO(props.dueDate), "d 'de' MMMM yyyy")} />
+          <Row label="Fecha de pago" value={formatES(props.paidAt, "d 'de' MMMM yyyy, HH:mm")} />
           <Row label="Estado" value={props.paidOnTime ? "Pagado a tiempo" : "Pagado con retraso"} />
           {props.paymentMethod && (
             <Row label="Método de pago" value={METHOD_LABELS[props.paymentMethod] ?? props.paymentMethod} />

@@ -11,9 +11,11 @@ import {
 import { es } from "date-fns/locale";
 import { toZonedTime, fromZonedTime } from "date-fns-tz";
 
-export const TIMEZONE = "America/Mexico_City";
+// Ciudad Juárez observes Mountain Time (US DST rules), unlike the rest
+// of the country — this is intentional, not a typo of Mexico_City.
+export const TIMEZONE = "America/Ciudad_Juarez";
 
-/** Today's date as a YYYY-MM-DD string in Mexico City timezone */
+/** Today's date as a YYYY-MM-DD string in the app's configured timezone */
 export function todayMX(): string {
   return format(toZonedTime(new Date(), TIMEZONE), "yyyy-MM-dd");
 }
@@ -113,8 +115,9 @@ export function formatMXN(centavos: number): string {
 
 /**
  * Format a stored phone number for display, grouping digits for
- * readability without altering how it's saved.
- * e.g. "+521234567" → "+52 123 4567"; "5512345678" → "55 1234 5678"
+ * readability without altering how it's saved. Groups in chunks of 3
+ * from the left, with the final chunk taking 4 digits.
+ * e.g. "+521234567" → "+52 123 4567"; "+5212345678 91" → "+52 123 456 7891"
  */
 export function formatPhone(raw: string | null | undefined): string {
   if (!raw) return "";
@@ -138,22 +141,13 @@ export function formatPhone(raw: string | null | undefined): string {
     }
   }
 
-  let groups: string[];
-  if (rest.length === 10) {
-    groups = [rest.slice(0, 2), rest.slice(2, 6), rest.slice(6)];
-  } else if (rest.length === 8) {
-    groups = [rest.slice(0, 4), rest.slice(4)];
-  } else if (rest.length === 7) {
-    groups = [rest.slice(0, 3), rest.slice(3)];
-  } else {
-    groups = [];
-    let i = 0;
-    while (rest.length - i > 4) {
-      groups.push(rest.slice(i, i + 3));
-      i += 3;
-    }
-    groups.push(rest.slice(i));
+  const groups: string[] = [];
+  let i = 0;
+  while (rest.length - i > 4) {
+    groups.push(rest.slice(i, i + 3));
+    i += 3;
   }
+  groups.push(rest.slice(i));
 
   return [country, ...groups].filter(Boolean).join(" ").trim();
 }

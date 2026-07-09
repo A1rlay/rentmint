@@ -3,6 +3,7 @@
 import { useActionState, useState } from "react";
 import { formatES, formatMXN, parseISO } from "@/lib/dates";
 import { acknowledgePayment } from "../actions";
+import DocumentViewButton from "./document-view-button";
 
 const MONTH_NAMES_FULL = [
   "Enero","Febrero","Marzo","Abril","Mayo","Junio",
@@ -38,9 +39,11 @@ export type PaymentDetailItem = {
 export default function PaymentDetailList({
   items,
   token,
+  tenantId,
 }: {
   items: PaymentDetailItem[];
   token: string;
+  tenantId: string;
 }) {
   const [shown, setShown] = useState(PAGE_SIZE);
   const visible = items.slice(0, shown);
@@ -68,9 +71,20 @@ export default function PaymentDetailList({
               <span className="font-medium text-foreground text-sm">
                 {MONTH_NAMES_FULL[item.month - 1]} {item.year}
               </span>
-              <span className={`text-xs px-2 py-0.5 rounded-full border flex-shrink-0 ${statusClass}`}>
-                {statusLabel}
-              </span>
+              <div className="flex items-center gap-2 flex-shrink-0">
+                {item.isPaid && (
+                  <DocumentViewButton
+                    url={`/tenants/${tenantId}/payments/${item.year}/${item.month}/recibo/pdf?token=${token}`}
+                    mimeType="application/pdf"
+                    filename={`recibo-${item.year}-${item.month}`}
+                    label="Ver recibo"
+                    className="text-xs text-primary underline"
+                  />
+                )}
+                <span className={`text-xs px-2 py-0.5 rounded-full border ${statusClass}`}>
+                  {statusLabel}
+                </span>
+              </div>
             </div>
             <div className="mt-2 grid grid-cols-2 gap-x-4 gap-y-1.5 text-sm">
               <div>
@@ -162,7 +176,7 @@ function AcknowledgmentSection({
   if (acknowledgedAt && acknowledgmentVerifiedAt) {
     return (
       <p className="mt-2 pt-2 border-t border-card-border text-xs text-muted-foreground">
-        ✓ Confirmado por {acknowledgedByName} y verificado por el propietario el{" "}
+        ✓ {acknowledgedByName} confirmó haber pagado, verificado por el propietario el{" "}
         {formatES(new Date(acknowledgmentVerifiedAt), "d MMM yyyy")}
       </p>
     );
@@ -171,7 +185,7 @@ function AcknowledgmentSection({
   if (acknowledgedAt) {
     return (
       <p className="mt-2 pt-2 border-t border-card-border text-xs text-muted-foreground">
-        Confirmado por {acknowledgedByName} el {formatES(new Date(acknowledgedAt), "d MMM yyyy")} ·{" "}
+        {acknowledgedByName} confirmó haber pagado el {formatES(new Date(acknowledgedAt), "d MMM yyyy")} ·{" "}
         <span className="portal-text-yellow">pendiente de verificación por el propietario</span>
       </p>
     );
@@ -180,7 +194,7 @@ function AcknowledgmentSection({
   if (state.ok) {
     return (
       <p className="mt-2 pt-2 border-t border-card-border text-xs portal-text-green">
-        ✓ Confirmación recibida, gracias.
+        ✓ Confirmación enviada, gracias.
       </p>
     );
   }
@@ -193,7 +207,7 @@ function AcknowledgmentSection({
           onClick={() => setShowForm(true)}
           className="text-xs text-primary font-medium hover:underline"
         >
-          Confirmar recepción de este pago
+          Confirmar que hice este pago
         </button>
       </div>
     );

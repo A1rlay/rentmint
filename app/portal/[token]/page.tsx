@@ -17,6 +17,22 @@ import {
 import type { RentPayment } from "@/lib/db";
 import PaymentDetailList from "./_components/payment-detail-list";
 import type { PaymentDetailItem } from "./_components/payment-detail-list";
+import DocumentViewButton from "./_components/document-view-button";
+
+const LEASE_CATEGORY_LABELS: Record<string, string> = {
+  lease: "Contrato firmado",
+  amendment: "Enmienda",
+  inventory: "Inventario",
+  move_in_inspection: "Inspección de entrada",
+  move_out_inspection: "Inspección de salida",
+};
+
+const LEASE_STATUS_LABELS: Record<string, string> = {
+  active: "Vigente",
+  expired: "Vencido",
+  terminated: "Terminado",
+  renewed: "Renovado",
+};
 
 type Props = { params: Promise<{ token: string }> };
 
@@ -35,7 +51,13 @@ export default async function PortalPage({ params }: Props) {
   const data = await getPortalByToken(token);
   if (!data) notFound();
 
-  const { tenant, payments, bills } = data;
+  const { tenant, payments, bills, leases, documents } = data;
+  const currentLease = leases[0] ?? null;
+  const LEASE_CATEGORIES = new Set([
+    "lease", "amendment", "inventory", "move_in_inspection", "move_out_inspection",
+  ]);
+  const leaseDocuments = documents.filter((d) => LEASE_CATEGORIES.has(d.category));
+  const documentsById = new Map(documents.map((d) => [d.id, d]));
 
   const paymentMap = new Map<string, RentPayment>();
   for (const p of payments) {
@@ -252,10 +274,61 @@ export default async function PortalPage({ params }: Props) {
           return (
             <div className="bg-card border border-card-border rounded-xl p-5">
               <h2 className="font-semibold text-foreground mb-3">Detalle de pagos</h2>
-              <PaymentDetailList items={detailItems} token={token} />
+              <PaymentDetailList items={detailItems} token={token} tenantId={tenant.id} />
             </div>
           );
         })()}
+
+        {/* Contrato */}
+        <div className="bg-card border border-card-border rounded-xl p-5 space-y-4">
+          <h2 className="font-semibold text-foreground">Contrato</h2>
+          {!currentLease ? (
+            <div className="text-center py-8 text-muted-foreground">
+              <p className="text-3xl mb-2">📄</p>
+              <p className="text-sm">Sin contrato registrado</p>
+            </div>
+          ) : (
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
+              <div>
+                <p className="text-xs text-muted-foreground">Inicio</p>
+                <p className="font-semibold text-foreground">
+                  {formatES(parseISO(currentLease.startDate), "d MMM yyyy")}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Fin</p>
+                <p className="font-semibold text-foreground">
+                  {currentLease.endDate ? formatES(parseISO(currentLease.endDate), "d MMM yyyy") : "Indefinido"}
+                </p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Renta mensual</p>
+                <p className="font-semibold text-foreground">{formatMXN(currentLease.monthlyRentCentavos)}</p>
+              </div>
+              <div>
+                <p className="text-xs text-muted-foreground">Estado</p>
+                <p className="font-semibold text-foreground">
+                  {LEASE_STATUS_LABELS[currentLease.status] ?? currentLease.status}
+                </p>
+              </div>
+            </div>
+          )}
+
+          {leaseDocuments.length > 0 && (
+            <div className="border-t border-card-border pt-3 space-y-2">
+              {leaseDocuments.map((d) => (
+                <DocumentViewButton
+                  key={d.id}
+                  url={`/api/documents/${d.id}?token=${token}`}
+                  mimeType={d.mimeType}
+                  filename={d.filename}
+                  label={`📎 ${LEASE_CATEGORY_LABELS[d.category] ?? d.category}`}
+                  className="block text-sm text-primary hover:underline"
+                />
+              ))}
+            </div>
+          )}
+        </div>
 
         {/* Recibos — always visible */}
         <div className="bg-card border border-card-border rounded-xl p-5 space-y-4">
@@ -311,14 +384,13 @@ export default async function PortalPage({ params }: Props) {
                         )}
                       </div>
                       {b.imageDocumentId && (
-                        <a
-                          href={`/api/documents/${b.imageDocumentId}?token=${token}`}
-                          target="_blank"
-                          rel="noopener noreferrer"
+                        <DocumentViewButton
+                          url={`/api/documents/${b.imageDocumentId}?token=${token}`}
+                          mimeType={documentsById.get(b.imageDocumentId)?.mimeType ?? "application/pdf"}
+                          filename="Recibo"
+                          label="Ver"
                           className="text-xs text-primary underline flex-shrink-0"
-                        >
-                          Ver
-                        </a>
+                        />
                       )}
                     </div>
                   );

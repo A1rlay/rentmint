@@ -2,6 +2,7 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
+import { useScrollVisibility } from "@/lib/use-scroll-visibility";
 
 const NAV_ITEMS = [
   { href: "/dashboard", label: "Inicio",    icon: "🏠", exact: true  },
@@ -12,9 +13,14 @@ const NAV_ITEMS = [
 
 export default function BottomNav() {
   const pathname = usePathname();
+  const visible = useScrollVisibility();
 
   return (
-    <nav className="sm:hidden fixed bottom-0 inset-x-0 bg-card border-t border-card-border z-30 flex">
+    <nav
+      className={`sm:hidden fixed bottom-0 inset-x-0 bg-card border-t border-card-border z-30 flex transition-transform duration-200 ${
+        visible ? "translate-y-0" : "translate-y-full"
+      }`}
+    >
       {NAV_ITEMS.map(({ href, label, icon, exact }) => {
         const active = exact ? pathname === href : pathname.startsWith(href);
         return (

@@ -1,11 +1,12 @@
 "use client";
 
 import { useActionState, useTransition, useState } from "react";
-import Image from "next/image";
 import { createBill, updateBill, toggleBillPaid, deleteBill } from "../bills/actions";
 import { formatMXN } from "@/lib/dates";
 import { useToast } from "@/lib/toast";
 import { useConfirm } from "@/lib/confirm";
+import { useDocumentViewer, DocumentViewerModal } from "@/app/_components/document-viewer";
+import type { ViewableDocument } from "@/app/_components/document-viewer";
 import type { BillType } from "@/lib/db";
 
 const MONTH_NAMES_ES = [
@@ -38,6 +39,7 @@ type Props = {
 
 export default function RecibosTab({ tenantId, bills, billTypes }: Props) {
   const [showForm, setShowForm] = useState(false);
+  const viewer = useDocumentViewer();
 
   const byType = new Map<string, BillWithType[]>();
   for (const b of bills) {
@@ -85,13 +87,21 @@ export default function RecibosTab({ tenantId, bills, billTypes }: Props) {
               </h3>
               <div className="space-y-2">
                 {typeBills.map((b) => (
-                  <BillRow key={b.id} bill={b} tenantId={tenantId} billTypes={billTypes} />
+                  <BillRow
+                    key={b.id}
+                    bill={b}
+                    tenantId={tenantId}
+                    billTypes={billTypes}
+                    onView={viewer.open}
+                  />
                 ))}
               </div>
             </div>
           ))}
         </div>
       )}
+
+      <DocumentViewerModal doc={viewer.doc} onClose={viewer.close} />
     </div>
   );
 }
@@ -100,13 +110,14 @@ function BillRow({
   bill,
   tenantId,
   billTypes,
+  onView,
 }: {
   bill: BillWithType;
   tenantId: string;
   billTypes: BillType[];
+  onView: (doc: ViewableDocument) => void;
 }) {
   const [pending, startTransition] = useTransition();
-  const [lightbox, setLightbox] = useState(false);
   const [editing, setEditing] = useState(false);
   const { toast } = useToast();
   const { confirm } = useConfirm();
@@ -193,26 +204,24 @@ function BillRow({
           )}
         </div>
 
-        {bill.imageUrl && isImage && (
+        {bill.imageUrl ? (
           <button
             type="button"
-            onClick={() => setLightbox(true)}
-            className="relative w-12 h-12 rounded-lg overflow-hidden border border-card-border flex-shrink-0 hover:opacity-80 transition-opacity"
+            onClick={() =>
+              onView({ url: bill.imageUrl!, mimeType: bill.imageMimeType ?? "application/pdf", filename: "Recibo" })
+            }
+            title={isImage ? "Ver imagen" : "Ver PDF"}
+            className="w-10 h-10 rounded-lg border border-card-border flex-shrink-0 flex items-center justify-center text-lg hover:bg-muted transition-colors"
           >
-            <Image src={bill.imageUrl} alt="Recibo" fill className="object-cover" sizes="48px" />
+            {isImage ? "🖼️" : "📄"}
           </button>
-        )}
-
-        {bill.imageUrl && !isImage && (
-          <a
-            href={bill.imageUrl}
-            target="_blank"
-            rel="noopener noreferrer"
-            title="Ver PDF"
-            className="w-12 h-12 rounded-lg border border-card-border flex-shrink-0 flex items-center justify-center text-xl hover:bg-muted transition-colors"
+        ) : (
+          <span
+            title="Sin archivo adjunto"
+            className="w-10 h-10 rounded-lg border border-card-border flex-shrink-0 flex items-center justify-center text-xs text-muted-foreground"
           >
-            📄
-          </a>
+            N/A
+          </span>
         )}
 
         <button
@@ -233,31 +242,6 @@ function BillRow({
           ×
         </button>
       </div>
-
-      {lightbox && bill.imageUrl && isImage && (
-        <div
-          className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
-          onClick={() => setLightbox(false)}
-        >
-          <div
-            className="relative max-w-2xl max-h-[90vh] w-full"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <img
-              src={bill.imageUrl}
-              alt="Recibo"
-              className="w-full h-auto max-h-[85vh] object-contain rounded-lg"
-            />
-            <button
-              type="button"
-              onClick={() => setLightbox(false)}
-              className="absolute -top-3 -right-3 w-8 h-8 bg-white rounded-full text-foreground font-bold shadow flex items-center justify-center hover:bg-muted"
-            >
-              ×
-            </button>
-          </div>
-        </div>
-      )}
     </>
   );
 }

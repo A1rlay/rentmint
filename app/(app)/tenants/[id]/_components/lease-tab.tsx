@@ -11,6 +11,8 @@ import {
 import { formatMXN, formatES, parseISO } from "@/lib/dates";
 import { useToast } from "@/lib/toast";
 import { useConfirm } from "@/lib/confirm";
+import { useDocumentViewer, DocumentViewerModal } from "@/app/_components/document-viewer";
+import type { ViewableDocument } from "@/app/_components/document-viewer";
 import type { Lease, Document } from "@/lib/db";
 
 const CATEGORY_LABELS: Record<string, string> = {
@@ -46,6 +48,7 @@ export default function LeaseTab({ tenantId, leases, documents }: Props) {
   const history = leases.slice(1);
   const [editing, setEditing] = useState(false);
   const [renewing, setRenewing] = useState(false);
+  const viewer = useDocumentViewer();
 
   if (!current) {
     return (
@@ -71,8 +74,10 @@ export default function LeaseTab({ tenantId, leases, documents }: Props) {
             terms exist — e.g. upload the signed PDF right away. */}
         <div className="space-y-3">
           <h3 className="font-semibold text-foreground">Documentos</h3>
-          <LeaseDocuments tenantId={tenantId} leaseId={null} documents={documents} />
+          <LeaseDocuments tenantId={tenantId} leaseId={null} documents={documents} onView={viewer.open} />
         </div>
+
+        <DocumentViewerModal doc={viewer.doc} onClose={viewer.close} />
       </div>
     );
   }
@@ -141,7 +146,7 @@ export default function LeaseTab({ tenantId, leases, documents }: Props) {
       {/* Documents */}
       <div className="space-y-3">
         <h3 className="font-semibold text-foreground">Documentos</h3>
-        <LeaseDocuments tenantId={tenantId} leaseId={current.id} documents={documents} />
+        <LeaseDocuments tenantId={tenantId} leaseId={current.id} documents={documents} onView={viewer.open} />
       </div>
 
       {/* Renewal history */}
@@ -169,6 +174,8 @@ export default function LeaseTab({ tenantId, leases, documents }: Props) {
           </div>
         </div>
       )}
+
+      <DocumentViewerModal doc={viewer.doc} onClose={viewer.close} />
     </div>
   );
 }
@@ -402,10 +409,12 @@ function LeaseDocuments({
   tenantId,
   leaseId,
   documents,
+  onView,
 }: {
   tenantId: string;
   leaseId: string | null;
   documents: Document[];
+  onView: (doc: ViewableDocument) => void;
 }) {
   const [showForm, setShowForm] = useState(false);
   const { toast } = useToast();
@@ -435,15 +444,14 @@ function LeaseDocuments({
           key={d.id}
           className={`bg-card border border-card-border rounded-xl p-3 flex items-center justify-between gap-3 ${pending ? "opacity-50" : ""}`}
         >
-          <a
-            href={`/api/documents/${d.id}`}
-            target="_blank"
-            rel="noopener noreferrer"
-            className="text-sm text-foreground hover:text-primary transition-colors truncate"
+          <button
+            type="button"
+            onClick={() => onView({ url: `/api/documents/${d.id}`, mimeType: d.mimeType, filename: d.filename })}
+            className="text-sm text-left text-foreground hover:text-primary transition-colors truncate"
           >
             <span className="font-medium">{CATEGORY_LABELS[d.category] ?? d.category}</span>
             <span className="text-muted-foreground ml-2">{d.filename}</span>
-          </a>
+          </button>
           <button
             type="button"
             onClick={() => handleDelete(d.id)}

@@ -5,6 +5,7 @@ import { createCommunication, deleteCommunication } from "../communications/acti
 import { formatES } from "@/lib/dates";
 import { useToast } from "@/lib/toast";
 import { useConfirm } from "@/lib/confirm";
+import { useDocumentViewer, DocumentViewerModal } from "@/app/_components/document-viewer";
 import type { CommunicationLog, Document } from "@/lib/db";
 
 const TYPE_LABELS: Record<string, string> = {
@@ -28,6 +29,7 @@ export default function CommunicationsTab({
   documentsByCommunication,
 }: Props) {
   const [showForm, setShowForm] = useState(false);
+  const viewer = useDocumentViewer();
 
   return (
     <div className="space-y-6">
@@ -64,10 +66,13 @@ export default function CommunicationsTab({
               tenantId={tenantId}
               communication={c}
               attachments={documentsByCommunication[c.id] ?? []}
+              onView={viewer.open}
             />
           ))}
         </div>
       )}
+
+      <DocumentViewerModal doc={viewer.doc} onClose={viewer.close} />
     </div>
   );
 }
@@ -76,10 +81,12 @@ function CommunicationRow({
   tenantId,
   communication,
   attachments,
+  onView,
 }: {
   tenantId: string;
   communication: CommunicationLog;
   attachments: Document[];
+  onView: (doc: { url: string; mimeType: string; filename: string }) => void;
 }) {
   const [pending, startTransition] = useTransition();
   const { toast } = useToast();
@@ -115,15 +122,14 @@ function CommunicationRow({
         {attachments.length > 0 && (
           <div className="flex flex-wrap gap-2 pt-1">
             {attachments.map((a) => (
-              <a
+              <button
                 key={a.id}
-                href={`/api/documents/${a.id}`}
-                target="_blank"
-                rel="noopener noreferrer"
+                type="button"
+                onClick={() => onView({ url: `/api/documents/${a.id}`, mimeType: a.mimeType, filename: a.filename })}
                 className="text-xs text-primary underline"
               >
                 {a.filename}
-              </a>
+              </button>
             ))}
           </div>
         )}

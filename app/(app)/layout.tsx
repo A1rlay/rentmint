@@ -1,9 +1,7 @@
-import Link from "next/link";
 import { requireSession } from "@/lib/session";
 import ClientProviders from "./client-providers";
-import ThemeToggle from "./_components/theme-toggle";
 import BottomNav from "./_components/bottom-nav";
-import Logo from "@/app/_components/logo";
+import SiteHeader from "./_components/site-header";
 
 export default async function AppLayout({
   children,
@@ -15,21 +13,7 @@ export default async function AppLayout({
   return (
     <ClientProviders>
       <div className="min-h-screen flex flex-col">
-        <header className="bg-card border-b border-card-border px-4 sm:px-6 py-3 flex items-center justify-between sticky top-0 z-30">
-          <Link href="/dashboard" className="flex items-center">
-            <Logo className="h-11 w-auto" />
-          </Link>
-          <div className="flex items-center gap-2">
-            <ThemeToggle />
-            <Link
-              href="/settings"
-              title={user.name}
-              className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold hover:opacity-90 transition-opacity select-none"
-            >
-              {user.name.charAt(0).toUpperCase()}
-            </Link>
-          </div>
-        </header>
+        <SiteHeader userName={user.name} />
 
         <main className="flex-1 container mx-auto max-w-6xl px-4 py-6 pb-24 sm:pb-8">
           {children}

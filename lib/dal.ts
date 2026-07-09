@@ -545,6 +545,8 @@ export type PortalData = {
   tenant: Tenant & { ownerName: string };
   payments: RentPayment[];
   bills: (Bill & { typeName: string })[];
+  leases: Lease[];
+  documents: Document[];
 };
 
 export async function getPortalByToken(token: string): Promise<PortalData | null> {
@@ -565,7 +567,7 @@ export async function getPortalByToken(token: string): Promise<PortalData | null
   // Check expiry
   if (!t.inviteExpiresAt || t.inviteExpiresAt < new Date()) return null;
 
-  const [payments, bills] = await Promise.all([
+  const [payments, bills, leases, documents] = await Promise.all([
     db
       .select()
       .from(rentPayment)
@@ -592,9 +594,19 @@ export async function getPortalByToken(token: string): Promise<PortalData | null
       .innerJoin(billType, eq(bill.billTypeId, billType.id))
       .where(eq(bill.tenantId, t.id))
       .orderBy(desc(bill.createdAt)),
+    db
+      .select()
+      .from(lease)
+      .where(eq(lease.tenantId, t.id))
+      .orderBy(desc(lease.startDate)),
+    db
+      .select()
+      .from(document)
+      .where(eq(document.tenantId, t.id))
+      .orderBy(desc(document.createdAt)),
   ]);
 
-  return { tenant: { ...t, ownerName }, payments, bills };
+  return { tenant: { ...t, ownerName }, payments, bills, leases, documents };
 }
 
 /**
@@ -621,6 +633,44 @@ export async function getDocumentForPortalToken(
     .where(and(eq(document.id, documentId), eq(document.tenantId, t.id)))
     .limit(1);
   return docRows[0] ?? null;
+}
+
+/**
+ * Loads the data needed to render a rent receipt for an unauthenticated
+ * portal visitor. Scoped to the tenant behind the invite token, and the
+ * requested tenantId must match — never owner-scoped.
+ */
+export async function getReceiptDataForPortalToken(
+  token: string,
+  tenantId: string,
+  year: number,
+  month: number
+): Promise<{ tenant: Tenant; ownerName: string; ownerEmail: string; payment: RentPayment } | null> {
+  const rows = await db
+    .select({ tenant, ownerName: user.name, ownerEmail: user.email })
+    .from(tenant)
+    .innerJoin(user, eq(tenant.ownerId, user.id))
+    .where(and(eq(tenant.inviteToken, token), eq(tenant.active, true), eq(tenant.id, tenantId)))
+    .limit(1);
+  const row = rows[0];
+  if (!row) return null;
+  if (!row.tenant.inviteExpiresAt || row.tenant.inviteExpiresAt < new Date()) return null;
+
+  const paymentRows = await db
+    .select()
+    .from(rentPayment)
+    .where(
+      and(
+        eq(rentPayment.tenantId, tenantId),
+        eq(rentPayment.periodYear, year),
+        eq(rentPayment.periodMonth, month)
+      )
+    )
+    .limit(1);
+  const payment = paymentRows[0];
+  if (!payment) return null;
+
+  return { tenant: row.tenant, ownerName: row.ownerName, ownerEmail: row.ownerEmail, payment };
 }
 
 /**
