@@ -43,6 +43,13 @@
       "when": 1783560194123,
       "tag": "0005_drop_legacy_blob_columns",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1783561623487,
+      "tag": "0006_lease_and_communication_log",
+      "breakpoints": true
     }
   ]
 }

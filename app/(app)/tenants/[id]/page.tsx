@@ -6,6 +6,9 @@ import { requireSession } from "@/lib/session";
 import { dal } from "@/lib/dal";
 import PaymentCalendar from "./_components/payment-calendar";
 import RecibosTab from "./_components/recibos-tab";
+import LeaseTab from "./_components/lease-tab";
+import CommunicationsTab from "./_components/communications-tab";
+import TimelineTab from "./_components/timeline-tab";
 import ArchiveButton from "./_components/archive-button";
 import InviteLink from "./_components/invite-link";
 import ReminderButton from "./_components/reminder-button";
@@ -28,12 +31,23 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
   const { user } = await requireSession();
   const scoped = dal(user.id);
 
-  const [tenant, payments, bills, billTypes] = await Promise.all([
-    scoped.tenants.get(id),
-    scoped.payments.forTenant(id),
-    scoped.bills.forTenant(id),
-    scoped.billTypes.list(),
-  ]);
+  const [tenant, payments, bills, billTypes, leases, tenantDocuments, communications, timeline] =
+    await Promise.all([
+      scoped.tenants.get(id),
+      scoped.payments.forTenant(id),
+      scoped.bills.forTenant(id),
+      scoped.billTypes.list(),
+      scoped.leases.forTenant(id),
+      scoped.documents.forTenant(id),
+      scoped.communications.forTenant(id),
+      scoped.timeline(id),
+    ]);
+  const leaseDocuments = tenantDocuments.filter((d) => d.relatedType === "lease");
+  const documentsByCommunication: Record<string, typeof tenantDocuments> = {};
+  for (const d of tenantDocuments) {
+    if (d.relatedType !== "communicationLog" || !d.relatedId) continue;
+    (documentsByCommunication[d.relatedId] ??= []).push(d);
+  }
 
   if (!tenant) notFound();
 
@@ -43,6 +57,12 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
   }
 
   const periods = allPeriodsFrom(tenant.rentSince);
+
+  const outstandingCentavos = periods.reduce((sum, { year, month }) => {
+    const p = paymentMap.get(`${year}-${month}`);
+    if (p?.paidAt) return sum;
+    return sum + (p?.expectedAmountCentavos ?? tenant.rentAmountCentavos);
+  }, 0);
 
   return (
     <div className="space-y-8 max-w-4xl mx-auto">
@@ -80,6 +100,18 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
             </div>
             <div className="flex items-center gap-2 flex-wrap">
               <ReminderButton tenantId={id} hasPhone={!!tenant.phone} />
+              <a
+                href={`/tenants/${id}/export`}
+                className="text-sm border border-card-border rounded-lg px-3 py-1.5 text-foreground hover:bg-muted transition-colors"
+              >
+                ⬇ Expediente
+              </a>
+              <a
+                href={`/tenants/${id}/export-csv`}
+                className="text-sm border border-card-border rounded-lg px-3 py-1.5 text-foreground hover:bg-muted transition-colors"
+              >
+                ⬇ CSV
+              </a>
               <Link
                 href={`/tenants/${id}/edit`}
                 className="text-sm border border-card-border rounded-lg px-3 py-1.5 text-foreground hover:bg-muted transition-colors"
@@ -90,7 +122,7 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
             </div>
           </div>
 
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+          <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
             <Stat label="Renta mensual" value={formatMXN(tenant.rentAmountCentavos)} />
             <Stat
               label="Inquilino desde"
@@ -107,6 +139,11 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
                   ? `${tenant.lateFeePercent}%${tenant.lateFeeGraceDays ? ` (${tenant.lateFeeGraceDays}d gracia)` : ""}`
                   : "Sin recargo"
               }
+            />
+            <Stat
+              label="Saldo pendiente"
+              value={formatMXN(outstandingCentavos)}
+              highlight={outstandingCentavos > 0}
             />
           </div>
         </div>
@@ -132,6 +169,20 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
                 {bills.length}
               </span>
             )}
+          </TabLink>
+          <TabLink href={`/tenants/${id}?tab=contrato`} active={tab === "contrato"}>
+            Contrato
+          </TabLink>
+          <TabLink href={`/tenants/${id}?tab=comunicaciones`} active={tab === "comunicaciones"}>
+            Comunicaciones
+            {communications.length > 0 && (
+              <span className="ml-2 text-xs bg-muted text-muted-foreground rounded-full px-1.5 py-0.5">
+                {communications.length}
+              </span>
+            )}
+          </TabLink>
+          <TabLink href={`/tenants/${id}?tab=cronologia`} active={tab === "cronologia"}>
+            Cronología
           </TabLink>
         </div>
 
@@ -161,16 +212,40 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
             billTypes={billTypes}
           />
         )}
+
+        {tab === "contrato" && (
+          <LeaseTab tenantId={id} leases={leases} documents={leaseDocuments} />
+        )}
+
+        {tab === "comunicaciones" && (
+          <CommunicationsTab
+            tenantId={id}
+            communications={communications}
+            documentsByCommunication={documentsByCommunication}
+          />
+        )}
+
+        {tab === "cronologia" && <TimelineTab entries={timeline} />}
       </div>
     </div>
   );
 }
 
-function Stat({ label, value }: { label: string; value: string }) {
+function Stat({
+  label,
+  value,
+  highlight,
+}: {
+  label: string;
+  value: string;
+  highlight?: boolean;
+}) {
   return (
     <div className="space-y-0.5">
       <p className="text-xs text-muted-foreground">{label}</p>
-      <p className="text-sm font-semibold text-foreground">{value}</p>
+      <p className={`text-sm font-semibold ${highlight ? "text-destructive" : "text-foreground"}`}>
+        {value}
+      </p>
     </div>
   );
 }

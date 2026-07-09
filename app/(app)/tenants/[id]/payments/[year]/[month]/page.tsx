@@ -137,6 +137,14 @@ export default async function PaymentDetailPage({ params }: Props) {
             {payment?.paymentReference && (
               <Row label="Referencia" value={payment.paymentReference} />
             )}
+            <Row
+              label="Confirmación del inquilino"
+              value={
+                payment?.acknowledgedAt
+                  ? `${payment.acknowledgedByName} · ${format(new Date(payment.acknowledgedAt), "d MMM yyyy")}`
+                  : "Sin confirmar"
+              }
+            />
           </>
         )}
 

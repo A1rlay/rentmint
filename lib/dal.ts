@@ -2,13 +2,15 @@
  * Data Access Layer — all queries are owner-scoped.
  * Raw `db` is never imported from pages or server actions.
  */
-import { eq, and, desc, sql } from "drizzle-orm";
+import { eq, and, desc, sql, inArray } from "drizzle-orm";
 import {
   db, tenant, rentPayment, billType, bill, user, document, receiptCounter,
+  lease, communicationLog, auditLog,
 } from "@/lib/db";
 import type {
   NewTenant, NewRentPayment, Tenant, RentPayment,
   BillType, Bill, NewBill, Document, NewDocument,
+  Lease, NewLease, CommunicationLog, NewCommunicationLog, AuditLog,
 } from "@/lib/db";
 
 export function dal(ownerId: string) {
@@ -228,6 +230,112 @@ export function dal(ownerId: string) {
           .returning();
         return rows.length > 0;
       },
+
+      async forEntity(relatedType: string, relatedId: string): Promise<Document[]> {
+        return db
+          .select()
+          .from(document)
+          .where(
+            and(
+              eq(document.ownerId, ownerId),
+              eq(document.relatedType, relatedType),
+              eq(document.relatedId, relatedId)
+            )
+          )
+          .orderBy(desc(document.createdAt));
+      },
+
+      async forTenant(tenantId: string): Promise<Document[]> {
+        return db
+          .select()
+          .from(document)
+          .where(and(eq(document.ownerId, ownerId), eq(document.tenantId, tenantId)))
+          .orderBy(desc(document.createdAt));
+      },
+    },
+
+    leases: {
+      async forTenant(tenantId: string): Promise<Lease[]> {
+        return db
+          .select()
+          .from(lease)
+          .where(and(eq(lease.tenantId, tenantId), eq(lease.ownerId, ownerId)))
+          .orderBy(desc(lease.startDate));
+      },
+
+      async getCurrent(tenantId: string): Promise<Lease | null> {
+        const rows = await db
+          .select()
+          .from(lease)
+          .where(and(eq(lease.tenantId, tenantId), eq(lease.ownerId, ownerId)))
+          .orderBy(desc(lease.startDate))
+          .limit(1);
+        return rows[0] ?? null;
+      },
+
+      async get(id: string): Promise<Lease | null> {
+        const rows = await db
+          .select()
+          .from(lease)
+          .where(and(eq(lease.id, id), eq(lease.ownerId, ownerId)))
+          .limit(1);
+        return rows[0] ?? null;
+      },
+
+      async create(data: Omit<NewLease, "ownerId">): Promise<Lease> {
+        const rows = await db
+          .insert(lease)
+          .values({ ...data, ownerId })
+          .returning();
+        return rows[0];
+      },
+
+      async update(
+        id: string,
+        data: Partial<Omit<NewLease, "id" | "ownerId">>
+      ): Promise<Lease | null> {
+        const rows = await db
+          .update(lease)
+          .set({ ...data, updatedAt: new Date() })
+          .where(and(eq(lease.id, id), eq(lease.ownerId, ownerId)))
+          .returning();
+        return rows[0] ?? null;
+      },
+    },
+
+    communications: {
+      async forTenant(tenantId: string): Promise<CommunicationLog[]> {
+        return db
+          .select()
+          .from(communicationLog)
+          .where(and(eq(communicationLog.tenantId, tenantId), eq(communicationLog.ownerId, ownerId)))
+          .orderBy(desc(communicationLog.occurredAt));
+      },
+
+      async get(id: string): Promise<CommunicationLog | null> {
+        const rows = await db
+          .select()
+          .from(communicationLog)
+          .where(and(eq(communicationLog.id, id), eq(communicationLog.ownerId, ownerId)))
+          .limit(1);
+        return rows[0] ?? null;
+      },
+
+      async create(data: Omit<NewCommunicationLog, "ownerId">): Promise<CommunicationLog> {
+        const rows = await db
+          .insert(communicationLog)
+          .values({ ...data, ownerId })
+          .returning();
+        return rows[0];
+      },
+
+      async delete(id: string): Promise<boolean> {
+        const rows = await db
+          .delete(communicationLog)
+          .where(and(eq(communicationLog.id, id), eq(communicationLog.ownerId, ownerId)))
+          .returning();
+        return rows.length > 0;
+      },
     },
 
     billTypes: {
@@ -344,6 +452,33 @@ export function dal(ownerId: string) {
         return rows.length > 0;
       },
     },
+
+    /**
+     * Read-only aggregation of every audit_log entry touching this tenant
+     * or any of its payments/bills/leases/communications, newest first.
+     */
+    async timeline(tenantId: string): Promise<AuditLog[]> {
+      const [payments, bills, leases, comms] = await Promise.all([
+        db.select({ id: rentPayment.id }).from(rentPayment).where(eq(rentPayment.tenantId, tenantId)),
+        db.select({ id: bill.id }).from(bill).where(eq(bill.tenantId, tenantId)),
+        db.select({ id: lease.id }).from(lease).where(eq(lease.tenantId, tenantId)),
+        db.select({ id: communicationLog.id }).from(communicationLog).where(eq(communicationLog.tenantId, tenantId)),
+      ]);
+      const entityIds = [
+        tenantId,
+        ...payments.map((p) => p.id),
+        ...bills.map((b) => b.id),
+        ...leases.map((l) => l.id),
+        ...comms.map((c) => c.id),
+      ];
+      if (entityIds.length === 0) return [];
+
+      return db
+        .select()
+        .from(auditLog)
+        .where(and(eq(auditLog.ownerId, ownerId), inArray(auditLog.entityId, entityIds)))
+        .orderBy(desc(auditLog.createdAt));
+    },
   };
 }
 
@@ -429,4 +564,44 @@ export async function getDocumentForPortalToken(
     .where(and(eq(document.id, documentId), eq(document.tenantId, t.id)))
     .limit(1);
   return docRows[0] ?? null;
+}
+
+/**
+ * Tenant-side confirmation of a paid rent period, submitted from the
+ * public portal. Scoped to the tenant behind the invite token — never
+ * owner-scoped, since the caller has no session.
+ */
+export async function acknowledgePaymentByToken(
+  token: string,
+  year: number,
+  month: number,
+  params: { name: string; comment: string | null; ipAddress: string | null }
+): Promise<RentPayment | null> {
+  const rows = await db
+    .select({ id: tenant.id, inviteExpiresAt: tenant.inviteExpiresAt })
+    .from(tenant)
+    .where(and(eq(tenant.inviteToken, token), eq(tenant.active, true)))
+    .limit(1);
+  const t = rows[0];
+  if (!t) return null;
+  if (!t.inviteExpiresAt || t.inviteExpiresAt < new Date()) return null;
+
+  const updated = await db
+    .update(rentPayment)
+    .set({
+      acknowledgedAt: new Date(),
+      acknowledgedByName: params.name,
+      acknowledgmentComment: params.comment,
+      acknowledgmentIp: params.ipAddress,
+    })
+    .where(
+      and(
+        eq(rentPayment.tenantId, t.id),
+        eq(rentPayment.periodYear, year),
+        eq(rentPayment.periodMonth, month),
+        sql`${rentPayment.paidAt} IS NOT NULL`
+      )
+    )
+    .returning();
+  return updated[0] ?? null;
 }

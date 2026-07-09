@@ -1,0 +1,275 @@
+"use server";
+
+import { revalidatePath } from "next/cache";
+import { headers } from "next/headers";
+import { auth } from "@/lib/auth";
+import { dal } from "@/lib/dal";
+import { parsePesosToCentavos } from "@/lib/dates";
+import { checkMagicBytes } from "@/lib/uploads";
+import { recordAudit } from "@/lib/audit";
+
+const ALLOWED_DOC_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
+const VALID_CATEGORIES = new Set([
+  "lease",
+  "amendment",
+  "inventory",
+  "move_in_inspection",
+  "move_out_inspection",
+]);
+
+async function getOwner() {
+  const hdrs = await headers();
+  const session = await auth.api.getSession({ headers: hdrs });
+  if (!session) throw new Error("No autenticado");
+  return session.user;
+}
+
+export async function saveLease(
+  tenantId: string,
+  leaseId: string | null,
+  _prev: unknown,
+  formData: FormData
+): Promise<{ error?: string }> {
+  const owner = await getOwner();
+  const scoped = dal(owner.id);
+
+  const t = await scoped.tenants.get(tenantId);
+  if (!t) return { error: "Inquilino no encontrado" };
+
+  const startDate = (formData.get("startDate") as string)?.trim();
+  const endDateRaw = (formData.get("endDate") as string)?.trim();
+  const rentRaw = (formData.get("monthlyRentPesos") as string)?.trim();
+  const depositRaw = (formData.get("depositPesos") as string)?.trim();
+  const notes = ((formData.get("notes") as string) || "").slice(0, 2000) || null;
+
+  if (!startDate || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+    return { error: "Fecha de inicio inválida" };
+  }
+  const endDate = endDateRaw && /^\d{4}-\d{2}-\d{2}$/.test(endDateRaw) ? endDateRaw : null;
+  if (!rentRaw) return { error: "La renta mensual es requerida" };
+
+  let monthlyRentCentavos: number;
+  try {
+    monthlyRentCentavos = parsePesosToCentavos(rentRaw);
+  } catch {
+    return { error: "Renta mensual inválida" };
+  }
+
+  let depositCentavos: number | null = null;
+  if (depositRaw) {
+    try {
+      depositCentavos = parsePesosToCentavos(depositRaw);
+    } catch {
+      return { error: "Depósito inválido" };
+    }
+  }
+
+  if (leaseId) {
+    const existing = await scoped.leases.get(leaseId);
+    if (!existing) return { error: "Contrato no encontrado" };
+    await scoped.leases.update(leaseId, {
+      startDate,
+      endDate,
+      monthlyRentCentavos,
+      depositCentavos,
+      notes,
+    });
+    await recordAudit({
+      ownerId: owner.id,
+      actorType: "owner",
+      actorId: owner.id,
+      action: "lease.updated",
+      entityType: "lease",
+      entityId: leaseId,
+      previous: existing,
+      next: { startDate, endDate, monthlyRentCentavos, depositCentavos, notes },
+    });
+  } else {
+    const created = await scoped.leases.create({
+      tenantId,
+      startDate,
+      endDate,
+      monthlyRentCentavos,
+      depositCentavos,
+      notes,
+      status: "active",
+    });
+    await recordAudit({
+      ownerId: owner.id,
+      actorType: "owner",
+      actorId: owner.id,
+      action: "lease.created",
+      entityType: "lease",
+      entityId: created.id,
+      next: created,
+    });
+  }
+
+  revalidatePath(`/tenants/${tenantId}`);
+  return {};
+}
+
+export async function renewLease(
+  tenantId: string,
+  currentLeaseId: string,
+  _prev: unknown,
+  formData: FormData
+): Promise<{ error?: string }> {
+  const owner = await getOwner();
+  const scoped = dal(owner.id);
+
+  const current = await scoped.leases.get(currentLeaseId);
+  if (!current) return { error: "Contrato no encontrado" };
+
+  const startDate = (formData.get("startDate") as string)?.trim();
+  const endDateRaw = (formData.get("endDate") as string)?.trim();
+  const rentRaw = (formData.get("monthlyRentPesos") as string)?.trim();
+  const depositRaw = (formData.get("depositPesos") as string)?.trim();
+
+  if (!startDate || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
+    return { error: "Fecha de inicio inválida" };
+  }
+  const endDate = endDateRaw && /^\d{4}-\d{2}-\d{2}$/.test(endDateRaw) ? endDateRaw : null;
+  if (!rentRaw) return { error: "La renta mensual es requerida" };
+
+  let monthlyRentCentavos: number;
+  try {
+    monthlyRentCentavos = parsePesosToCentavos(rentRaw);
+  } catch {
+    return { error: "Renta mensual inválida" };
+  }
+  let depositCentavos: number | null = current.depositCentavos;
+  if (depositRaw) {
+    try {
+      depositCentavos = parsePesosToCentavos(depositRaw);
+    } catch {
+      return { error: "Depósito inválido" };
+    }
+  }
+
+  await scoped.leases.update(currentLeaseId, { status: "renewed" });
+  const created = await scoped.leases.create({
+    tenantId,
+    startDate,
+    endDate,
+    monthlyRentCentavos,
+    depositCentavos,
+    status: "active",
+  });
+
+  await recordAudit({
+    ownerId: owner.id,
+    actorType: "owner",
+    actorId: owner.id,
+    action: "lease.renewed",
+    entityType: "lease",
+    entityId: created.id,
+    previous: current,
+    next: created,
+  });
+
+  revalidatePath(`/tenants/${tenantId}`);
+  return {};
+}
+
+export async function terminateLease(
+  tenantId: string,
+  leaseId: string
+): Promise<{ error?: string }> {
+  const owner = await getOwner();
+  const scoped = dal(owner.id);
+
+  const existing = await scoped.leases.get(leaseId);
+  if (!existing) return { error: "Contrato no encontrado" };
+
+  await scoped.leases.update(leaseId, { status: "terminated" });
+  await recordAudit({
+    ownerId: owner.id,
+    actorType: "owner",
+    actorId: owner.id,
+    action: "lease.terminated",
+    entityType: "lease",
+    entityId: leaseId,
+    previous: existing,
+  });
+
+  revalidatePath(`/tenants/${tenantId}`);
+  return {};
+}
+
+export async function uploadLeaseDocument(
+  tenantId: string,
+  leaseId: string,
+  _prev: unknown,
+  formData: FormData
+): Promise<{ error?: string }> {
+  const owner = await getOwner();
+  const scoped = dal(owner.id);
+
+  const t = await scoped.tenants.get(tenantId);
+  if (!t) return { error: "Inquilino no encontrado" };
+
+  const category = (formData.get("category") as string) || "";
+  if (!VALID_CATEGORIES.has(category)) return { error: "Categoría inválida" };
+
+  const file = formData.get("file") as File | null;
+  if (!file || file.size === 0) return { error: "Selecciona un archivo" };
+  if (file.size > 15 * 1024 * 1024) return { error: "El archivo no puede exceder 15 MB" };
+  if (!ALLOWED_DOC_TYPES.includes(file.type)) {
+    return { error: "Formato inválido (PDF, JPEG, PNG o WebP)" };
+  }
+  if (!(await checkMagicBytes(file, ALLOWED_DOC_TYPES))) {
+    return { error: "El archivo no es válido" };
+  }
+
+  const buffer = Buffer.from(await file.arrayBuffer());
+  const doc = await scoped.documents.create({
+    tenantId,
+    category,
+    relatedType: "lease",
+    relatedId: leaseId,
+    filename: file.name || category,
+    mimeType: file.type,
+    sizeBytes: buffer.byteLength,
+    content: buffer,
+    uploadedBy: owner.id,
+  });
+
+  await recordAudit({
+    ownerId: owner.id,
+    actorType: "owner",
+    actorId: owner.id,
+    action: "lease.document_uploaded",
+    entityType: "lease",
+    entityId: leaseId,
+    next: { documentId: doc.id, category, filename: doc.filename },
+  });
+
+  revalidatePath(`/tenants/${tenantId}`);
+  return {};
+}
+
+export async function deleteLeaseDocument(
+  tenantId: string,
+  documentId: string
+): Promise<{ error?: string }> {
+  const owner = await getOwner();
+  const scoped = dal(owner.id);
+
+  const existing = await scoped.documents.get(documentId);
+  if (!existing) return { error: "Documento no encontrado" };
+
+  await scoped.documents.delete(documentId);
+  await recordAudit({
+    ownerId: owner.id,
+    actorType: "owner",
+    actorId: owner.id,
+    action: "lease.document_deleted",
+    entityType: "lease",
+    entityId: existing.relatedId ?? documentId,
+    previous: { documentId, category: existing.category, filename: existing.filename },
+  });
+
+  revalidatePath(`/tenants/${tenantId}`);
+  return {};
+}

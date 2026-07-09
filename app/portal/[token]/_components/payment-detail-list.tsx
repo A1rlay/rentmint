@@ -1,7 +1,8 @@
 "use client";
 
-import { useState } from "react";
+import { useActionState, useState } from "react";
 import { formatES, formatMXN, parseISO } from "@/lib/dates";
+import { acknowledgePayment } from "../actions";
 
 const MONTH_NAMES_FULL = [
   "Enero","Febrero","Marzo","Abril","Mayo","Junio",
@@ -29,9 +30,17 @@ export type PaymentDetailItem = {
   paymentMethod: string | null;
   paymentReference: string | null;
   note: string | null;
+  acknowledgedAt: string | null;
+  acknowledgedByName: string | null;
 };
 
-export default function PaymentDetailList({ items }: { items: PaymentDetailItem[] }) {
+export default function PaymentDetailList({
+  items,
+  token,
+}: {
+  items: PaymentDetailItem[];
+  token: string;
+}) {
   const [shown, setShown] = useState(PAGE_SIZE);
   const visible = items.slice(0, shown);
   const remaining = items.length - shown;
@@ -100,6 +109,16 @@ export default function PaymentDetailList({ items }: { items: PaymentDetailItem[
                 </div>
               )}
             </div>
+
+            {item.isPaid && (
+              <AcknowledgmentSection
+                token={token}
+                year={item.year}
+                month={item.month}
+                acknowledgedAt={item.acknowledgedAt}
+                acknowledgedByName={item.acknowledgedByName}
+              />
+            )}
           </div>
         );
       })}
@@ -116,5 +135,79 @@ export default function PaymentDetailList({ items }: { items: PaymentDetailItem[
         </div>
       )}
     </div>
+  );
+}
+
+function AcknowledgmentSection({
+  token,
+  year,
+  month,
+  acknowledgedAt,
+  acknowledgedByName,
+}: {
+  token: string;
+  year: number;
+  month: number;
+  acknowledgedAt: string | null;
+  acknowledgedByName: string | null;
+}) {
+  const [showForm, setShowForm] = useState(false);
+  const boundAction = acknowledgePayment.bind(null, token, year, month);
+  const [state, formAction, pending] = useActionState(boundAction, {});
+
+  if (acknowledgedAt) {
+    return (
+      <p className="mt-2 pt-2 border-t border-card-border text-xs text-muted-foreground">
+        ✓ Confirmado por {acknowledgedByName} el {formatES(new Date(acknowledgedAt), "d MMM yyyy")}
+      </p>
+    );
+  }
+
+  if (state.ok) {
+    return (
+      <p className="mt-2 pt-2 border-t border-card-border text-xs portal-text-green">
+        ✓ Confirmación recibida, gracias.
+      </p>
+    );
+  }
+
+  if (!showForm) {
+    return (
+      <div className="mt-2 pt-2 border-t border-card-border">
+        <button
+          type="button"
+          onClick={() => setShowForm(true)}
+          className="text-xs text-primary font-medium hover:underline"
+        >
+          Confirmar recepción de este pago
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <form action={formAction} className="mt-2 pt-2 border-t border-card-border space-y-2">
+      {state.error && <p className="text-xs text-destructive">{state.error}</p>}
+      <input
+        name="name"
+        type="text"
+        required
+        placeholder="Tu nombre completo"
+        className="w-full rounded-lg border border-card-border bg-background px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-primary"
+      />
+      <textarea
+        name="comment"
+        rows={2}
+        placeholder="Comentario (opcional)"
+        className="w-full rounded-lg border border-card-border bg-background px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-primary"
+      />
+      <button
+        type="submit"
+        disabled={pending}
+        className="rounded-lg bg-primary text-white px-3 py-1.5 text-xs font-semibold hover:opacity-90 transition-opacity disabled:opacity-50"
+      >
+        {pending ? "Enviando…" : "Confirmar"}
+      </button>
+    </form>
   );
 }

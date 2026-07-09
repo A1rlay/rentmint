@@ -140,6 +140,11 @@ export const rentPayment = pgTable(
     note: text("note"),
     // Permanent, sequential, never reissued once assigned — see receiptCounter
     receiptNumber: text("receipt_number").unique(),
+    // Tenant-side confirmation via the public portal (simple e-signature)
+    acknowledgedAt: timestamp("acknowledged_at"),
+    acknowledgedByName: text("acknowledged_by_name"),
+    acknowledgmentComment: text("acknowledgment_comment"),
+    acknowledgmentIp: text("acknowledgment_ip"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
@@ -202,6 +207,51 @@ export const bill = pgTable(
   ]
 );
 
+// ─── Lease ─────────────────────────────────────────────────────────────────
+// Renewals are modeled as additional rows (previous row's status becomes
+// "renewed"), so a tenant's full lease history is just every row ordered
+// by startDate — no separate renewal table needed.
+
+export const lease = pgTable(
+  "lease",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "restrict" }),
+    ownerId: text("owner_id").notNull(),
+    startDate: date("start_date").notNull(),
+    endDate: date("end_date"),
+    monthlyRentCentavos: integer("monthly_rent_centavos").notNull(),
+    depositCentavos: integer("deposit_centavos"),
+    // active | expired | terminated | renewed
+    status: text("status").notNull().default("active"),
+    notes: text("notes"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("lease_owner_tenant_idx").on(t.ownerId, t.tenantId)]
+);
+
+// ─── Communication log ─────────────────────────────────────────────────────
+
+export const communicationLog = pgTable(
+  "communication_log",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "restrict" }),
+    ownerId: text("owner_id").notNull(),
+    // call | sms | whatsapp | email | visit | other
+    type: text("type").notNull(),
+    occurredAt: timestamp("occurred_at").notNull(),
+    summary: text("summary").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [index("communication_log_owner_tenant_idx").on(t.ownerId, t.tenantId)]
+);
+
 // ─── Documents (files stored in the DB — replaces Vercel Blob) ───────────
 
 export const document = pgTable(
@@ -212,10 +262,10 @@ export const document = pgTable(
       .notNull()
       .references(() => user.id, { onDelete: "cascade" }),
     tenantId: uuid("tenant_id").references(() => tenant.id, { onDelete: "restrict" }),
-    // tenant_photo | bill_image | lease | amendment | inventory |
-    // move_in_inspection | move_out_inspection | other
+    // tenant_photo | bill_attachment | lease | amendment | inventory |
+    // move_in_inspection | move_out_inspection | communication_attachment | other
     category: text("category").notNull(),
-    relatedType: text("related_type"), // "tenant" | "rentPayment" | "bill" | null
+    relatedType: text("related_type"), // "tenant" | "rentPayment" | "bill" | "lease" | "communicationLog" | null
     relatedId: uuid("related_id"),
     filename: text("filename").notNull(),
     mimeType: text("mime_type").notNull(),
@@ -273,10 +323,14 @@ export type Tenant = typeof tenant.$inferSelect;
 export type RentPayment = typeof rentPayment.$inferSelect;
 export type BillType = typeof billType.$inferSelect;
 export type Bill = typeof bill.$inferSelect;
+export type Lease = typeof lease.$inferSelect;
+export type CommunicationLog = typeof communicationLog.$inferSelect;
 export type Document = typeof document.$inferSelect;
 export type AuditLog = typeof auditLog.$inferSelect;
 export type NewTenant = typeof tenant.$inferInsert;
 export type NewRentPayment = typeof rentPayment.$inferInsert;
 export type NewBill = typeof bill.$inferInsert;
+export type NewLease = typeof lease.$inferInsert;
+export type NewCommunicationLog = typeof communicationLog.$inferInsert;
 export type NewDocument = typeof document.$inferInsert;
 export type NewAuditLog = typeof auditLog.$inferInsert;

@@ -1,0 +1,89 @@
+import type { AuditLog } from "@/lib/db";
+
+const MONTH_NAMES_ES = [
+  "enero", "febrero", "marzo", "abril", "mayo", "junio",
+  "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+];
+
+function parseJSON(value: string | null): Record<string, unknown> | null {
+  if (!value) return null;
+  try {
+    return JSON.parse(value);
+  } catch {
+    return null;
+  }
+}
+
+function periodLabel(data: Record<string, unknown> | null): string | null {
+  const year = data?.periodYear;
+  const month = data?.periodMonth;
+  if (typeof year !== "number" || typeof month !== "number") return null;
+  return `${MONTH_NAMES_ES[month - 1]} ${year}`;
+}
+
+export type TimelineEntry = {
+  id: string;
+  createdAt: Date;
+  icon: string;
+  label: string;
+  actor: string;
+};
+
+const ACTOR_LABELS: Record<string, string> = {
+  owner: "Propietario",
+  tenant: "Inquilino",
+  system: "Sistema",
+};
+
+export function describeAuditEntry(entry: AuditLog): TimelineEntry {
+  const next = parseJSON(entry.newValue);
+  const prev = parseJSON(entry.previousValue);
+  const period = periodLabel(next) ?? periodLabel(prev);
+  const actor = ACTOR_LABELS[entry.actorType] ?? entry.actorType;
+
+  let icon = "•";
+  let label = entry.action;
+
+  switch (entry.action) {
+    case "tenant.created":
+      icon = "🏠"; label = "Inquilino registrado"; break;
+    case "tenant.updated":
+      icon = "✏️"; label = "Datos del inquilino actualizados"; break;
+    case "tenant.archived":
+      icon = "📦"; label = "Inquilino archivado"; break;
+    case "tenant.restored":
+      icon = "↩️"; label = "Inquilino restaurado"; break;
+    case "payment.created":
+      icon = "💰"; label = period ? `Pago de ${period} registrado` : "Pago registrado"; break;
+    case "payment.updated":
+      icon = "💰"; label = period ? `Pago de ${period} actualizado` : "Pago actualizado"; break;
+    case "payment.unmarked":
+      icon = "↩️"; label = period ? `Pago de ${period} marcado como pendiente` : "Pago marcado como pendiente"; break;
+    case "payment.acknowledged":
+      icon = "✅"; label = period ? `Inquilino confirmó el pago de ${period}` : "Inquilino confirmó un pago"; break;
+    case "bill.created":
+      icon = "🧾"; label = period ? `Recibo de servicio agregado (${period})` : "Recibo de servicio agregado"; break;
+    case "bill.updated":
+      icon = "🧾"; label = "Recibo de servicio actualizado"; break;
+    case "bill.deleted":
+      icon = "🗑️"; label = "Recibo de servicio eliminado"; break;
+    case "lease.created":
+      icon = "📄"; label = "Contrato creado"; break;
+    case "lease.updated":
+      icon = "📄"; label = "Contrato actualizado"; break;
+    case "lease.renewed":
+      icon = "🔁"; label = "Contrato renovado"; break;
+    case "lease.terminated":
+      icon = "⛔"; label = "Contrato terminado"; break;
+    case "lease.document_uploaded":
+      icon = "📎"; label = "Documento de contrato subido"; break;
+    case "lease.document_deleted":
+      icon = "🗑️"; label = "Documento de contrato eliminado"; break;
+    case "communication.created":
+      icon = "💬"; label = "Comunicación registrada"; break;
+    case "communication.deleted":
+      icon = "🗑️"; label = "Comunicación eliminada"; break;
+  }
+
+  return { id: entry.id, createdAt: new Date(entry.createdAt), icon, label, actor };
+}

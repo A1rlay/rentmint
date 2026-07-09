@@ -240,12 +240,16 @@ export default async function PortalPage({ params }: Props) {
               paymentMethod: payment?.paymentMethod ?? null,
               paymentReference: payment?.paymentReference ?? null,
               note: payment?.note ?? null,
+              acknowledgedAt: payment?.acknowledgedAt
+                ? new Date(payment.acknowledgedAt).toISOString()
+                : null,
+              acknowledgedByName: payment?.acknowledgedByName ?? null,
             };
           });
           return (
             <div className="bg-card border border-card-border rounded-xl p-5">
               <h2 className="font-semibold text-foreground mb-3">Detalle de pagos</h2>
-              <PaymentDetailList items={detailItems} />
+              <PaymentDetailList items={detailItems} token={token} />
             </div>
           );
         })()}
