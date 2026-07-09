@@ -2,7 +2,7 @@
 
 import { useActionState, useTransition, useState } from "react";
 import Image from "next/image";
-import { createBill, toggleBillPaid, deleteBill } from "../bills/actions";
+import { createBill, updateBill, toggleBillPaid, deleteBill } from "../bills/actions";
 import { formatMXN } from "@/lib/dates";
 import { useToast } from "@/lib/toast";
 import { useConfirm } from "@/lib/confirm";
@@ -23,6 +23,7 @@ type BillWithType = {
   periodMonth: number | null;
   amountCentavos: number | null;
   imageUrl: string | null;
+  imageMimeType: string | null;
   paid: boolean;
   paidAt: Date | null;
   note: string | null;
@@ -84,7 +85,7 @@ export default function RecibosTab({ tenantId, bills, billTypes }: Props) {
               </h3>
               <div className="space-y-2">
                 {typeBills.map((b) => (
-                  <BillRow key={b.id} bill={b} tenantId={tenantId} />
+                  <BillRow key={b.id} bill={b} tenantId={tenantId} billTypes={billTypes} />
                 ))}
               </div>
             </div>
@@ -95,11 +96,22 @@ export default function RecibosTab({ tenantId, bills, billTypes }: Props) {
   );
 }
 
-function BillRow({ bill, tenantId }: { bill: BillWithType; tenantId: string }) {
+function BillRow({
+  bill,
+  tenantId,
+  billTypes,
+}: {
+  bill: BillWithType;
+  tenantId: string;
+  billTypes: BillType[];
+}) {
   const [pending, startTransition] = useTransition();
   const [lightbox, setLightbox] = useState(false);
+  const [editing, setEditing] = useState(false);
   const { toast } = useToast();
   const { confirm } = useConfirm();
+
+  const isImage = bill.imageMimeType?.startsWith("image/") ?? false;
 
   function handleToggle() {
     startTransition(async () => {
@@ -127,6 +139,18 @@ function BillRow({ bill, tenantId }: { bill: BillWithType; tenantId: string }) {
       : bill.periodYear
       ? String(bill.periodYear)
       : null;
+
+  if (editing) {
+    return (
+      <BillForm
+        tenantId={tenantId}
+        billTypes={billTypes}
+        bill={bill}
+        onSuccess={() => setEditing(false)}
+        onCancel={() => setEditing(false)}
+      />
+    );
+  }
 
   return (
     <>
@@ -169,7 +193,7 @@ function BillRow({ bill, tenantId }: { bill: BillWithType; tenantId: string }) {
           )}
         </div>
 
-        {bill.imageUrl && (
+        {bill.imageUrl && isImage && (
           <button
             type="button"
             onClick={() => setLightbox(true)}
@@ -178,6 +202,27 @@ function BillRow({ bill, tenantId }: { bill: BillWithType; tenantId: string }) {
             <Image src={bill.imageUrl} alt="Recibo" fill className="object-cover" sizes="48px" />
           </button>
         )}
+
+        {bill.imageUrl && !isImage && (
+          <a
+            href={bill.imageUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            title="Ver PDF"
+            className="w-12 h-12 rounded-lg border border-card-border flex-shrink-0 flex items-center justify-center text-xl hover:bg-muted transition-colors"
+          >
+            📄
+          </a>
+        )}
+
+        <button
+          type="button"
+          onClick={() => setEditing(true)}
+          className="text-sm text-muted-foreground hover:text-foreground transition-colors flex-shrink-0"
+          title="Editar recibo"
+        >
+          Editar
+        </button>
 
         <button
           type="button"
@@ -189,7 +234,7 @@ function BillRow({ bill, tenantId }: { bill: BillWithType; tenantId: string }) {
         </button>
       </div>
 
-      {lightbox && bill.imageUrl && (
+      {lightbox && bill.imageUrl && isImage && (
         <div
           className="fixed inset-0 z-50 bg-black/80 flex items-center justify-center p-4"
           onClick={() => setLightbox(false)}
@@ -226,13 +271,29 @@ function AddBillForm({
   billTypes: BillType[];
   onSuccess: () => void;
 }) {
+  return <BillForm tenantId={tenantId} billTypes={billTypes} bill={null} onSuccess={onSuccess} />;
+}
+
+function BillForm({
+  tenantId,
+  billTypes,
+  bill,
+  onSuccess,
+  onCancel,
+}: {
+  tenantId: string;
+  billTypes: BillType[];
+  bill: BillWithType | null;
+  onSuccess: () => void;
+  onCancel?: () => void;
+}) {
   const { toast } = useToast();
-  const boundAction = createBill.bind(null, tenantId);
+  const boundAction = bill ? updateBill.bind(null, tenantId, bill.id) : createBill.bind(null, tenantId);
   const [state, formAction, pending] = useActionState(
     async (prev: unknown, fd: FormData) => {
       const result = await boundAction(prev, fd);
       if (!result.error) {
-        toast("Recibo guardado");
+        toast(bill ? "Recibo actualizado" : "Recibo guardado");
         onSuccess();
       }
       return result;
@@ -240,8 +301,10 @@ function AddBillForm({
     {}
   );
 
-  const [preview, setPreview] = useState<string | null>(null);
-  const [typeInput, setTypeInput] = useState("");
+  const [preview, setPreview] = useState<string | null>(
+    bill?.imageUrl && bill.imageMimeType?.startsWith("image/") ? bill.imageUrl : null
+  );
+  const [typeInput, setTypeInput] = useState(bill?.typeName ?? "");
 
   return (
     <form
@@ -284,6 +347,7 @@ function AddBillForm({
             step="0.01"
             min="0"
             placeholder="0.00"
+            defaultValue={bill?.amountCentavos != null ? (bill.amountCentavos / 100).toFixed(2) : ""}
             className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
           />
         </div>
@@ -292,7 +356,7 @@ function AddBillForm({
           <label className="text-sm font-medium text-foreground">Mes</label>
           <select
             name="periodMonth"
-            defaultValue={new Date().getMonth() + 1}
+            defaultValue={bill?.periodMonth ?? new Date().getMonth() + 1}
             className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
           >
             <option value="">— Sin mes —</option>
@@ -306,7 +370,7 @@ function AddBillForm({
           <label className="text-sm font-medium text-foreground">Año</label>
           <select
             name="periodYear"
-            defaultValue={CURRENT_YEAR}
+            defaultValue={bill?.periodYear ?? CURRENT_YEAR}
             className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
           >
             <option value="">— Sin año —</option>
@@ -320,13 +384,14 @@ function AddBillForm({
             name="note"
             type="text"
             placeholder="Observaciones…"
+            defaultValue={bill?.note ?? ""}
             className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
           />
         </div>
 
         <div className="sm:col-span-2 space-y-2">
           <label className="text-sm font-medium text-foreground">
-            Imagen del recibo (opcional)
+            Imagen del recibo <span className="text-muted-foreground font-normal">(opcional)</span>
           </label>
           <div className="flex items-center gap-4">
             {preview && (
@@ -334,8 +399,18 @@ function AddBillForm({
                 <img src={preview} alt="Vista previa" className="w-full h-full object-cover" />
               </div>
             )}
+            {!preview && bill?.imageUrl && (
+              <a
+                href={bill.imageUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-primary underline"
+              >
+                Ver archivo actual (PDF)
+              </a>
+            )}
             <label className="cursor-pointer text-sm text-primary font-medium hover:underline">
-              {preview ? "Cambiar imagen" : "Seleccionar imagen o PDF"}
+              {bill?.imageUrl ? "Cambiar archivo" : "Seleccionar imagen o PDF"}
               <input
                 name="image"
                 type="file"
@@ -362,8 +437,17 @@ function AddBillForm({
           disabled={pending}
           className="rounded-lg bg-primary text-white px-6 py-2 text-sm font-semibold hover:opacity-90 transition-opacity disabled:opacity-50"
         >
-          {pending ? "Guardando…" : "Guardar recibo"}
+          {pending ? "Guardando…" : bill ? "Guardar cambios" : "Guardar recibo"}
         </button>
+        {onCancel && (
+          <button
+            type="button"
+            onClick={onCancel}
+            className="rounded-lg border border-card-border px-6 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors"
+          >
+            Cancelar
+          </button>
+        )}
       </div>
     </form>
   );

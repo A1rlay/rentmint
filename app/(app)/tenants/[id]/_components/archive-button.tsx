@@ -27,7 +27,7 @@ export default function ArchiveButton({ tenantId }: { tenantId: string }) {
       type="button"
       onClick={handleClick}
       disabled={pending}
-      className="text-sm border border-red-200 text-destructive rounded-lg px-3 py-1.5 hover:bg-red-50 transition-colors disabled:opacity-50"
+      className="text-xs sm:text-sm border border-red-200 text-destructive rounded-lg px-2.5 sm:px-3 py-1 sm:py-1.5 hover:bg-red-50 transition-colors disabled:opacity-50"
     >
       {pending ? "Archivando…" : "Archivar"}
     </button>

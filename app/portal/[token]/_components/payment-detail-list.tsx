@@ -32,6 +32,7 @@ export type PaymentDetailItem = {
   note: string | null;
   acknowledgedAt: string | null;
   acknowledgedByName: string | null;
+  acknowledgmentVerifiedAt: string | null;
 };
 
 export default function PaymentDetailList({
@@ -117,6 +118,7 @@ export default function PaymentDetailList({
                 month={item.month}
                 acknowledgedAt={item.acknowledgedAt}
                 acknowledgedByName={item.acknowledgedByName}
+                acknowledgmentVerifiedAt={item.acknowledgmentVerifiedAt}
               />
             )}
           </div>
@@ -144,21 +146,33 @@ function AcknowledgmentSection({
   month,
   acknowledgedAt,
   acknowledgedByName,
+  acknowledgmentVerifiedAt,
 }: {
   token: string;
   year: number;
   month: number;
   acknowledgedAt: string | null;
   acknowledgedByName: string | null;
+  acknowledgmentVerifiedAt: string | null;
 }) {
   const [showForm, setShowForm] = useState(false);
   const boundAction = acknowledgePayment.bind(null, token, year, month);
   const [state, formAction, pending] = useActionState(boundAction, {});
 
+  if (acknowledgedAt && acknowledgmentVerifiedAt) {
+    return (
+      <p className="mt-2 pt-2 border-t border-card-border text-xs text-muted-foreground">
+        ✓ Confirmado por {acknowledgedByName} y verificado por el propietario el{" "}
+        {formatES(new Date(acknowledgmentVerifiedAt), "d MMM yyyy")}
+      </p>
+    );
+  }
+
   if (acknowledgedAt) {
     return (
       <p className="mt-2 pt-2 border-t border-card-border text-xs text-muted-foreground">
-        ✓ Confirmado por {acknowledgedByName} el {formatES(new Date(acknowledgedAt), "d MMM yyyy")}
+        Confirmado por {acknowledgedByName} el {formatES(new Date(acknowledgedAt), "d MMM yyyy")} ·{" "}
+        <span className="portal-text-yellow">pendiente de verificación por el propietario</span>
       </p>
     );
   }

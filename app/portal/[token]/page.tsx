@@ -244,6 +244,9 @@ export default async function PortalPage({ params }: Props) {
                 ? new Date(payment.acknowledgedAt).toISOString()
                 : null,
               acknowledgedByName: payment?.acknowledgedByName ?? null,
+              acknowledgmentVerifiedAt: payment?.acknowledgmentVerifiedAt
+                ? new Date(payment.acknowledgmentVerifiedAt).toISOString()
+                : null,
             };
           });
           return (

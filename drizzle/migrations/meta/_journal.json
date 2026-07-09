@@ -50,6 +50,13 @@
       "when": 1783561623487,
       "tag": "0006_lease_and_communication_log",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1783563941287,
+      "tag": "0007_payment_acknowledgment_verification",
+      "breakpoints": true
     }
   ]
 }

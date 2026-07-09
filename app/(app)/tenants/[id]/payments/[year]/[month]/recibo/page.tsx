@@ -9,6 +9,7 @@ import {
   wasOnTime,
   computeLateFee,
   formatMXN,
+  formatPhone,
   format,
   parseISO,
 } from "@/lib/dates";
@@ -102,7 +103,7 @@ export default async function ReciboPage({ params }: Props) {
             <p className="font-semibold">{tenant.name}</p>
             <p className="text-sm text-slate-600">{tenant.address}</p>
             {tenant.phone && (
-              <p className="text-sm text-slate-600">{tenant.phone}</p>
+              <p className="text-sm text-slate-600">{formatPhone(tenant.phone)}</p>
             )}
           </div>
           <div className="space-y-1">

@@ -47,28 +47,32 @@ export default function LeaseTab({ tenantId, leases, documents }: Props) {
   const [editing, setEditing] = useState(false);
   const [renewing, setRenewing] = useState(false);
 
-  const docsByLease = new Map<string, Document[]>();
-  for (const d of documents) {
-    if (!d.relatedId) continue;
-    if (!docsByLease.has(d.relatedId)) docsByLease.set(d.relatedId, []);
-    docsByLease.get(d.relatedId)!.push(d);
-  }
-
   if (!current) {
-    return editing ? (
-      <LeaseForm tenantId={tenantId} lease={null} onDone={() => setEditing(false)} />
-    ) : (
-      <div className="text-center py-12 text-muted-foreground">
-        <p className="text-3xl mb-3">📄</p>
-        <p className="font-medium">Sin contrato registrado</p>
-        <p className="text-sm mt-1 mb-4">Registra las fechas, renta y depósito del contrato</p>
-        <button
-          type="button"
-          onClick={() => setEditing(true)}
-          className="rounded-lg bg-primary text-white px-4 py-2 text-sm font-semibold hover:opacity-90 transition-opacity"
-        >
-          + Crear contrato
-        </button>
+    return (
+      <div className="space-y-6">
+        {editing ? (
+          <LeaseForm tenantId={tenantId} lease={null} onDone={() => setEditing(false)} />
+        ) : (
+          <div className="text-center py-12 text-muted-foreground">
+            <p className="text-3xl mb-3">📄</p>
+            <p className="font-medium">Sin contrato registrado</p>
+            <p className="text-sm mt-1 mb-4">Registra las fechas, renta y depósito del contrato</p>
+            <button
+              type="button"
+              onClick={() => setEditing(true)}
+              className="rounded-lg bg-primary text-white px-4 py-2 text-sm font-semibold hover:opacity-90 transition-opacity"
+            >
+              + Crear contrato
+            </button>
+          </div>
+        )}
+
+        {/* Documents can be attached even before the structured lease
+            terms exist — e.g. upload the signed PDF right away. */}
+        <div className="space-y-3">
+          <h3 className="font-semibold text-foreground">Documentos</h3>
+          <LeaseDocuments tenantId={tenantId} leaseId={null} documents={documents} />
+        </div>
       </div>
     );
   }
@@ -134,14 +138,10 @@ export default function LeaseTab({ tenantId, leases, documents }: Props) {
         )}
       </div>
 
-      {/* Documents for the current lease */}
+      {/* Documents */}
       <div className="space-y-3">
         <h3 className="font-semibold text-foreground">Documentos</h3>
-        <LeaseDocuments
-          tenantId={tenantId}
-          leaseId={current.id}
-          documents={docsByLease.get(current.id) ?? []}
-        />
+        <LeaseDocuments tenantId={tenantId} leaseId={current.id} documents={documents} />
       </div>
 
       {/* Renewal history */}
@@ -404,7 +404,7 @@ function LeaseDocuments({
   documents,
 }: {
   tenantId: string;
-  leaseId: string;
+  leaseId: string | null;
   documents: Document[];
 }) {
   const [showForm, setShowForm] = useState(false);
@@ -480,7 +480,7 @@ function UploadDocumentForm({
   onDone,
 }: {
   tenantId: string;
-  leaseId: string;
+  leaseId: string | null;
   onDone: () => void;
 }) {
   const { toast } = useToast();

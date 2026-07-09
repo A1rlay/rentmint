@@ -152,6 +152,63 @@ export function dal(ownerId: string) {
       },
 
       /**
+       * Owner-side approval of a tenant's payment acknowledgment. A tenant
+       * confirming receipt via the portal is only a claim — this is what
+       * makes it count.
+       */
+      async verifyAcknowledgment(
+        tenantId: string,
+        year: number,
+        month: number
+      ): Promise<RentPayment | null> {
+        const rows = await db
+          .update(rentPayment)
+          .set({ acknowledgmentVerifiedAt: new Date(), updatedAt: new Date() })
+          .where(
+            and(
+              eq(rentPayment.tenantId, tenantId),
+              eq(rentPayment.ownerId, ownerId),
+              eq(rentPayment.periodYear, year),
+              eq(rentPayment.periodMonth, month),
+              sql`${rentPayment.acknowledgedAt} IS NOT NULL`
+            )
+          )
+          .returning();
+        return rows[0] ?? null;
+      },
+
+      /**
+       * Rejects a tenant's acknowledgment claim, clearing it so the tenant
+       * can resubmit.
+       */
+      async rejectAcknowledgment(
+        tenantId: string,
+        year: number,
+        month: number
+      ): Promise<RentPayment | null> {
+        const rows = await db
+          .update(rentPayment)
+          .set({
+            acknowledgedAt: null,
+            acknowledgedByName: null,
+            acknowledgmentComment: null,
+            acknowledgmentIp: null,
+            acknowledgmentVerifiedAt: null,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              eq(rentPayment.tenantId, tenantId),
+              eq(rentPayment.ownerId, ownerId),
+              eq(rentPayment.periodYear, year),
+              eq(rentPayment.periodMonth, month)
+            )
+          )
+          .returning();
+        return rows[0] ?? null;
+      },
+
+      /**
        * Assigns a permanent receipt number on first access and returns it.
        * Never reassigns or reuses a number once issued, even across
        * unmark/re-mark cycles.

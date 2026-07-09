@@ -112,6 +112,53 @@ export function formatMXN(centavos: number): string {
 }
 
 /**
+ * Format a stored phone number for display, grouping digits for
+ * readability without altering how it's saved.
+ * e.g. "+521234567" → "+52 123 4567"; "5512345678" → "55 1234 5678"
+ */
+export function formatPhone(raw: string | null | undefined): string {
+  if (!raw) return "";
+  const hasPlus = raw.trim().startsWith("+");
+  const digits = raw.replace(/\D/g, "");
+  if (!digits) return raw;
+
+  let country = "";
+  let rest = digits;
+  if (hasPlus) {
+    if (digits.startsWith("52")) {
+      country = "+52";
+      rest = digits.slice(2);
+    } else if (digits.length > 10) {
+      const ccLen = digits.length - 10;
+      country = `+${digits.slice(0, ccLen)}`;
+      rest = digits.slice(ccLen);
+    } else {
+      country = "+";
+      rest = digits;
+    }
+  }
+
+  let groups: string[];
+  if (rest.length === 10) {
+    groups = [rest.slice(0, 2), rest.slice(2, 6), rest.slice(6)];
+  } else if (rest.length === 8) {
+    groups = [rest.slice(0, 4), rest.slice(4)];
+  } else if (rest.length === 7) {
+    groups = [rest.slice(0, 3), rest.slice(3)];
+  } else {
+    groups = [];
+    let i = 0;
+    while (rest.length - i > 4) {
+      groups.push(rest.slice(i, i + 3));
+      i += 3;
+    }
+    groups.push(rest.slice(i));
+  }
+
+  return [country, ...groups].filter(Boolean).join(" ").trim();
+}
+
+/**
  * Parse a user-entered peso amount string to centavos integer.
  * Accepts: "5000", "5,000", "5000.50", "$5,000.00 MXN"
  */

@@ -199,7 +199,7 @@ export async function terminateLease(
 
 export async function uploadLeaseDocument(
   tenantId: string,
-  leaseId: string,
+  leaseId: string | null,
   _prev: unknown,
   formData: FormData
 ): Promise<{ error?: string }> {
@@ -222,12 +222,15 @@ export async function uploadLeaseDocument(
     return { error: "El archivo no es válido" };
   }
 
+  // A signed contract can be uploaded before the structured lease terms
+  // (dates, rent, deposit) are entered — fall back to the tenant itself
+  // as the parent record in that case.
   const buffer = Buffer.from(await file.arrayBuffer());
   const doc = await scoped.documents.create({
     tenantId,
     category,
-    relatedType: "lease",
-    relatedId: leaseId,
+    relatedType: leaseId ? "lease" : "tenant",
+    relatedId: leaseId ?? tenantId,
     filename: file.name || category,
     mimeType: file.type,
     sizeBytes: buffer.byteLength,
@@ -240,8 +243,8 @@ export async function uploadLeaseDocument(
     actorType: "owner",
     actorId: owner.id,
     action: "lease.document_uploaded",
-    entityType: "lease",
-    entityId: leaseId,
+    entityType: leaseId ? "lease" : "tenant",
+    entityId: leaseId ?? tenantId,
     next: { documentId: doc.id, category, filename: doc.filename },
   });
 

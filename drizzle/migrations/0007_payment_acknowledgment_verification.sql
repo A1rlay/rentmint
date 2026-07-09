@@ -1,0 +1,1 @@
+ALTER TABLE "rent_payment" ADD COLUMN "acknowledgment_verified_at" timestamp;

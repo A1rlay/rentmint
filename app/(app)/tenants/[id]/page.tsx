@@ -16,6 +16,7 @@ import {
   allPeriodsFrom,
   formatMXN,
   formatES,
+  formatPhone,
   parseISO,
 } from "@/lib/dates";
 import type { RentPayment } from "@/lib/db";
@@ -42,12 +43,16 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
       scoped.communications.forTenant(id),
       scoped.timeline(id),
     ]);
-  const leaseDocuments = tenantDocuments.filter((d) => d.relatedType === "lease");
+  const LEASE_CATEGORIES = new Set([
+    "lease", "amendment", "inventory", "move_in_inspection", "move_out_inspection",
+  ]);
+  const leaseDocuments = tenantDocuments.filter((d) => LEASE_CATEGORIES.has(d.category));
   const documentsByCommunication: Record<string, typeof tenantDocuments> = {};
   for (const d of tenantDocuments) {
     if (d.relatedType !== "communicationLog" || !d.relatedId) continue;
     (documentsByCommunication[d.relatedId] ??= []).push(d);
   }
+  const documentsById = new Map(tenantDocuments.map((d) => [d.id, d]));
 
   if (!tenant) notFound();
 
@@ -85,7 +90,7 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
         </div>
 
         <div className="flex-1 space-y-3">
-          <div className="flex items-start justify-between gap-4 flex-wrap">
+          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4">
             <div>
               <h1 className="text-2xl font-bold text-foreground">{tenant.name}</h1>
               <p className="text-sm text-muted-foreground">{tenant.address}</p>
@@ -94,27 +99,27 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
                   href={`tel:${tenant.phone}`}
                   className="text-xs text-primary hover:underline mt-0.5 inline-block"
                 >
-                  {tenant.phone}
+                  {formatPhone(tenant.phone)}
                 </a>
               )}
             </div>
-            <div className="flex items-center gap-2 flex-wrap">
+            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
               <ReminderButton tenantId={id} hasPhone={!!tenant.phone} />
               <a
                 href={`/tenants/${id}/export`}
-                className="text-sm border border-card-border rounded-lg px-3 py-1.5 text-foreground hover:bg-muted transition-colors"
+                className="text-xs sm:text-sm border border-card-border rounded-lg px-2.5 sm:px-3 py-1 sm:py-1.5 text-foreground hover:bg-muted transition-colors"
               >
                 ⬇ Expediente
               </a>
               <a
                 href={`/tenants/${id}/export-csv`}
-                className="text-sm border border-card-border rounded-lg px-3 py-1.5 text-foreground hover:bg-muted transition-colors"
+                className="text-xs sm:text-sm border border-card-border rounded-lg px-2.5 sm:px-3 py-1 sm:py-1.5 text-foreground hover:bg-muted transition-colors"
               >
                 ⬇ CSV
               </a>
               <Link
                 href={`/tenants/${id}/edit`}
-                className="text-sm border border-card-border rounded-lg px-3 py-1.5 text-foreground hover:bg-muted transition-colors"
+                className="text-xs sm:text-sm border border-card-border rounded-lg px-2.5 sm:px-3 py-1 sm:py-1.5 text-foreground hover:bg-muted transition-colors"
               >
                 Editar
               </Link>
@@ -158,7 +163,7 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
 
       {/* Tabs */}
       <div>
-        <div className="flex border-b border-card-border mb-6">
+        <div className="flex overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 border-b border-card-border mb-6">
           <TabLink href={`/tenants/${id}?tab=pagos`} active={tab === "pagos"}>
             Historial de pagos
           </TabLink>
@@ -206,6 +211,7 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
               periodMonth: b.periodMonth ?? null,
               amountCentavos: b.amountCentavos ?? null,
               imageUrl: b.imageDocumentId ? `/api/documents/${b.imageDocumentId}` : null,
+              imageMimeType: b.imageDocumentId ? documentsById.get(b.imageDocumentId)?.mimeType ?? null : null,
               paidAt: b.paidAt ?? null,
               note: b.note ?? null,
             }))}
@@ -262,7 +268,7 @@ function TabLink({
   return (
     <Link
       href={href}
-      className={`px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors ${
+      className={`flex-shrink-0 whitespace-nowrap px-3 sm:px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors ${
         active
           ? "border-primary text-primary"
           : "border-transparent text-muted-foreground hover:text-foreground"

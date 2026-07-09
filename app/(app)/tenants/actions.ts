@@ -359,6 +359,57 @@ export async function unmarkPayment(
   return { ok: true };
 }
 
+export async function verifyPaymentAcknowledgment(
+  tenantId: string,
+  year: number,
+  month: number
+): Promise<{ ok: boolean; error?: string }> {
+  const owner = await getOwner();
+  const scoped = dal(owner.id);
+
+  const updated = await scoped.payments.verifyAcknowledgment(tenantId, year, month);
+  if (!updated) return { ok: false, error: "Nada que verificar" };
+
+  await recordAudit({
+    ownerId: owner.id,
+    actorType: "owner",
+    actorId: owner.id,
+    action: "payment.acknowledgment_verified",
+    entityType: "rentPayment",
+    entityId: updated.id,
+    next: { periodYear: updated.periodYear, periodMonth: updated.periodMonth },
+  });
+
+  revalidatePath(`/tenants/${tenantId}`);
+  return { ok: true };
+}
+
+export async function rejectPaymentAcknowledgment(
+  tenantId: string,
+  year: number,
+  month: number
+): Promise<{ ok: boolean; error?: string }> {
+  const owner = await getOwner();
+  const scoped = dal(owner.id);
+
+  const existing = await scoped.payments.get(tenantId, year, month);
+  const updated = await scoped.payments.rejectAcknowledgment(tenantId, year, month);
+  if (!updated) return { ok: false, error: "Pago no encontrado" };
+
+  await recordAudit({
+    ownerId: owner.id,
+    actorType: "owner",
+    actorId: owner.id,
+    action: "payment.acknowledgment_rejected",
+    entityType: "rentPayment",
+    entityId: updated.id,
+    previous: existing,
+  });
+
+  revalidatePath(`/tenants/${tenantId}`);
+  return { ok: true };
+}
+
 export async function generateInviteLink(
   tenantId: string
 ): Promise<{ token?: string; error?: string }> {

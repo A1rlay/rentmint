@@ -60,7 +60,11 @@ export function describeAuditEntry(entry: AuditLog): TimelineEntry {
     case "payment.unmarked":
       icon = "↩️"; label = period ? `Pago de ${period} marcado como pendiente` : "Pago marcado como pendiente"; break;
     case "payment.acknowledged":
-      icon = "✅"; label = period ? `Inquilino confirmó el pago de ${period}` : "Inquilino confirmó un pago"; break;
+      icon = "✅"; label = period ? `Inquilino confirmó el pago de ${period} (pendiente de verificación)` : "Inquilino confirmó un pago (pendiente de verificación)"; break;
+    case "payment.acknowledgment_verified":
+      icon = "🔒"; label = period ? `Propietario verificó la confirmación del pago de ${period}` : "Propietario verificó una confirmación de pago"; break;
+    case "payment.acknowledgment_rejected":
+      icon = "🚫"; label = period ? `Propietario rechazó la confirmación del pago de ${period}` : "Propietario rechazó una confirmación de pago"; break;
     case "bill.created":
       icon = "🧾"; label = period ? `Recibo de servicio agregado (${period})` : "Recibo de servicio agregado"; break;
     case "bill.updated":

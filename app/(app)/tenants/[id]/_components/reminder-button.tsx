@@ -29,7 +29,7 @@ export default function ReminderButton({
     return (
       <span
         title="Agrega un número de teléfono al inquilino para enviar recordatorios"
-        className="text-sm border border-card-border rounded-lg px-3 py-1.5 text-muted-foreground opacity-50 cursor-not-allowed"
+        className="text-xs sm:text-sm border border-card-border rounded-lg px-2.5 sm:px-3 py-1 sm:py-1.5 text-muted-foreground opacity-50 cursor-not-allowed"
       >
         📲 Recordatorio
       </span>
@@ -42,7 +42,7 @@ export default function ReminderButton({
       onClick={handleClick}
       disabled={pending}
       title="Enviar recordatorio de pago por WhatsApp"
-      className="text-sm border border-card-border rounded-lg px-3 py-1.5 text-foreground hover:bg-muted transition-colors disabled:opacity-50"
+      className="text-xs sm:text-sm border border-card-border rounded-lg px-2.5 sm:px-3 py-1 sm:py-1.5 text-foreground hover:bg-muted transition-colors disabled:opacity-50"
     >
       {pending ? "…" : "📲 Recordatorio"}
     </button>

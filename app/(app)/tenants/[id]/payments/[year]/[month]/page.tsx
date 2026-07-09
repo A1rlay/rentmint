@@ -2,6 +2,7 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { requireSession } from "@/lib/session";
 import { dal } from "@/lib/dal";
+import AcknowledgmentReview from "./_components/acknowledgment-review";
 import {
   dueDateFor,
   computeLateFee,
@@ -137,14 +138,29 @@ export default async function PaymentDetailPage({ params }: Props) {
             {payment?.paymentReference && (
               <Row label="Referencia" value={payment.paymentReference} />
             )}
-            <Row
-              label="Confirmación del inquilino"
-              value={
-                payment?.acknowledgedAt
-                  ? `${payment.acknowledgedByName} · ${format(new Date(payment.acknowledgedAt), "d MMM yyyy")}`
-                  : "Sin confirmar"
-              }
-            />
+            <div className="flex items-center justify-between gap-3">
+              <span className="text-sm text-muted-foreground">Confirmación del inquilino</span>
+              {!payment?.acknowledgedAt ? (
+                <span className="text-sm text-foreground">Sin confirmar</span>
+              ) : payment.acknowledgmentVerifiedAt ? (
+                <span className="text-sm text-foreground text-right">
+                  ✓ Verificado — {payment.acknowledgedByName} ·{" "}
+                  {format(new Date(payment.acknowledgedAt), "d MMM yyyy")}
+                </span>
+              ) : (
+                <div className="flex flex-col items-end gap-1.5">
+                  <span className="text-xs px-2 py-0.5 rounded-full border badge-warning">
+                    Pendiente de verificación — {payment.acknowledgedByName}
+                  </span>
+                  <AcknowledgmentReview tenantId={id} year={year} month={month} />
+                </div>
+              )}
+            </div>
+            {payment?.acknowledgmentComment && (
+              <p className="text-sm text-muted-foreground text-right">
+                “{payment.acknowledgmentComment}”
+              </p>
+            )}
           </>
         )}
 

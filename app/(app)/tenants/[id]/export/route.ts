@@ -5,7 +5,7 @@ import { requireSession } from "@/lib/session";
 import { dal } from "@/lib/dal";
 import { ReceiptDocument } from "@/lib/receipt-pdf";
 import { describeAuditEntry } from "@/lib/timeline";
-import { dueDateFor, wasOnTime, formatMXN, formatES, format } from "@/lib/dates";
+import { dueDateFor, wasOnTime, formatMXN, formatES, formatPhone, format } from "@/lib/dates";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -64,7 +64,7 @@ export async function GET(_req: Request, { params }: Params) {
     `Generado el ${format(new Date(), "d 'de' MMMM yyyy, HH:mm")}`,
     "",
     `Dirección: ${tenant.address}`,
-    tenant.phone ? `Teléfono: ${tenant.phone}` : null,
+    tenant.phone ? `Teléfono: ${formatPhone(tenant.phone)}` : null,
     `Propietario: ${user.name} (${user.email})`,
     `Inquilino desde: ${formatES(new Date(tenant.rentSince), "d MMM yyyy")}`,
     `Renta mensual: ${formatMXN(tenant.rentAmountCentavos)}`,

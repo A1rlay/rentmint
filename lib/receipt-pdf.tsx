@@ -1,5 +1,5 @@
 import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
-import { formatMXN, format, parseISO } from "@/lib/dates";
+import { formatMXN, formatPhone, format, parseISO } from "@/lib/dates";
 
 const METHOD_LABELS: Record<string, string> = {
   efectivo: "Efectivo",
@@ -79,7 +79,7 @@ export function ReceiptDocument(props: ReceiptPdfProps) {
             <Text style={styles.label}>Inquilino</Text>
             <Text style={styles.value}>{props.tenantName}</Text>
             <Text style={styles.small}>{props.tenantAddress}</Text>
-            {props.tenantPhone && <Text style={styles.small}>{props.tenantPhone}</Text>}
+            {props.tenantPhone && <Text style={styles.small}>{formatPhone(props.tenantPhone)}</Text>}
           </View>
           <View style={styles.partyBlock}>
             <Text style={styles.label}>Propietario</Text>

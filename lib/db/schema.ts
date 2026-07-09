@@ -140,11 +140,14 @@ export const rentPayment = pgTable(
     note: text("note"),
     // Permanent, sequential, never reissued once assigned — see receiptCounter
     receiptNumber: text("receipt_number").unique(),
-    // Tenant-side confirmation via the public portal (simple e-signature)
+    // Tenant-side confirmation via the public portal (simple e-signature).
+    // Not authoritative on its own — a tenant claim only counts once the
+    // owner verifies it below.
     acknowledgedAt: timestamp("acknowledged_at"),
     acknowledgedByName: text("acknowledged_by_name"),
     acknowledgmentComment: text("acknowledgment_comment"),
     acknowledgmentIp: text("acknowledgment_ip"),
+    acknowledgmentVerifiedAt: timestamp("acknowledgment_verified_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
