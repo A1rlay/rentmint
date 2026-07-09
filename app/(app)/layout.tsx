@@ -28,8 +28,8 @@ export default async function AppLayout({
             <Image
               src="/logo-light.png"
               alt="RentMind"
-              width={467}
-              height={482}
+              width={462}
+              height={480}
               className="logo-light h-11 w-auto"
               priority
             />
