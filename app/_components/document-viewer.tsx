@@ -47,7 +47,7 @@ export function DocumentViewerModal({
         <button
           type="button"
           onClick={onClose}
-          className="absolute top-2 right-2 w-8 h-8 bg-white rounded-full text-foreground font-bold shadow flex items-center justify-center hover:bg-muted"
+          className="absolute top-2 right-2 w-8 h-8 bg-card border border-card-border rounded-full text-foreground font-bold shadow flex items-center justify-center hover:bg-muted"
         >
           ×
         </button>
