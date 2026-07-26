@@ -55,7 +55,7 @@ export function collectionColor(nextDueDateStr: string): CardColor {
   const due = parseISO(nextDueDateStr);
   const diff = differenceInCalendarDays(due, today);
   if (diff < 0) return "red";
-  if (diff < 7) return "yellow";
+  if (diff < 14) return "yellow";
   return "green";
 }
 
