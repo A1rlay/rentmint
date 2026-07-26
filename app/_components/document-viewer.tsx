@@ -31,7 +31,19 @@ export function DocumentViewerModal({
         {isImage ? (
           <img src={doc.url} alt={doc.filename} className="w-full h-full object-contain" />
         ) : (
-          <iframe src={doc.url} title={doc.filename} className="w-full h-full border-0" />
+          <div className="flex flex-col w-full h-full">
+            <embed src={doc.url} type="application/pdf" className="flex-1 w-full" />
+            <div className="flex-shrink-0 border-t border-card-border bg-card px-4 py-2 text-center">
+              <a
+                href={doc.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="text-xs text-primary underline"
+              >
+                Abrir en nueva pestaña ↗
+              </a>
+            </div>
+          </div>
         )}
         <button
           type="button"

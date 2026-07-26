@@ -174,7 +174,8 @@ export function allPeriodsFrom(
   const today = parseISO(todayMX());
   const periods: Array<{ year: number; month: number }> = [];
   let cursor = new Date(start.getFullYear(), start.getMonth(), 1);
-  const end = new Date(today.getFullYear(), today.getMonth(), 1);
+  // Include 1 month ahead so the upcoming period is always visible
+  const end = addMonths(new Date(today.getFullYear(), today.getMonth(), 1), 1);
   while (cursor <= end) {
     periods.push({ year: cursor.getFullYear(), month: cursor.getMonth() + 1 });
     cursor = addMonths(cursor, 1);

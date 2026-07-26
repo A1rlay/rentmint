@@ -163,7 +163,7 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
 
       {/* Tabs */}
       <div>
-        <div className="flex overflow-x-auto -mx-4 px-4 sm:mx-0 sm:px-0 border-b border-card-border mb-6">
+        <div className="flex overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 border-b border-card-border mb-6">
           <TabLink href={`/tenants/${id}?tab=pagos`} active={tab === "pagos"}>
             Historial de pagos
           </TabLink>

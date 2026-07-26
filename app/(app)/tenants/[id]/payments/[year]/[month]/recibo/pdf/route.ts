@@ -91,7 +91,7 @@ export async function GET(req: NextRequest, { params }: Params) {
   return new NextResponse(new Uint8Array(buffer), {
     headers: {
       "Content-Type": "application/pdf",
-      "Content-Disposition": `attachment; filename="${receiptNumber}.pdf"`,
+      "Content-Disposition": `inline; filename="${receiptNumber}.pdf"`,
     },
   });
 }

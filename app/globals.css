@@ -137,6 +137,10 @@ body {
 [data-theme="dark"] .bill-icon-paid    { background-color: rgba(22,101,52,.22);  color: #86efac; }
 [data-theme="dark"] .bill-icon-pending { background-color: rgba(133,77,14,.22);  color: #fde047; }
 
+/* ── Hide scrollbar while keeping scroll ────────────────────────────────── */
+.no-scrollbar::-webkit-scrollbar { display: none; }
+.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
 /* ── Toast animation ────────────────────────────────────────────────────── */
 
 @keyframes toast-in {
