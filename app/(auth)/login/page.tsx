@@ -36,6 +36,7 @@ export default async function LoginPage({ searchParams }: Props) {
               autoComplete="email"
               className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
               placeholder="tu@correo.com"
+              data-testId="email-input"
             />
           </div>
 
@@ -51,6 +52,7 @@ export default async function LoginPage({ searchParams }: Props) {
               autoComplete="current-password"
               className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
               placeholder="••••••••"
+              data-testId="password-input"
             />
           </div>
 
@@ -68,7 +70,7 @@ export default async function LoginPage({ searchParams }: Props) {
             Regístrate
           </Link>
         </p>
-      </div>
-    </div>
+      </div >
+    </div >
   );
 }
