@@ -41,9 +41,9 @@ const features: Feature[] = [
       "Historial desde la fecha de ingreso",
     ],
     src: "/marketing/screenshot-detalle-inquilino.png",
-    alt: "Encabezado del detalle de un inquilino en RentMind con su nombre, dirección, teléfono, renta mensual, fecha de ingreso, día de pago, política de mora y saldo pendiente",
-    width: 917,
-    height: 192,
+    alt: "Encabezado del detalle de un inquilino en RentMind con su nombre, dirección, renta mensual, fecha de ingreso, día de pago, política de mora y saldo pendiente",
+    width: 918,
+    height: 174,
     reverse: true,
   },
   {
