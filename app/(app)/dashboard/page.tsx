@@ -290,6 +290,10 @@ export default async function DashboardPage({ searchParams }: Props) {
                           src={`/api/documents/${tenant.photoDocumentId}`}
                           alt={tenant.name}
                           fill
+                          // unoptimized: /api/documents/[id] is session-gated; next/image's
+                          // internal fetch for local sources drops cookies, so the optimizer
+                          // 400s. See tenant-photo-input.tsx for the full explanation.
+                          unoptimized
                           className="object-cover"
                           sizes="48px"
                         />

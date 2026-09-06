@@ -27,12 +27,14 @@ export default function ReminderButton({
 
   if (!hasPhone) {
     return (
-      <span
+      <button
+        type="button"
+        disabled
         title="Agrega un número de teléfono al inquilino para enviar recordatorios"
         className="text-xs sm:text-sm border border-card-border rounded-lg px-2.5 sm:px-3 py-1 sm:py-1.5 text-muted-foreground opacity-50 cursor-not-allowed"
       >
         📲 Recordatorio
-      </span>
+      </button>
     );
   }
 

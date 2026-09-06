@@ -457,6 +457,7 @@ function LeaseDocuments({
             onClick={() => handleDelete(d.id)}
             className="text-muted-foreground hover:text-destructive transition-colors flex-shrink-0 text-lg leading-none"
             title="Eliminar documento"
+            aria-label="Eliminar documento"
           >
             ×
           </button>

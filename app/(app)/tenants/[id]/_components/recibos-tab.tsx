@@ -174,8 +174,8 @@ function BillRow({
           title={bill.paid ? "Marcar como pendiente" : "Marcar como pagado"}
           className={`w-8 h-8 rounded-full border-2 flex items-center justify-center flex-shrink-0 transition-colors ${
             bill.paid
-              ? "bg-green-500 border-green-500 text-white"
-              : "border-card-border bg-background text-muted-foreground hover:border-green-400"
+              ? "bg-success border-success text-success-foreground"
+              : "border-card-border bg-background text-muted-foreground hover:border-success"
           }`}
         >
           {bill.paid ? "✓" : ""}
@@ -238,6 +238,7 @@ function BillRow({
           onClick={handleDelete}
           className="text-muted-foreground hover:text-destructive transition-colors flex-shrink-0 text-lg leading-none"
           title="Eliminar recibo"
+          aria-label="Eliminar recibo"
         >
           ×
         </button>

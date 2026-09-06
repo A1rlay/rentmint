@@ -258,8 +258,9 @@ export default async function ReportsPage() {
         </div>
       </div>
 
-      {/* Year summary cards */}
-      <div className="grid grid-cols-3 gap-3">
+      {/* Year summary cards — 2-up on narrow phones (3-up truncated the peso
+          amounts, e.g. "$46,200.00" clipped to "$46,20…"), 3-up from sm+. */}
+      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
         <div className="bg-card border border-card-border rounded-xl p-4 space-y-1">
           <p className="text-xs text-muted-foreground">Total {todayYear}</p>
           <p className="text-base font-bold text-success truncate">{formatMXN(yearTotal)}</p>
@@ -268,7 +269,7 @@ export default async function ReportsPage() {
           <p className="text-xs text-muted-foreground">Promedio mensual</p>
           <p className="text-base font-bold text-foreground truncate">{formatMXN(avgMonthly)}</p>
         </div>
-        <div className="bg-card border border-card-border rounded-xl p-4 space-y-1">
+        <div className="col-span-2 sm:col-span-1 bg-card border border-card-border rounded-xl p-4 space-y-1">
           <p className="text-xs text-muted-foreground">Meses cobrados</p>
           <p className="text-base font-bold text-foreground">{monthsWithIncome} / 12</p>
         </div>

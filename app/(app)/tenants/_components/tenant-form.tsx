@@ -19,7 +19,7 @@ export default function TenantForm({ action, defaultValues }: Props) {
   return (
     <form action={formAction} className="space-y-5">
       {state?.error && (
-        <div className="rounded-lg bg-red-50 border border-red-200 text-red-700 px-4 py-3 text-sm">
+        <div className="rounded-lg border alert-error px-4 py-3 text-sm">
           {state.error}
         </div>
       )}

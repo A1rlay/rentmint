@@ -28,7 +28,14 @@ export default function TenantPhotoInput({ currentPhotoUrl }: Props) {
             fill
             className="object-cover"
             sizes="80px"
-            unoptimized={preview.startsWith("blob:")}
+            // Always unoptimized: a freshly-picked file is a client-only
+            // blob: URL (next/image's optimizer can't fetch those at all),
+            // and an already-saved photo is served from the session-gated
+            // /api/documents/[id] route — next/image's internal fetch for
+            // local sources doesn't forward the request's cookies, so the
+            // optimizer would get a 401/404 from that route too. See the
+            // same note on the other /api/documents avatar usages.
+            unoptimized
           />
         ) : (
           <div className="w-full h-full flex items-center justify-center text-3xl text-muted-foreground">

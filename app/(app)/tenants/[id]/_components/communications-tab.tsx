@@ -139,6 +139,7 @@ function CommunicationRow({
         onClick={handleDelete}
         className="text-muted-foreground hover:text-destructive transition-colors flex-shrink-0 text-lg leading-none"
         title="Eliminar registro"
+        aria-label="Eliminar registro"
       >
         ×
       </button>
