@@ -1,8 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
+import { requireSession } from "@/lib/session";
 import { dal } from "@/lib/dal";
 import { parsePesosToCentavos } from "@/lib/dates";
 import { checkMagicBytes } from "@/lib/uploads";
@@ -17,11 +16,11 @@ const VALID_CATEGORIES = new Set([
   "move_out_inspection",
 ]);
 
+// See app/(app)/tenants/actions.ts for why this delegates to
+// requireSession() (redirects to /login) instead of throwing.
 async function getOwner() {
-  const hdrs = await headers();
-  const session = await auth.api.getSession({ headers: hdrs });
-  if (!session) throw new Error("No autenticado");
-  return session.user;
+  const { user } = await requireSession();
+  return user;
 }
 
 export async function saveLease(

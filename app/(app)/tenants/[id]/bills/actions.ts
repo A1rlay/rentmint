@@ -1,18 +1,17 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
+import { requireSession } from "@/lib/session";
 import { dal } from "@/lib/dal";
 import { parsePesosToCentavos } from "@/lib/dates";
 import { checkMagicBytes } from "@/lib/uploads";
 import { recordAudit } from "@/lib/audit";
 
+// See app/(app)/tenants/actions.ts for why this delegates to
+// requireSession() (redirects to /login) instead of throwing.
 async function getOwner() {
-  const hdrs = await headers();
-  const session = await auth.api.getSession({ headers: hdrs });
-  if (!session) throw new Error("No autenticado");
-  return session.user;
+  const { user } = await requireSession();
+  return user;
 }
 
 export async function createBill(
@@ -41,11 +40,19 @@ export async function createBill(
     return { error: "Período inválido" };
   }
 
-  const amountCentavos =
-    amountRaw && amountRaw.trim() ? parsePesosToCentavos(amountRaw) : null;
-
-  if (amountCentavos !== null && isNaN(amountCentavos)) {
-    return { error: "Monto inválido" };
+  // parsePesosToCentavos throws on invalid input rather than returning NaN
+  // — the `isNaN(amountCentavos)` check below it was dead code that could
+  // never run, since an invalid amountRaw threw before reaching it,
+  // propagating as an unhandled error (raw 500) instead of the intended
+  // "Monto inválido" message. Wrapped to match the pattern already used in
+  // lease/actions.ts's saveLease/renewLease.
+  let amountCentavos: number | null = null;
+  if (amountRaw && amountRaw.trim()) {
+    try {
+      amountCentavos = parsePesosToCentavos(amountRaw);
+    } catch {
+      return { error: "Monto inválido" };
+    }
   }
 
   const imageFile = formData.get("image") as File | null;
@@ -66,29 +73,25 @@ export async function createBill(
 
   const billTypeRow = await scoped.billTypes.findOrCreate(typeName);
 
-  const bill = await scoped.bills.create({
-    tenantId,
-    billTypeId: billTypeRow.id,
-    periodYear: periodYear as number | undefined,
-    periodMonth: periodMonth as number | undefined,
-    amountCentavos,
-    note: note || null,
-  });
-
-  if (imageFile && imageBuffer) {
-    const doc = await scoped.documents.create({
+  const bill = await scoped.bills.createWithImage(
+    {
       tenantId,
-      category: "bill_attachment",
-      relatedType: "bill",
-      relatedId: bill.id,
-      filename: imageFile.name || "recibo",
-      mimeType: imageFile.type,
-      sizeBytes: imageBuffer.byteLength,
-      content: imageBuffer,
-      uploadedBy: owner.id,
-    });
-    await scoped.bills.update(bill.id, { imageDocumentId: doc.id });
-  }
+      billTypeId: billTypeRow.id,
+      periodYear: periodYear as number | undefined,
+      periodMonth: periodMonth as number | undefined,
+      amountCentavos,
+      note: note || null,
+    },
+    imageFile && imageBuffer
+      ? {
+          filename: imageFile.name || "recibo",
+          mimeType: imageFile.type,
+          sizeBytes: imageBuffer.byteLength,
+          content: imageBuffer,
+          uploadedBy: owner.id,
+        }
+      : null
+  );
 
   await recordAudit({
     ownerId: owner.id,
@@ -131,14 +134,20 @@ export async function updateBill(
     return { error: "Período inválido" };
   }
 
-  const amountCentavos =
-    amountRaw && amountRaw.trim() ? parsePesosToCentavos(amountRaw) : null;
-
-  if (amountCentavos !== null && isNaN(amountCentavos)) {
-    return { error: "Monto inválido" };
+  // See createBill above for why this is wrapped in try/catch.
+  let amountCentavos: number | null = null;
+  if (amountRaw && amountRaw.trim()) {
+    try {
+      amountCentavos = parsePesosToCentavos(amountRaw);
+    } catch {
+      return { error: "Monto inválido" };
+    }
   }
 
-  let imageDocumentId = existing.imageDocumentId;
+  let imageChange: {
+    newImage: { filename: string; mimeType: string; sizeBytes: number; content: Buffer; uploadedBy: string };
+    deleteOldDocumentId: string | null;
+  } | null = null;
   const imageFile = formData.get("image") as File | null;
   if (imageFile && imageFile.size > 0) {
     if (imageFile.size > 10 * 1024 * 1024) {
@@ -152,31 +161,31 @@ export async function updateBill(
       return { error: "El archivo no es una imagen o PDF válido" };
     }
     const imageBuffer = Buffer.from(await imageFile.arrayBuffer());
-    const doc = await scoped.documents.create({
-      tenantId,
-      category: "bill_attachment",
-      relatedType: "bill",
-      relatedId: billId,
-      filename: imageFile.name || "recibo",
-      mimeType: imageFile.type,
-      sizeBytes: imageBuffer.byteLength,
-      content: imageBuffer,
-      uploadedBy: owner.id,
-    });
-    if (existing.imageDocumentId) await scoped.documents.delete(existing.imageDocumentId);
-    imageDocumentId = doc.id;
+    imageChange = {
+      newImage: {
+        filename: imageFile.name || "recibo",
+        mimeType: imageFile.type,
+        sizeBytes: imageBuffer.byteLength,
+        content: imageBuffer,
+        uploadedBy: owner.id,
+      },
+      deleteOldDocumentId: existing.imageDocumentId ?? null,
+    };
   }
 
   const billTypeRow = await scoped.billTypes.findOrCreate(typeName);
 
-  await scoped.bills.update(billId, {
-    billTypeId: billTypeRow.id,
-    periodYear,
-    periodMonth,
-    amountCentavos,
-    note: note || null,
-    imageDocumentId,
-  });
+  await scoped.bills.updateWithImage(
+    billId,
+    {
+      billTypeId: billTypeRow.id,
+      periodYear,
+      periodMonth,
+      amountCentavos,
+      note: note || null,
+    },
+    imageChange
+  );
 
   await recordAudit({
     ownerId: owner.id,

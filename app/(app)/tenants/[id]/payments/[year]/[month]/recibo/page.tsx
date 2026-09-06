@@ -7,7 +7,6 @@ import PrintButton from "./_components/print-button";
 import {
   dueDateFor,
   wasOnTime,
-  computeLateFee,
   formatMXN,
   formatPhone,
   formatES,

@@ -5,7 +5,7 @@ import { redirect } from "next/navigation";
 import { headers } from "next/headers";
 import { z } from "zod";
 import { nanoid } from "nanoid";
-import { auth } from "@/lib/auth";
+import { requireSession } from "@/lib/session";
 import { dal } from "@/lib/dal";
 import { checkMagicBytes } from "@/lib/uploads";
 import { recordAudit } from "@/lib/audit";
@@ -17,16 +17,22 @@ import {
   parsePesosToCentavos,
   todayMX,
   formatMXN,
-  format,
-  parseISO,
   TIMEZONE,
 } from "@/lib/dates";
 
+// Delegates to the same requireSession() the layout uses (lib/session.ts),
+// which redirects to /login rather than throwing. The layout already
+// redirects unauthenticated visitors before any of these actions are
+// reachable, but a session can expire or be revoked (password change
+// elsewhere calls revokeOtherSessions) while a page stays mounted in a
+// tab — the next action invocation from that stale tab hits this path.
+// Previously this threw a raw Error("No autenticado"), which — called
+// from an already-mounted client component — surfaced as an unhandled
+// promise rejection / opaque error screen instead of sending the user
+// back to /login.
 async function getOwner() {
-  const hdrs = await headers();
-  const session = await auth.api.getSession({ headers: hdrs });
-  if (!session) throw new Error("No autenticado");
-  return session.user;
+  const { user } = await requireSession();
+  return user;
 }
 
 const TenantSchema = z.object({
@@ -76,30 +82,26 @@ export async function createTenant(
     photoBuffer = Buffer.from(await photoFile.arrayBuffer());
   }
 
-  const tenant = await scoped.tenants.create({
-    name: d.name,
-    address: d.address,
-    phone: d.phone ?? null,
-    rentAmountCentavos: parsePesosToCentavos(d.rentAmountPesos),
-    rentSince: d.rentSince,
-    lateFeePercent: d.lateFeePercent,
-    lateFeeGraceDays: d.lateFeeGraceDays,
-  });
-
-  if (photoFile && photoBuffer) {
-    const doc = await scoped.documents.create({
-      tenantId: tenant.id,
-      category: "tenant_photo",
-      relatedType: "tenant",
-      relatedId: tenant.id,
-      filename: photoFile.name || "photo",
-      mimeType: photoFile.type,
-      sizeBytes: photoBuffer.byteLength,
-      content: photoBuffer,
-      uploadedBy: owner.id,
-    });
-    await scoped.tenants.update(tenant.id, { photoDocumentId: doc.id });
-  }
+  const tenant = await scoped.tenants.createWithPhoto(
+    {
+      name: d.name,
+      address: d.address,
+      phone: d.phone ?? null,
+      rentAmountCentavos: parsePesosToCentavos(d.rentAmountPesos),
+      rentSince: d.rentSince,
+      lateFeePercent: d.lateFeePercent,
+      lateFeeGraceDays: d.lateFeeGraceDays,
+    },
+    photoFile && photoBuffer
+      ? {
+          filename: photoFile.name || "photo",
+          mimeType: photoFile.type,
+          sizeBytes: photoBuffer.byteLength,
+          content: photoBuffer,
+          uploadedBy: owner.id,
+        }
+      : null
+  );
 
   await recordAudit({
     ownerId: owner.id,
@@ -140,7 +142,11 @@ export async function updateTenant(
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const d = parsed.data;
-  let photoDocumentId = existing.photoDocumentId ?? undefined;
+
+  let photoChange: {
+    newPhoto: { filename: string; mimeType: string; sizeBytes: number; content: Buffer; uploadedBy: string };
+    deleteOldDocumentId: string | null;
+  } | null = null;
 
   const photoFile = formData.get("photo") as File | null;
   if (photoFile && photoFile.size > 0) {
@@ -152,31 +158,31 @@ export async function updateTenant(
       return { error: "El archivo no es una imagen válida" };
 
     const photoBuffer = Buffer.from(await photoFile.arrayBuffer());
-    const doc = await scoped.documents.create({
-      tenantId,
-      category: "tenant_photo",
-      relatedType: "tenant",
-      relatedId: tenantId,
-      filename: photoFile.name || "photo",
-      mimeType: photoFile.type,
-      sizeBytes: photoBuffer.byteLength,
-      content: photoBuffer,
-      uploadedBy: owner.id,
-    });
-    if (existing.photoDocumentId) await scoped.documents.delete(existing.photoDocumentId);
-    photoDocumentId = doc.id;
+    photoChange = {
+      newPhoto: {
+        filename: photoFile.name || "photo",
+        mimeType: photoFile.type,
+        sizeBytes: photoBuffer.byteLength,
+        content: photoBuffer,
+        uploadedBy: owner.id,
+      },
+      deleteOldDocumentId: existing.photoDocumentId ?? null,
+    };
   }
 
-  await scoped.tenants.update(tenantId, {
-    name: d.name,
-    address: d.address,
-    phone: d.phone ?? null,
-    rentAmountCentavos: parsePesosToCentavos(d.rentAmountPesos),
-    rentSince: d.rentSince,
-    lateFeePercent: d.lateFeePercent,
-    lateFeeGraceDays: d.lateFeeGraceDays,
-    photoDocumentId,
-  });
+  await scoped.tenants.updateWithPhoto(
+    tenantId,
+    {
+      name: d.name,
+      address: d.address,
+      phone: d.phone ?? null,
+      rentAmountCentavos: parsePesosToCentavos(d.rentAmountPesos),
+      rentSince: d.rentSince,
+      lateFeePercent: d.lateFeePercent,
+      lateFeeGraceDays: d.lateFeeGraceDays,
+    },
+    photoChange
+  );
 
   await recordAudit({
     ownerId: owner.id,
@@ -210,11 +216,26 @@ export async function updateTenant(
   redirect(`/tenants/${tenantId}`);
 }
 
-export async function archiveTenant(tenantId: string): Promise<void> {
+export async function archiveTenant(tenantId: string): Promise<{ ok: boolean; error?: string }> {
   const owner = await getOwner();
   const scoped = dal(owner.id);
 
-  await scoped.tenants.archive(tenantId);
+  // Mirrors restoreTenant below: don't record an audit entry (or redirect
+  // as if the write happened) when it didn't. Previously this ignored the
+  // return value of `archive()`, so an already-archived tenant, a wrong/
+  // stale id, or a race with another tab produced a silent no-op that
+  // still wrote "tenant.archived" to the audit log and redirected to
+  // /dashboard as if it had succeeded.
+  //
+  // NOTE for frontend: ArchiveButton (app/(app)/tenants/[id]/_components/
+  // archive-button.tsx) currently calls this fire-and-forget and ignores
+  // the return value, so on failure the user now just stays on the page
+  // with no redirect and no toast, instead of being silently redirected
+  // away. Surfacing the `error` (e.g. via the existing toast helper) is a
+  // small follow-up outside this pass's file scope.
+  const ok = await scoped.tenants.archive(tenantId);
+  if (!ok) return { ok: false, error: "Inquilino no encontrado" };
+
   await recordAudit({
     ownerId: owner.id,
     actorType: "owner",
@@ -269,12 +290,19 @@ export async function markPaymentPaid(
   const dueDate = dueDateFor(t.rentSince, year, month);
   const isLate = isLateFeeDue(dueDate, t.lateFeeGraceDays ?? 0);
 
-  // Allow per-month rent override (e.g. historical payments at a different rate)
+  // Allow per-month rent override (e.g. historical payments at a different
+  // rate, or an explicit $0 for a forgiven month). `|| t.rentAmountCentavos`
+  // previously fell back to the tenant's default rent even when the owner
+  // deliberately entered "0" — 0 is falsy, so the override was silently
+  // discarded. An owner could never record a genuine $0 payment.
   const rentRaw = (formData.get("rentAmount") as string | null)?.trim();
-  const baseAmount =
-    rentRaw
-      ? Math.max(0, Math.round(parseFloat(rentRaw) * 100)) || t.rentAmountCentavos
-      : t.rentAmountCentavos;
+  let baseAmount = t.rentAmountCentavos;
+  if (rentRaw) {
+    const parsedOverride = Math.round(parseFloat(rentRaw) * 100);
+    if (Number.isFinite(parsedOverride) && parsedOverride >= 0) {
+      baseAmount = parsedOverride;
+    }
+  }
 
   const lateFeeAmount = isLate
     ? computeLateFee(baseAmount, t.lateFeePercent ?? "0")

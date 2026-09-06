@@ -1,8 +1,7 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
-import { auth } from "@/lib/auth";
+import { requireSession } from "@/lib/session";
 import { dal } from "@/lib/dal";
 import { checkMagicBytes } from "@/lib/uploads";
 import { recordAudit } from "@/lib/audit";
@@ -12,11 +11,11 @@ import { TIMEZONE } from "@/lib/dates";
 const ALLOWED_ATTACHMENT_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 const VALID_TYPES = new Set(["call", "sms", "whatsapp", "email", "visit", "other"]);
 
+// See app/(app)/tenants/actions.ts for why this delegates to
+// requireSession() (redirects to /login) instead of throwing.
 async function getOwner() {
-  const hdrs = await headers();
-  const session = await auth.api.getSession({ headers: hdrs });
-  if (!session) throw new Error("No autenticado");
-  return session.user;
+  const { user } = await requireSession();
+  return user;
 }
 
 export async function createCommunication(

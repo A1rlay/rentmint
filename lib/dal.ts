@@ -2,6 +2,7 @@
  * Data Access Layer — all queries are owner-scoped.
  * Raw `db` is never imported from pages or server actions.
  */
+import { randomUUID } from "crypto";
 import { eq, and, desc, sql, inArray } from "drizzle-orm";
 import {
   db, tenant, rentPayment, billType, bill, user, document, receiptCounter,
@@ -12,6 +13,12 @@ import type {
   BillType, Bill, NewBill, Document, NewDocument,
   Lease, NewLease, CommunicationLog, NewCommunicationLog, AuditLog,
 } from "@/lib/db";
+
+/** The subset of a new document's fields callers supply for an attachment upload. */
+type NewAttachment = Pick<
+  NewDocument,
+  "filename" | "mimeType" | "sizeBytes" | "content" | "uploadedBy"
+>;
 
 export function dal(ownerId: string) {
   return {
@@ -41,6 +48,46 @@ export function dal(ownerId: string) {
         return rows[0];
       },
 
+      /**
+       * Creates a tenant and, if a photo is supplied, its photo document —
+       * atomically. `db.transaction()` is not usable here (see lib/db/index.ts):
+       * the neon-http driver throws at call time. Instead this pre-generates
+       * both row IDs and sends both inserts as one `db.batch()`, which the
+       * neon-http driver executes as a single all-or-nothing Postgres
+       * transaction over one HTTP round trip. Without this, a crash between
+       * "insert tenant" and "insert document" / "point tenant at document"
+       * left either an orphaned document row or a tenant with no photo
+       * pointer — see HANDOFFS for the incident this replaced.
+       */
+      async createWithPhoto(
+        data: Omit<NewTenant, "ownerId">,
+        photo: NewAttachment | null
+      ): Promise<Tenant> {
+        if (!photo) return this.create(data);
+
+        const tenantId = randomUUID();
+        const documentId = randomUUID();
+        const results = await db.batch([
+          db
+            .insert(tenant)
+            .values({ ...data, id: tenantId, ownerId, photoDocumentId: documentId })
+            .returning(),
+          db
+            .insert(document)
+            .values({
+              id: documentId,
+              ownerId,
+              tenantId,
+              category: "tenant_photo",
+              relatedType: "tenant",
+              relatedId: tenantId,
+              ...photo,
+            })
+            .returning(),
+        ]);
+        return results[0][0];
+      },
+
       async update(
         id: string,
         data: Partial<Omit<NewTenant, "id" | "ownerId">>
@@ -51,6 +98,63 @@ export function dal(ownerId: string) {
           .where(and(eq(tenant.id, id), eq(tenant.ownerId, ownerId)))
           .returning();
         return rows[0] ?? null;
+      },
+
+      /**
+       * Updates a tenant's fields and, when `photoChange` is given, replaces
+       * its photo document — atomically, via the same `db.batch()` approach
+       * as `createWithPhoto` (see that comment). This matters more here than
+       * on create: the old code inserted the new document, deleted the old
+       * one, and only *then* updated tenant.photoDocumentId in a separate
+       * statement. A crash between the delete and the update left the tenant
+       * pointing at a document id that no longer exists (a dangling
+       * reference, not just an orphan). Batching the update-pointer,
+       * insert-new-document and delete-old-document into one transaction
+       * removes that window entirely.
+       */
+      async updateWithPhoto(
+        id: string,
+        data: Partial<Omit<NewTenant, "id" | "ownerId">>,
+        photoChange: { newPhoto: NewAttachment; deleteOldDocumentId: string | null } | null
+      ): Promise<Tenant | null> {
+        if (!photoChange) return this.update(id, data);
+
+        const documentId = randomUUID();
+        const updateTenantQuery = db
+          .update(tenant)
+          .set({ ...data, photoDocumentId: documentId, updatedAt: new Date() })
+          .where(and(eq(tenant.id, id), eq(tenant.ownerId, ownerId)))
+          .returning();
+        const insertDocQuery = db
+          .insert(document)
+          .values({
+            id: documentId,
+            ownerId,
+            tenantId: id,
+            category: "tenant_photo",
+            relatedType: "tenant",
+            relatedId: id,
+            ...photoChange.newPhoto,
+          })
+          .returning();
+
+        const results = photoChange.deleteOldDocumentId
+          ? await db.batch([
+              updateTenantQuery,
+              insertDocQuery,
+              db
+                .delete(document)
+                .where(
+                  and(
+                    eq(document.id, photoChange.deleteOldDocumentId),
+                    eq(document.ownerId, ownerId)
+                  )
+                )
+                .returning(),
+            ])
+          : await db.batch([updateTenantQuery, insertDocQuery]);
+
+        return results[0][0] ?? null;
       },
 
       async archive(id: string): Promise<boolean> {
@@ -471,6 +575,40 @@ export function dal(ownerId: string) {
         return rows[0];
       },
 
+      /**
+       * Same rationale as tenants.createWithPhoto: creates the bill and its
+       * attachment document as one `db.batch()` so a crash between the two
+       * inserts can't leave the bill without its `imageDocumentId` pointer.
+       */
+      async createWithImage(
+        data: Omit<NewBill, "ownerId">,
+        image: NewAttachment | null
+      ): Promise<Bill> {
+        if (!image) return this.create(data);
+
+        const billId = randomUUID();
+        const documentId = randomUUID();
+        const results = await db.batch([
+          db
+            .insert(bill)
+            .values({ ...data, id: billId, ownerId, imageDocumentId: documentId })
+            .returning(),
+          db
+            .insert(document)
+            .values({
+              id: documentId,
+              ownerId,
+              tenantId: data.tenantId,
+              category: "bill_attachment",
+              relatedType: "bill",
+              relatedId: billId,
+              ...image,
+            })
+            .returning(),
+        ]);
+        return results[0][0];
+      },
+
       async update(
         id: string,
         data: Partial<Omit<NewBill, "id" | "ownerId">>
@@ -481,6 +619,55 @@ export function dal(ownerId: string) {
           .where(and(eq(bill.id, id), eq(bill.ownerId, ownerId)))
           .returning();
         return rows[0] ?? null;
+      },
+
+      /** Same rationale as tenants.updateWithPhoto. */
+      async updateWithImage(
+        id: string,
+        data: Partial<Omit<NewBill, "id" | "ownerId">>,
+        imageChange: { newImage: NewAttachment; deleteOldDocumentId: string | null } | null
+      ): Promise<Bill | null> {
+        if (!imageChange) return this.update(id, data);
+
+        const existing = await this.get(id);
+        if (!existing) return null;
+
+        const documentId = randomUUID();
+        const updateBillQuery = db
+          .update(bill)
+          .set({ ...data, imageDocumentId: documentId, updatedAt: new Date() })
+          .where(and(eq(bill.id, id), eq(bill.ownerId, ownerId)))
+          .returning();
+        const insertDocQuery = db
+          .insert(document)
+          .values({
+            id: documentId,
+            ownerId,
+            tenantId: existing.tenantId,
+            category: "bill_attachment",
+            relatedType: "bill",
+            relatedId: id,
+            ...imageChange.newImage,
+          })
+          .returning();
+
+        const results = imageChange.deleteOldDocumentId
+          ? await db.batch([
+              updateBillQuery,
+              insertDocQuery,
+              db
+                .delete(document)
+                .where(
+                  and(
+                    eq(document.id, imageChange.deleteOldDocumentId),
+                    eq(document.ownerId, ownerId)
+                  )
+                )
+                .returning(),
+            ])
+          : await db.batch([updateBillQuery, insertDocQuery]);
+
+        return results[0][0] ?? null;
       },
 
       async markPaid(id: string): Promise<boolean> {
@@ -677,6 +864,18 @@ export async function getReceiptDataForPortalToken(
  * Tenant-side confirmation of a paid rent period, submitted from the
  * public portal. Scoped to the tenant behind the invite token — never
  * owner-scoped, since the caller has no session.
+ *
+ * Guarded against overwriting an already owner-verified acknowledgment:
+ * without the `acknowledgmentVerifiedAt IS NULL` condition, a tenant could
+ * resubmit (e.g. correct a typo in their name) *after* the owner already
+ * verified the original claim, silently changing what the owner's
+ * verification now points at while leaving `acknowledgmentVerifiedAt` set
+ * to the old timestamp — a second source of truth going stale. Once
+ * verified, the claim is locked; the owner must `rejectAcknowledgment`
+ * (which clears everything, including the verified timestamp) before the
+ * tenant can resubmit. Zero rows affected here is treated as rejection by
+ * the caller, matching the "guarded UPDATE, zero rows = reject" pattern
+ * used elsewhere in this file.
  */
 export async function acknowledgePaymentByToken(
   token: string,
@@ -706,7 +905,8 @@ export async function acknowledgePaymentByToken(
         eq(rentPayment.tenantId, t.id),
         eq(rentPayment.periodYear, year),
         eq(rentPayment.periodMonth, month),
-        sql`${rentPayment.paidAt} IS NOT NULL`
+        sql`${rentPayment.paidAt} IS NOT NULL`,
+        sql`${rentPayment.acknowledgmentVerifiedAt} IS NULL`
       )
     )
     .returning();
