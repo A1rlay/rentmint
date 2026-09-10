@@ -1,13 +1,16 @@
 import Link from "next/link";
+import { IconArchive, IconArrowLeft } from "@/app/_components/icons";
 import Image from "next/image";
-import { requireSession } from "@/lib/session";
-import { dal } from "@/lib/dal";
+import { requireApprovedSession } from "@/lib/session";
+import { copyFor } from "@/lib/verticals";
+import { dalFor } from "@/lib/dal";
 import { formatES, parseISO, formatMXN } from "@/lib/dates";
 import RestoreButton from "./_components/restore-button";
 
 export default async function ArchivedTenantsPage() {
-  const { user } = await requireSession();
-  const scoped = dal(user.id);
+  const session = await requireApprovedSession();
+  const copy = copyFor(session.org.businessType);
+  const scoped = dalFor(session);
   const tenants = await scoped.tenants.listArchived();
 
   return (
@@ -15,33 +18,34 @@ export default async function ArchivedTenantsPage() {
       <div className="flex items-center gap-4">
         <Link
           href="/dashboard"
-          className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+          className="inline-flex items-center gap-1.5 -ml-2 px-2 min-h-11 rounded-lg text-sm text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
         >
-          ← Inicio
+          <IconArrowLeft className="h-4 w-4" />
+          Inicio
         </Link>
       </div>
 
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Inquilinos archivados</h1>
+        <h1 className="app-title text-3xl text-foreground">{copy.customerPlural[0].toUpperCase() + copy.customerPlural.slice(1)} archivados</h1>
         <p className="text-sm text-muted-foreground mt-1">
           {tenants.length === 0
-            ? "No hay inquilinos archivados"
-            : `${tenants.length} inquilino${tenants.length !== 1 ? "s" : ""} archivado${tenants.length !== 1 ? "s" : ""}`}
+            ? `No hay ${copy.customerPlural} archivados`
+            : `${tenants.length} ${tenants.length === 1 ? copy.customer : copy.customerPlural} archivado${tenants.length !== 1 ? "s" : ""}`}
         </p>
       </div>
 
       {tenants.length === 0 ? (
         <div className="text-center py-20 text-muted-foreground">
-          <p className="text-4xl mb-4">📁</p>
-          <p className="font-medium">Sin archivados</p>
-          <p className="text-sm mt-1">Los inquilinos archivados aparecen aquí</p>
+          <IconArchive className="h-10 w-10 mx-auto mb-4" />
+          <p className="font-medium text-foreground">Sin archivados</p>
+          <p className="text-sm mt-1">Los {copy.customerPlural} archivados aparecen aquí</p>
         </div>
       ) : (
         <div className="space-y-3">
           {tenants.map((tenant) => (
             <div
               key={tenant.id}
-              className="bg-card border border-card-border rounded-xl p-4 flex items-center gap-4"
+              className="app-card p-4 flex items-center gap-4"
             >
               <div className="relative w-12 h-12 rounded-full overflow-hidden bg-muted flex-shrink-0">
                 {tenant.photoDocumentId ? (

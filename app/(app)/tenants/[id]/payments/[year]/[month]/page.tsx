@@ -1,7 +1,8 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { requireSession } from "@/lib/session";
-import { dal } from "@/lib/dal";
+import { IconPrinter } from "@/app/_components/icons";
+import { requireApprovedSession } from "@/lib/session";
+import { dalFor } from "@/lib/dal";
 import AcknowledgmentReview from "./_components/acknowledgment-review";
 import {
   dueDateFor,
@@ -9,8 +10,8 @@ import {
   wasOnTime,
   isLateFeeDue,
   formatMXN,
-  format,
   parseISO,
+  formatES,
 } from "@/lib/dates";
 
 type Props = {
@@ -36,8 +37,8 @@ export default async function PaymentDetailPage({ params }: Props) {
 
   if (isNaN(year) || isNaN(month) || month < 1 || month > 12) notFound();
 
-  const { user } = await requireSession();
-  const scoped = dal(user.id);
+  const session = await requireApprovedSession();
+  const scoped = dalFor(session);
 
   const [tenant, payment] = await Promise.all([
     scoped.tenants.get(id),
@@ -60,14 +61,16 @@ export default async function PaymentDetailPage({ params }: Props) {
 
   return (
     <div className="max-w-lg mx-auto space-y-6">
-      <div className="flex items-center gap-3">
-        <Link
-          href={`/tenants/${id}`}
-          className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-        >
-          ← {tenant.name}
-        </Link>
-      </div>
+      {/* A real control rather than bare text with an arrow glued to it:
+          the previous version had no hit area, no hover surface, and the
+          name ran straight into the arrow. */}
+      <Link
+        href={`/tenants/${id}`}
+        className="inline-flex items-center gap-1.5 self-start rounded-lg border border-card-border bg-card px-3 py-1.5 text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+      >
+        <span aria-hidden="true">←</span>
+        <span className="truncate max-w-[16rem]">{tenant.name}</span>
+      </Link>
 
       <div className="flex items-start justify-between gap-4">
         <div>
@@ -79,14 +82,15 @@ export default async function PaymentDetailPage({ params }: Props) {
         {isPaid && (
           <Link
             href={`/tenants/${id}/payments/${year}/${month}/recibo`}
-            className="text-sm border border-card-border rounded-lg px-3 py-1.5 text-foreground hover:bg-muted transition-colors flex-shrink-0"
+            className="inline-flex items-center gap-1.5 text-sm border border-card-border rounded-lg px-3 py-2 text-foreground hover:bg-muted transition-colors flex-shrink-0"
           >
-            🖨 Recibo
+            <IconPrinter className="h-4 w-4" />
+            Recibo
           </Link>
         )}
       </div>
 
-      <div className="bg-card border border-card-border rounded-xl p-6 space-y-4">
+      <div className="app-card p-6 space-y-4">
         <div className="flex items-center justify-between">
           <span className="text-sm text-muted-foreground">Estado</span>
           {isPaid ? (
@@ -110,7 +114,7 @@ export default async function PaymentDetailPage({ params }: Props) {
 
         <hr className="border-card-border" />
 
-        <Row label="Fecha de vencimiento" value={format(parseISO(dueDate), "d 'de' MMMM yyyy")} />
+        <Row label="Fecha de vencimiento" value={formatES(parseISO(dueDate), "d 'de' MMMM yyyy")} />
         <Row label="Renta esperada" value={formatMXN(payment?.expectedAmountCentavos ?? tenant.rentAmountCentavos)} />
 
         {(isLate || (payment && Number(payment.lateFeeAmountCentavos) > 0)) && (
@@ -127,7 +131,7 @@ export default async function PaymentDetailPage({ params }: Props) {
             <Row label="Monto cobrado" value={formatMXN(payment!.paidAmountCentavos ?? 0)} strong />
             <Row
               label="Fecha de pago"
-              value={format(new Date(payment!.paidAt!), "d 'de' MMMM yyyy, HH:mm")}
+              value={formatES(new Date(payment!.paidAt!), "d 'de' MMMM yyyy, HH:mm")}
             />
             {payment?.paymentMethod && (
               <Row
@@ -145,7 +149,7 @@ export default async function PaymentDetailPage({ params }: Props) {
               ) : payment.acknowledgmentVerifiedAt ? (
                 <span className="text-sm text-foreground text-right">
                   ✓ Verificado — {payment.acknowledgedByName} ·{" "}
-                  {format(new Date(payment.acknowledgedAt), "d MMM yyyy")}
+                  {formatES(new Date(payment.acknowledgedAt), "d MMM yyyy")}
                 </span>
               ) : (
                 <div className="flex flex-col items-end gap-1.5">

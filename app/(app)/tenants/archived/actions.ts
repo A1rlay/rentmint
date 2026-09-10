@@ -1,20 +1,14 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireSession } from "@/lib/session";
-import { dal } from "@/lib/dal";
+import { requireApprovedSession } from "@/lib/session";
+import { dalFor } from "@/lib/dal";
 import { recordAudit } from "@/lib/audit";
 
-// See app/(app)/tenants/actions.ts for why this delegates to
-// requireSession() (redirects to /login) instead of throwing.
-async function getOwner() {
-  const { user } = await requireSession();
-  return user;
-}
 
 export async function restoreTenantAction(tenantId: string): Promise<{ ok: boolean }> {
-  const owner = await getOwner();
-  const scoped = dal(owner.id);
+  const session = await requireApprovedSession();
+  const scoped = dalFor(session);
   const ok = await scoped.tenants.restore(tenantId);
   // This is the restore path actually wired to the UI (the archived-tenants
   // list), unlike restoreTenant in ../actions.ts which is unused dead code.
@@ -22,9 +16,9 @@ export async function restoreTenantAction(tenantId: string): Promise<{ ok: boole
   // records — restoring a tenant left no trace in the timeline.
   if (ok) {
     await recordAudit({
-      ownerId: owner.id,
+      orgId: session.orgId,
       actorType: "owner",
-      actorId: owner.id,
+      actorId: session.user.id,
       action: "tenant.restored",
       entityType: "tenant",
       entityId: tenantId,

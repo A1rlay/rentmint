@@ -4,6 +4,14 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        // The portal token lives in the URL path, so it IS the credential.
+        // The global policy below already strips path and query cross-origin,
+        // but no-referrer removes the Referer header entirely — defence in
+        // depth for a link that gets forwarded through WhatsApp groups.
+        source: "/portal/:path*",
+        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
+      },
+      {
         source: "/(.*)",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },

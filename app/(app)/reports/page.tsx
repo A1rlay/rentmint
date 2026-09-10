@@ -1,6 +1,8 @@
 import Link from "next/link";
-import { requireSession } from "@/lib/session";
-import { dal } from "@/lib/dal";
+import { IconArrowLeft, IconChart } from "@/app/_components/icons";
+import { requireApprovedSession } from "@/lib/session";
+import { copyFor } from "@/lib/verticals";
+import { dalFor } from "@/lib/dal";
 import {
   dueDateFor,
   wasOnTime,
@@ -13,9 +15,29 @@ const MONTH_SHORT = [
   "Jul","Ago","Sep","Oct","Nov","Dic",
 ];
 
+/**
+ * Categorical series colours for the income chart.
+ *
+ * Anchored on the brand navy and walked around the wheel at roughly even
+ * spacing, at a saturation and lightness that holds up on the warm paper
+ * ground in light mode and on the ink ground in dark. The default Tailwind
+ * ramp (#3b82f6 et al.) reads as a different product from the rest of the app.
+ *
+ * Deliberately NOT the semantic red/amber/green: those mean overdue, at-risk
+ * and settled everywhere else, and a tenant tinted red purely by list position
+ * would look delinquent.
+ */
 const TENANT_COLORS = [
-  "#3b82f6","#8b5cf6","#ec4899","#f97316","#14b8a6",
-  "#84cc16","#f59e0b","#06b6d4","#a855f7","#10b981",
+  "#2E3F85", // brand navy
+  "#0E7490", // teal
+  "#7A3B8F", // plum
+  "#B4761A", // ochre
+  "#2F6B4F", // pine
+  "#9F1239", // wine
+  "#4155A3", // brand mid
+  "#4C6B8A", // slate blue
+  "#8A5A05", // bronze
+  "#5B4B8A", // iris
 ];
 
 const CHART_HEIGHT = 160;
@@ -29,21 +51,26 @@ function fmtCompact(centavos: number): string {
 }
 
 export default async function ReportsPage() {
-  const { user } = await requireSession();
-  const scoped = dal(user.id);
+  const session = await requireApprovedSession();
+  const copy = copyFor(session.org.businessType);
+  const scoped = dalFor(session);
 
   const tenants = await scoped.tenants.list();
 
   if (tenants.length === 0) {
     return (
       <div className="space-y-6">
-        <Link href="/dashboard" className="text-sm text-muted-foreground hover:text-foreground transition-colors">
-          ← Inicio
+        <Link
+          href="/dashboard"
+          className="inline-flex items-center gap-1.5 -ml-2 px-2 min-h-11 rounded-lg text-sm text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+        >
+          <IconArrowLeft className="h-4 w-4" />
+          Inicio
         </Link>
         <div className="text-center py-20 text-muted-foreground">
-          <p className="text-4xl mb-4">📊</p>
-          <p className="font-medium">Sin datos aún</p>
-          <p className="text-sm mt-1">Agrega inquilinos y registra pagos para ver tus reportes</p>
+          <IconChart className="h-10 w-10 mx-auto mb-4" />
+          <p className="font-medium text-foreground">Sin datos aún</p>
+          <p className="text-sm mt-1">Agrega {copy.customerPlural} y registra pagos para ver tus reportes</p>
         </div>
       </div>
     );
@@ -84,7 +111,7 @@ export default async function ReportsPage() {
           tenantId: tenant.id,
           name: tenant.name,
           amountCentavos: p.paidAmountCentavos,
-          color: tenantColor.get(tenant.id) ?? "#3b82f6",
+          color: tenantColor.get(tenant.id) ?? "#2E3F85",
         },
       ];
     });
@@ -125,20 +152,21 @@ export default async function ReportsPage() {
       <div className="flex items-center gap-3">
         <Link
           href="/dashboard"
-          className="text-sm text-muted-foreground hover:text-foreground transition-colors"
+          className="inline-flex items-center gap-1.5 -ml-2 px-2 min-h-11 rounded-lg text-sm text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
         >
-          ← Inicio
+          <IconArrowLeft className="h-4 w-4" />
+          Inicio
         </Link>
       </div>
 
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Reportes</h1>
+        <h1 className="app-title text-3xl text-foreground">Reportes</h1>
         <p className="text-sm text-muted-foreground mt-1">Últimos 12 meses</p>
       </div>
 
       {/* Income timeline */}
-      <div className="bg-card border border-card-border rounded-xl p-5 space-y-5">
-        <h2 className="font-semibold text-foreground">Ingresos cobrados</h2>
+      <div className="app-card p-5 space-y-5">
+        <h2 className="app-title text-base text-foreground">Ingresos cobrados</h2>
 
         {/* Bar chart */}
         <div>
@@ -261,15 +289,15 @@ export default async function ReportsPage() {
       {/* Year summary cards — 2-up on narrow phones (3-up truncated the peso
           amounts, e.g. "$46,200.00" clipped to "$46,20…"), 3-up from sm+. */}
       <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-        <div className="bg-card border border-card-border rounded-xl p-4 space-y-1">
+        <div className="app-card p-4 space-y-1">
           <p className="text-xs text-muted-foreground">Total {todayYear}</p>
           <p className="text-base font-bold text-success truncate">{formatMXN(yearTotal)}</p>
         </div>
-        <div className="bg-card border border-card-border rounded-xl p-4 space-y-1">
+        <div className="app-card p-4 space-y-1">
           <p className="text-xs text-muted-foreground">Promedio mensual</p>
           <p className="text-base font-bold text-foreground truncate">{formatMXN(avgMonthly)}</p>
         </div>
-        <div className="col-span-2 sm:col-span-1 bg-card border border-card-border rounded-xl p-4 space-y-1">
+        <div className="col-span-2 sm:col-span-1 app-card p-4 space-y-1">
           <p className="text-xs text-muted-foreground">Meses cobrados</p>
           <p className="text-base font-bold text-foreground">{monthsWithIncome} / 12</p>
         </div>
@@ -277,8 +305,8 @@ export default async function ReportsPage() {
 
       {/* On-time rate per tenant */}
       {onTimeStats.length > 0 && (
-        <div className="bg-card border border-card-border rounded-xl p-5 space-y-4">
-          <h2 className="font-semibold text-foreground">Puntualidad por inquilino</h2>
+        <div className="app-card p-5 space-y-4">
+          <h2 className="app-title text-base text-foreground">Puntualidad por {copy.customer}</h2>
           <div className="space-y-3">
             {onTimeStats
               .sort((a, b) => (b.rate ?? 0) - (a.rate ?? 0))

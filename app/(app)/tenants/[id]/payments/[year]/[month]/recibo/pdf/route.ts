@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { renderToBuffer } from "@react-pdf/renderer";
-import { getSession } from "@/lib/session";
-import { dal, getReceiptDataForPortalToken } from "@/lib/dal";
+import { getApprovedSession } from "@/lib/session";
+import { dal, dalFor, getReceiptDataForPortalToken } from "@/lib/dal";
 import { ReceiptDocument } from "@/lib/receipt-pdf";
 import { dueDateFor, wasOnTime } from "@/lib/dates";
 import type { Tenant, RentPayment } from "@/lib/db";
@@ -23,7 +23,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     return new NextResponse("Not found", { status: 404 });
   }
 
-  const session = await getSession();
+  const session = await getApprovedSession();
 
   let tenant: Tenant;
   let payment: RentPayment;
@@ -33,13 +33,13 @@ export async function GET(req: NextRequest, { params }: Params) {
   let receiptNumber: string | null;
 
   if (session) {
-    const scoped = dal(session.user.id);
+    const scoped = dalFor(session);
     const [t, p] = await Promise.all([scoped.tenants.get(id), scoped.payments.get(id, year, month)]);
     if (!t || !p?.paidAt) return new NextResponse("Not found", { status: 404 });
     tenant = t;
     payment = p;
-    ownerId = session.user.id;
-    ownerName = session.user.name;
+    ownerId = session.orgId;
+    ownerName = session.org.name;
     ownerEmail = session.user.email;
     receiptNumber = await scoped.payments.getOrAssignReceiptNumber(id, year, month);
   } else {
@@ -49,7 +49,7 @@ export async function GET(req: NextRequest, { params }: Params) {
     if (!data || !data.payment.paidAt) return new NextResponse("Not found", { status: 404 });
     tenant = data.tenant;
     payment = data.payment;
-    ownerId = tenant.ownerId;
+    ownerId = tenant.orgId;
     ownerName = data.ownerName;
     ownerEmail = data.ownerEmail;
     receiptNumber = await dal(ownerId).payments.getOrAssignReceiptNumber(id, year, month);
@@ -69,7 +69,7 @@ export async function GET(req: NextRequest, { params }: Params) {
       receiptNumber,
       issuedAt: new Date(),
       tenantName: tenant.name,
-      tenantAddress: tenant.address,
+      tenantAddress: tenant.address ?? "",
       tenantPhone: tenant.phone,
       ownerName,
       ownerEmail,

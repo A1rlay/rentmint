@@ -1,8 +1,9 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
+import { IconDownload } from "@/app/_components/icons";
 import Image from "next/image";
-import { requireSession } from "@/lib/session";
-import { dal } from "@/lib/dal";
+import { requireApprovedSession } from "@/lib/session";
+import { dalFor } from "@/lib/dal";
 import PrintButton from "./_components/print-button";
 import {
   dueDateFor,
@@ -36,8 +37,9 @@ export default async function ReciboPage({ params }: Props) {
 
   if (isNaN(year) || isNaN(month) || month < 1 || month > 12) notFound();
 
-  const { user } = await requireSession();
-  const scoped = dal(user.id);
+  const session = await requireApprovedSession();
+  const { user } = session;
+  const scoped = dalFor(session);
 
   const [tenant, payment] = await Promise.all([
     scoped.tenants.get(id),
@@ -68,9 +70,10 @@ export default async function ReciboPage({ params }: Props) {
         <PrintButton />
         <a
           href={`/tenants/${id}/payments/${year}/${month}/recibo/pdf`}
-          className="rounded-lg border border-card-border px-4 py-2 text-sm font-semibold text-foreground hover:bg-muted transition-colors"
+          className="inline-flex items-center gap-1.5 rounded-lg border border-card-border px-4 py-2 text-sm font-semibold text-foreground hover:bg-muted transition-colors"
         >
-          ⬇ Descargar PDF
+          <IconDownload className="h-4 w-4" />
+          Descargar PDF
         </a>
       </div>
 

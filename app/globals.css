@@ -1,167 +1,498 @@
 @import "tailwindcss";
 
+/* ═══════════════════════════════════════════════════════════════════════════
+   RentMind design system — "Tinta sobre papel"
+
+   ONE palette, deliberately. The product asks small-business owners to trust
+   it with their customers' payment records, and a single calm, consistent
+   surface reads as more dependable than a themeable one. It also removes a
+   whole class of hydration bugs: the old pre-paint theme script stamped
+   attributes React then disagreed with.
+
+   Layer order: primitives → semantic → @theme map → tones → utilities → base
+   Rule: components never reference a primitive (--brand-600). Only semantics
+   (--brand-solid) and tones (--tone-fg).
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 1. Primitives ───────────────────────────────────────────────────────── */
+
 :root {
-  --background: #f8fafc;
-  --foreground: #0f172a;
-  --card: #ffffff;
-  --card-border: #e2e8f0;
-  --muted: #f1f5f9;
-  --muted-foreground: #64748b;
-  --primary: #2563eb;
-  --primary-foreground: #ffffff;
-  --destructive: #dc2626;
-  --destructive-foreground: #ffffff;
-  --success: #16a34a;
-  --warning: #d97706;
-  --ring: #2563eb;
+  /* Brand — "Azul Noche". Institutional navy-indigo: the blue of a bank's
+     letterhead rather than of a consumer app's free tier. */
+  --brand-50:  #EEF1FA;
+  --brand-100: #E9EDF8;
+  --brand-200: #C0CBEA;
+  --brand-300: #90A0D8;
+  --brand-400: #6377C0;
+  --brand-500: #4155A3;
+  --brand-600: #2E3F85;   /* primary — white text @ 9.70:1 */
+  --brand-700: #24326B;
+  --brand-800: #1D2854;
+  --brand-900: #171F42;
+  --brand-950: #0F1429;
+
+  /* Paper — warm, very low chroma. This is the differentiator: cold slate
+     reads as a template, warm paper reads as a ledger. */
+  --paper-0:  #FFFFFF;
+  --paper-50: #FAF9F6;
+  --paper-100:#F6F5F1;
+  --paper-200:#EDEBE5;
+  --paper-300:#E3E0D8;
+  --paper-400:#DCD8CF;
+  --paper-500:#B9B3A7;
+  --paper-600:#8A857A;
+  --paper-700:#6A6B66;
+  --paper-800:#4A4B47;
+  --paper-900:#1A1A18;
 }
 
-[data-theme="dark"] {
-  --background: #0f172a;
-  --foreground: #f1f5f9;
-  --card: #1e293b;
-  --card-border: #334155;
-  --muted: #162032;
-  --muted-foreground: #94a3b8;
-  --primary: #3b82f6;
-  --primary-foreground: #ffffff;
-  --destructive: #ef4444;
-  --success: #22c55e;
-  --warning: #f59e0b;
-  --ring: #3b82f6;
+/* ── 2. Semantic tokens — LIGHT (the default) ────────────────────────────── */
+
+:root {
+  --bg:            var(--paper-100);
+  --bg-elevated:   var(--paper-50);
+  --surface:       var(--paper-0);
+  --surface-2:     var(--paper-200);
+  --surface-3:     var(--paper-300);
+  --surface-inset: var(--paper-200);
+
+  --fg:            var(--paper-900);
+  --fg-secondary:  var(--paper-800);
+  --fg-muted:      var(--paper-700);   /* 5.37:1 on surface, 4.51:1 on surface-2 */
+  --fg-on-solid:   #FFFFFF;
+
+  --line:          var(--paper-400);   /* decorative separators */
+  --line-strong:   var(--paper-500);   /* dividers that carry meaning */
+  --line-input:    var(--paper-600);   /* 3.67:1 — form controls, WCAG 1.4.11 */
+
+  --brand-solid:      var(--brand-600);
+  --brand-solid-hover:var(--brand-700);
+  --brand-text:       var(--brand-600);
+  --brand-tint:       var(--brand-100);
+  --brand-tint-line:  var(--brand-200);
+  --brand-on-solid:   #FFFFFF;
+
+  --ring:        var(--brand-600);
+  --ring-offset: var(--bg);
+
+  /* Tone families — fg (text/icon) · bg (tint) · line (border) · solid (fills) */
+  --t-neutral-fg:#5A5B56; --t-neutral-bg:#EDEBE5; --t-neutral-line:#D2CEC4; --t-neutral-solid:#8A8B84;
+  --t-brand-fg:  #2E3F85; --t-brand-bg:  #E9EDF8; --t-brand-line:  #C0CBEA; --t-brand-solid:  #2E3F85;
+  --t-info-fg:   #0B5F73; --t-info-bg:   #E2F1F5; --t-info-line:   #AFD8E2; --t-info-solid:   #0E7490;
+  --t-success-fg:#12643F; --t-success-bg:#E3F2E9; --t-success-line:#B4DCC5; --t-success-solid:#1E7A4C;
+  --t-warning-fg:#8A5A05; --t-warning-bg:#FBF1D9; --t-warning-line:#EBD08A; --t-warning-solid:#C08A12;
+  --t-caution-fg:#9A3A0B; --t-caution-bg:#FCEBE0; --t-caution-line:#F0C1A2; --t-caution-solid:#C2510F;
+  --t-danger-fg: #A81F1A; --t-danger-bg: #FBE8E6; --t-danger-line: #F0BDB8; --t-danger-solid: #C62F27;
+  --t-critical-fg:#8A123A;--t-critical-bg:#F8E3EB;--t-critical-line:#E7BACB;--t-critical-solid:#9F1239;
+
+  /* Elevation — warm-tinted, subtle */
+  --elev-1: 0 1px 2px rgb(26 26 24 / .05);
+  --elev-2: 0 1px 3px rgb(26 26 24 / .07), 0 4px 12px -4px rgb(26 26 24 / .06);
+  --elev-3: 0 8px 24px -6px rgb(26 26 24 / .12), 0 2px 6px -2px rgb(26 26 24 / .07);
+  --elev-4: 0 24px 56px -12px rgb(26 26 24 / .20);
+  --inner-hi: inset 0 0 0 0 transparent;   /* light theme: no inner highlight */
+
+  /* Motion */
+  --dur-1: 120ms;
+  --dur-2: 180ms;
+  --dur-3: 240ms;
+  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --ease-in-out: cubic-bezier(.4, 0, .2, 1);
 }
 
-.logo-dark { display: none; }
-[data-theme="dark"] .logo-dark { display: block; }
-[data-theme="dark"] .logo-light { display: none; }
+/* ── 4. Tailwind theme map ───────────────────────────────────────────────── */
+/* `inline` so the emitted utilities carry `var(--…)` and stay theme-reactive. */
 
 @theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --color-card: var(--card);
-  --color-card-border: var(--card-border);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
-  --color-primary: var(--primary);
-  --color-primary-foreground: var(--primary-foreground);
-  --color-destructive: var(--destructive);
-  --color-success: var(--success);
-  --color-warning: var(--warning);
-  --color-success-foreground: #ffffff;
-  --color-warning-foreground: #ffffff;
+  --color-bg:            var(--bg);
+  --color-bg-elevated:   var(--bg-elevated);
+  --color-surface:       var(--surface);
+  --color-surface-2:     var(--surface-2);
+  --color-surface-3:     var(--surface-3);
+  --color-surface-inset: var(--surface-inset);
+
+  --color-fg:           var(--fg);
+  --color-fg-secondary: var(--fg-secondary);
+  --color-fg-muted:     var(--fg-muted);
+  --color-fg-on-solid:  var(--fg-on-solid);
+
+  --color-line:        var(--line);
+  --color-line-strong: var(--line-strong);
+  --color-line-input:  var(--line-input);
+
+  --color-brand:        var(--brand-solid);
+  --color-brand-hover:  var(--brand-solid-hover);
+  --color-brand-text:   var(--brand-text);
+  --color-brand-tint:   var(--brand-tint);
+  --color-brand-on:     var(--brand-on-solid);
+
+  --color-tone-fg:    var(--tone-fg);
+  --color-tone-bg:    var(--tone-bg);
+  --color-tone-line:  var(--tone-line);
+  --color-tone-solid: var(--tone-solid);
+
+  --color-ring: var(--ring);
+
+  /* ── LEGACY ALIASES — keep every existing component compiling. ──
+     Delete a line only once `rg` shows zero uses of that utility. */
+  --color-background:         var(--bg);
+  --color-foreground:         var(--fg);
+  --color-card:               var(--surface);
+  --color-card-border:        var(--line);
+  --color-muted:              var(--surface-2);
+  --color-muted-foreground:   var(--fg-muted);
+  --color-primary:            var(--brand-solid);
+  --color-primary-foreground: var(--brand-on-solid);
+  --color-destructive:        var(--t-danger-solid);
+  --color-success:            var(--t-success-solid);
+  --color-warning:            var(--t-warning-solid);
+  --color-success-foreground: var(--fg-on-solid);
+  --color-warning-foreground: var(--fg-on-solid);
+
+  --shadow-e1: var(--elev-1);
+  --shadow-e2: var(--elev-2);
+  --shadow-e3: var(--elev-3);
+  --shadow-e4: var(--elev-4);
+
+  --ease-out-soft: var(--ease-out);
+  --ease-soft:     var(--ease-in-out);
 }
+
+/* Static scale tokens — plain @theme so they are emitted as real custom
+   properties usable from hand-written CSS as well as utilities. */
+@theme {
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system,
+               "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
+
+  --text-2xs: 0.6875rem;  --text-2xs--line-height: 1rem;
+  --text-xs:  0.75rem;    --text-xs--line-height: 1rem;
+  --text-sm:  0.875rem;   --text-sm--line-height: 1.25rem;
+  --text-base:1rem;       --text-base--line-height: 1.5rem;
+  --text-lg:  1.125rem;   --text-lg--line-height: 1.625rem;
+  --text-xl:  1.25rem;    --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.5rem;     --text-2xl--line-height: 2rem;
+  --text-3xl: 1.875rem;   --text-3xl--line-height: 2.375rem;
+  --text-4xl: 2.25rem;    --text-4xl--line-height: 2.625rem;
+  --text-display: 3.25rem;--text-display--line-height: 3.5rem;
+  --text-display--letter-spacing: -0.02em;
+
+  --radius-sm:  0.375rem;
+  --radius-md:  0.5rem;
+  --radius-lg:  0.75rem;
+  --radius-xl:  1rem;
+  --radius-2xl: 1.25rem;
+
+  --duration-1: 120ms;
+  --duration-2: 180ms;
+  --duration-3: 240ms;
+}
+
+/* ── 5. Tone layer — the replacement for .badge-* / .cell-* / .portal-* ──── */
+/* Any element (or ancestor) carrying data-tone publishes the four tone vars.
+   Presentation utilities below consume them and never know which tone won. */
+
+[data-tone="neutral"]  { --tone-fg:var(--t-neutral-fg);  --tone-bg:var(--t-neutral-bg);  --tone-line:var(--t-neutral-line);  --tone-solid:var(--t-neutral-solid); }
+[data-tone="brand"]    { --tone-fg:var(--t-brand-fg);    --tone-bg:var(--t-brand-bg);    --tone-line:var(--t-brand-line);    --tone-solid:var(--t-brand-solid); }
+[data-tone="info"]     { --tone-fg:var(--t-info-fg);     --tone-bg:var(--t-info-bg);     --tone-line:var(--t-info-line);     --tone-solid:var(--t-info-solid); }
+[data-tone="success"]  { --tone-fg:var(--t-success-fg);  --tone-bg:var(--t-success-bg);  --tone-line:var(--t-success-line);  --tone-solid:var(--t-success-solid); }
+[data-tone="warning"]  { --tone-fg:var(--t-warning-fg);  --tone-bg:var(--t-warning-bg);  --tone-line:var(--t-warning-line);  --tone-solid:var(--t-warning-solid); }
+[data-tone="caution"]  { --tone-fg:var(--t-caution-fg);  --tone-bg:var(--t-caution-bg);  --tone-line:var(--t-caution-line);  --tone-solid:var(--t-caution-solid); }
+[data-tone="danger"]   { --tone-fg:var(--t-danger-fg);   --tone-bg:var(--t-danger-bg);   --tone-line:var(--t-danger-line);   --tone-solid:var(--t-danger-solid); }
+[data-tone="critical"] { --tone-fg:var(--t-critical-fg); --tone-bg:var(--t-critical-bg); --tone-line:var(--t-critical-line); --tone-solid:var(--t-critical-solid); }
+
+/* ── 6. Utilities ────────────────────────────────────────────────────────── */
+
+@utility tone-surface {
+  background-color: var(--tone-bg);
+  color: var(--tone-fg);
+  border-color: var(--tone-line);
+}
+@utility tone-text   { color: var(--tone-fg); }
+@utility tone-solid  { background-color: var(--tone-solid); color: var(--fg-on-solid); }
+@utility tone-dot    { background-color: var(--tone-solid); }
+@utility tone-accent { border-left: 3px solid var(--tone-solid); }
+
+/** Tabular figures. Mandatory on every rendered peso amount and every
+    installment counter — see DesignSystem §"money". */
+@utility money {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "cv05" 1;
+  letter-spacing: -0.005em;
+}
+
+/** Long lists (200+ customer rows, 48 installments): let the browser skip
+    layout+paint for offscreen rows. Pure CSS, no virtualization library.
+    contain-intrinsic-size MUST match the real row height or scrollbars jump. */
+@utility row-skip { content-visibility: auto; contain-intrinsic-size: 0 76px; }
+@utility row-skip-lg { content-visibility: auto; contain-intrinsic-size: 0 96px; }
+
+@utility no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+  &::-webkit-scrollbar { display: none; }
+}
+
+/** Wide content (amortization tables, schedule grids) scrolls inside itself.
+    The page body must never scroll horizontally. */
+@utility scroll-x {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  -webkit-overflow-scrolling: touch;
+}
+
+/* ── 7. Base ─────────────────────────────────────────────────────────────── */
+
+html { color-scheme: light; }
 
 body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: system-ui, -apple-system, sans-serif;
+  background-color: var(--bg);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: var(--text-sm);
+  line-height: var(--text-sm--line-height);
   -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
 }
 
-/* ── Semantic text utilities ────────────────────────────────────────────── */
-
-.text-success { color: var(--success); }
-.text-warning { color: var(--warning); }
-
-/* ── Calendar cells — bg, border, AND inherited text color ──────────────── */
-
-.cell-paid    { background-color: #dcfce7; border-color: #86efac; color: #166534; }
-.cell-late    { background-color: #ffedd5; border-color: #fdba74; color: #9a3412; }
-.cell-overdue { background-color: #fef2f2; border-color: #fca5a5; color: #991b1b; }
-.cell-upcoming { background-color: var(--muted); border-color: var(--card-border); }
-
-[data-theme="dark"] .cell-paid    { background-color: rgba(22,101,52,.22);  border-color: rgba(134,239,172,.3);  color: #86efac; }
-[data-theme="dark"] .cell-late    { background-color: rgba(154,52,18,.22);  border-color: rgba(253,186,116,.3);  color: #fdba74; }
-[data-theme="dark"] .cell-overdue { background-color: rgba(153,27,27,.22);  border-color: rgba(252,165,165,.3);  color: #fca5a5; }
-
-/* ── Legend dots ────────────────────────────────────────────────────────── */
-
-.legend-dot-paid    { background-color: #bbf7d0; border-color: #86efac; }
-.legend-dot-late    { background-color: #fed7aa; border-color: #fdba74; }
-.legend-dot-overdue { background-color: #fecaca; border-color: #fca5a5; }
-
-[data-theme="dark"] .legend-dot-paid    { background-color: rgba(22,101,52,.3);  border-color: rgba(134,239,172,.5); }
-[data-theme="dark"] .legend-dot-late    { background-color: rgba(154,52,18,.3);  border-color: rgba(253,186,116,.5); }
-[data-theme="dark"] .legend-dot-overdue { background-color: rgba(153,27,27,.3);  border-color: rgba(252,165,165,.5); }
-
-/* ── Status badges (bg + text + border-color; pair with Tailwind `border`) ── */
-
-.badge-paid    { background-color: #dcfce7; color: #166534; border-color: #bbf7d0; }
-.badge-late    { background-color: #ffedd5; color: #9a3412; border-color: #fed7aa; }
-.badge-overdue { background-color: #fef2f2; color: #991b1b; border-color: #fecaca; }
-.badge-warning { background-color: #fefce8; color: #854d0e; border-color: #fef08a; }
-.badge-pending { background-color: var(--muted); color: var(--muted-foreground); border-color: var(--card-border); }
-
-[data-theme="dark"] .badge-paid    { background-color: rgba(22,101,52,.22);  color: #86efac; border-color: rgba(134,239,172,.35); }
-[data-theme="dark"] .badge-late    { background-color: rgba(154,52,18,.22);  color: #fdba74; border-color: rgba(253,186,116,.35); }
-[data-theme="dark"] .badge-overdue { background-color: rgba(153,27,27,.22);  color: #fca5a5; border-color: rgba(252,165,165,.35); }
-[data-theme="dark"] .badge-warning { background-color: rgba(133,77,14,.22);  color: #fde047; border-color: rgba(253,224,71,.35); }
-
-/* ── Alert banners ──────────────────────────────────────────────────────── */
-
-.alert-error   { background-color: #fef2f2; color: #991b1b; border-color: #fecaca; }
-.alert-warning { background-color: #fefce8; color: #854d0e; border-color: #fef08a; }
-
-[data-theme="dark"] .alert-error   { background-color: rgba(153,27,27,.22);  color: #fca5a5; border-color: rgba(252,165,165,.35); }
-[data-theme="dark"] .alert-warning { background-color: rgba(133,77,14,.22);  color: #fde047; border-color: rgba(253,224,71,.35); }
-
-/* ── Card left-border status accents ────────────────────────────────────── */
-
-.accent-green  { border-left: 4px solid #22c55e; }
-.accent-yellow { border-left: 4px solid #eab308; }
-.accent-red    { border-left: 4px solid #ef4444; }
-
-/* ── Portal status card ─────────────────────────────────────────────────── */
-
-.portal-card-green  { background-color: #f0fdf4; border-color: #bbf7d0; }
-.portal-card-yellow { background-color: #fefce8; border-color: #fef08a; }
-.portal-card-red    { background-color: #fef2f2; border-color: #fecaca; }
-
-.portal-text-green  { color: #15803d; }
-.portal-text-yellow { color: #a16207; }
-.portal-text-red    { color: #b91c1c; }
-
-[data-theme="dark"] .portal-card-green  { background-color: rgba(22,101,52,.18);  border-color: rgba(134,239,172,.3); }
-[data-theme="dark"] .portal-card-yellow { background-color: rgba(133,77,14,.18);  border-color: rgba(253,224,71,.3); }
-[data-theme="dark"] .portal-card-red    { background-color: rgba(153,27,27,.18);  border-color: rgba(252,165,165,.3); }
-
-[data-theme="dark"] .portal-text-green  { color: #86efac; }
-[data-theme="dark"] .portal-text-yellow { color: #fde047; }
-[data-theme="dark"] .portal-text-red    { color: #fca5a5; }
-
-/* ── Bill paid icon dot ─────────────────────────────────────────────────── */
-
-.bill-icon-paid    { background-color: #dcfce7; color: #15803d; }
-.bill-icon-pending { background-color: #fefce8; color: #a16207; }
-
-[data-theme="dark"] .bill-icon-paid    { background-color: rgba(22,101,52,.22);  color: #86efac; }
-[data-theme="dark"] .bill-icon-pending { background-color: rgba(133,77,14,.22);  color: #fde047; }
-
-/* ── Hide scrollbar while keeping scroll ────────────────────────────────── */
-.no-scrollbar::-webkit-scrollbar { display: none; }
-.no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
-
-/* ── Toast animation ────────────────────────────────────────────────────── */
-
-@keyframes toast-in {
-  from { opacity: 0; transform: translateY(6px) scale(0.97); }
-  to   { opacity: 1; transform: translateY(0)   scale(1); }
+/* One focus ring for the whole app. Replaces ~30 copies of
+   `focus:outline-none focus:ring-2 focus:ring-primary`.
+   :focus-visible only, so mouse users do not see it; 3:1 against both grounds. */
+:where(a, button, input, select, textarea, summary, [tabindex]):focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+  border-radius: var(--radius-sm);
 }
-.toast-enter {
-  animation: toast-in 0.18s ease-out forwards;
+/* Never remove the ring without replacing it. */
+:where(a, button, input, select, textarea):focus:not(:focus-visible) { outline: none; }
+
+/* A selection has to be unmistakable. --brand-tint is #E9EDF8, a near-white
+   pale blue that is invisible against paper — dragging over text looked like
+   nothing happened. Solid navy on white is 9.70:1. */
+::selection {
+  background-color: var(--brand-600);
+  color: #FFFFFF;
 }
 
-/* ── Landing page reveal ─────────────────────────────────────────────────── */
+/* Inputs get the 3:1 border by default so no component has to remember. */
+:where(input, select, textarea):not([type="checkbox"]):not([type="radio"]) {
+  border-color: var(--line-input);
+}
+:where(input, textarea)::placeholder { color: var(--fg-muted); opacity: 1; }
 
-@keyframes fade-in-up {
-  from { opacity: 0; transform: translateY(16px); }
-  to   { opacity: 1; transform: translateY(0); }
+/* Hit target floor. WCAG 2.2 AA 2.5.8 Target Size (Minimum) is 24×24; we use
+   44px on touch because this app is used one-handed on a phone.
+   Form controls were missing from the old selector entirely, so the dashboard
+   filter and sort selects measured 39px. Note this rule only constrains
+   height: a control can still be too NARROW (the header avatar was 32px wide
+   and passed), which has to be fixed where the component is written. */
+@media (pointer: coarse) {
+  :where(button, a[href], [role="button"], summary, label:has(> input[type="radio"])) {
+    min-block-size: 44px;
+  }
+  :where(input, select, textarea):not([type="checkbox"]):not([type="radio"]):not([type="hidden"]) {
+    min-block-size: 44px;
+  }
+  /* iOS Safari zooms the viewport when a control smaller than 16px takes
+     focus, and does not zoom back out. Every form in this app was 14px, so
+     tapping any field threw the layout off and left it there. The floor is
+     the fix; nothing else does it. */
+  :where(input, select, textarea):not([type="checkbox"]):not([type="radio"]) {
+    font-size: 16px;
+  }
+  /* A textarea's floor is its rows attribute, not a single line. */
+  :where(textarea) { min-block-size: 5rem; }
+}
+
+/* The phone tab bar. `env()` is the only way to clear the iPhone home
+   indicator, which otherwise sits directly on top of the last row of labels.
+   `max()` keeps a real gap on hardware that reports a zero inset. */
+.app-bottom-nav {
+  padding-bottom: max(env(safe-area-inset-bottom, 0px), 0.25rem);
+}
+
+/* …and the matching hole in the scroll container. Hard-coding `pb-24` here
+   meant the last card sat 2px from the tab bar on a device with a 34px inset;
+   the reservation has to be derived from the same `env()` the bar uses. */
+.app-shell-main {
+  padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
+}
+@media (min-width: 40rem) {
+  .app-shell-main { padding-bottom: 2rem; }
+}
+
+/* Logo theme swap — kept from the current file. */
+/* ── 8. DEPRECATED — compatibility shims. Delete per §8 migration order. ─── */
+/* Each maps an old hand-rolled class onto the tone layer so existing screens
+   pick up the new palette with zero edits. Do not add to this block. */
+
+.badge-paid,    .cell-paid,    .portal-card-green, .bill-icon-paid    { --tone-fg:var(--t-success-fg); --tone-bg:var(--t-success-bg); --tone-line:var(--t-success-line); --tone-solid:var(--t-success-solid); background-color:var(--tone-bg); color:var(--tone-fg); border-color:var(--tone-line); }
+.badge-late,    .cell-late                                            { --tone-fg:var(--t-caution-fg); --tone-bg:var(--t-caution-bg); --tone-line:var(--t-caution-line); --tone-solid:var(--t-caution-solid); background-color:var(--tone-bg); color:var(--tone-fg); border-color:var(--tone-line); }
+.badge-overdue, .cell-overdue, .portal-card-red,   .alert-error       { --tone-fg:var(--t-danger-fg);  --tone-bg:var(--t-danger-bg);  --tone-line:var(--t-danger-line);  --tone-solid:var(--t-danger-solid);  background-color:var(--tone-bg); color:var(--tone-fg); border-color:var(--tone-line); }
+.badge-warning, .portal-card-yellow, .alert-warning, .bill-icon-pending{ --tone-fg:var(--t-warning-fg); --tone-bg:var(--t-warning-bg); --tone-line:var(--t-warning-line); --tone-solid:var(--t-warning-solid); background-color:var(--tone-bg); color:var(--tone-fg); border-color:var(--tone-line); }
+.badge-pending, .cell-upcoming                                        { --tone-fg:var(--t-neutral-fg); --tone-bg:var(--t-neutral-bg); --tone-line:var(--t-neutral-line); --tone-solid:var(--t-neutral-solid); background-color:var(--tone-bg); color:var(--tone-fg); border-color:var(--tone-line); }
+
+.legend-dot-paid    { background-color:var(--t-success-bg); border-color:var(--t-success-line); }
+.legend-dot-late    { background-color:var(--t-caution-bg); border-color:var(--t-caution-line); }
+.legend-dot-overdue { background-color:var(--t-danger-bg);  border-color:var(--t-danger-line); }
+
+.portal-text-green  { color: var(--t-success-fg); }
+.portal-text-yellow { color: var(--t-warning-fg); }
+.portal-text-red    { color: var(--t-danger-fg); }
+
+.text-success { color: var(--t-success-fg); }
+.text-warning { color: var(--t-warning-fg); }
+
+.accent-green  { border-left: 3px solid var(--t-success-solid); }
+.accent-yellow { border-left: 3px solid var(--t-warning-solid); }
+.accent-red    { border-left: 3px solid var(--t-danger-solid); }
+
+/* ── 9. Motion ───────────────────────────────────────────────────────────── */
+
+@keyframes toast-in   { from { opacity:0; transform:translateY(6px)  scale(.97); } to { opacity:1; transform:none; } }
+@keyframes sheet-up   { from { transform:translateY(100%); }                        to { transform:none; } }
+@keyframes fade-in-up { from { opacity:0; transform:translateY(16px); }             to { opacity:1; transform:none; } }
+@keyframes shimmer    { from { background-position:-200% 0; }                       to { background-position:200% 0; } }
+
+.toast-enter  { animation: toast-in var(--dur-2) var(--ease-out) forwards; }
+.sheet-enter  { animation: sheet-up  var(--dur-3) var(--ease-out) forwards; }
+
+.skeleton {
+  background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 37%, var(--surface-2) 63%);
+  background-size: 200% 100%;
+  animation: shimmer 1.4s linear infinite;
+  border-radius: var(--radius-md);
 }
 
 @media (prefers-reduced-motion: no-preference) {
-  .landing-fade-in {
-    animation: fade-in-up 0.6s ease-out both;
-  }
-  .landing-fade-in-delay-1 { animation-delay: 0.1s; }
-  .landing-fade-in-delay-2 { animation-delay: 0.2s; }
+  .landing-fade-in { animation: fade-in-up .6s var(--ease-out) both; }
+  .landing-fade-in-delay-1 { animation-delay: .1s; }
+  .landing-fade-in-delay-2 { animation-delay: .2s; }
 }
+
+/* Global reduced-motion kill switch. The current file guards only the two
+   landing animations and leaves the toast animation running — this fixes that. */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 1ms !important;
+    scroll-behavior: auto !important;
+  }
+  .skeleton { animation: none; background: var(--surface-2); }
+}
+
+/* ── App shell typography & surfaces ─────────────────────────────────────── */
+/* The authenticated app was inheriting flat 1px-bordered cards and system-ui
+   while the public pages had a real type pairing and an elevation scale. These
+   put the two on the same footing without touching a single component. */
+
+.app-title {
+  /* Reference --font-fraunces directly and inherit it: next/font declares that
+     variable on <body>, so a :root-level indirection resolves to nothing and
+     the heading silently falls back to system sans. */
+  font-family: var(--font-fraunces), Georgia, "Times New Roman", serif;
+  font-weight: 600;
+  letter-spacing: -0.018em;
+  line-height: 1.1;
+  text-wrap: balance;
+}
+
+/* Money and any column of digits line up. */
+.tnum { font-variant-numeric: tabular-nums; }
+
+/* The card treatment used across the app: a real surface with elevation
+   rather than a hairline rectangle, and a lift on hover for anything that
+   navigates. */
+.app-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elev-1);
+  transition: box-shadow var(--dur-2) var(--ease-out),
+              transform var(--dur-2) var(--ease-out),
+              border-color var(--dur-2) var(--ease-out);
+}
+a.app-card:hover,
+.app-card--interactive:hover {
+  box-shadow: var(--elev-3);
+  border-color: var(--brand-tint-line);
+  transform: translateY(-2px);
+}
+a.app-card:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .app-card { transition: none; }
+  a.app-card:hover, .app-card--interactive:hover { transform: none; }
+}
+
+/* A progress rail for "pago 24 de 36". Only ever rendered when a denominator
+   genuinely exists — a perpetual agreement has none. */
+.app-rail {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  overflow: hidden;
+}
+.app-rail__fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--brand-solid), var(--t-success-solid));
+}
+
+/* A card that does NOT claim the background, for elements whose fill carries
+   meaning (a paid month, an overdue month). Using .app-card here would paint
+   over the status colour — the exact collision that made every calendar cell
+   render white. */
+.app-cell {
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  box-shadow: var(--elev-1);
+  transition: box-shadow var(--dur-2) var(--ease-out),
+              transform var(--dur-2) var(--ease-out);
+}
+.app-cell:hover { box-shadow: var(--elev-2); transform: translateY(-1px); }
+@media (prefers-reduced-motion: reduce) {
+  .app-cell { transition: none; }
+  .app-cell:hover { transform: none; }
+}
+
+/* ── App tabs ────────────────────────────────────────────────────────────── */
+/* A pill row rather than an underline: it reads as a control, survives a
+   horizontal scroll on a phone without the rule looking broken, and gives the
+   active state a real surface instead of a 2px line. */
+
+.app-tabs {
+  display: flex;
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface-2);
+  border-radius: var(--radius-lg);
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.app-tabs::-webkit-scrollbar { display: none; }
+
+.app-tab {
+  flex-shrink: 0;
+  white-space: nowrap;
+  padding: 0.5rem 0.85rem;
+  border-radius: calc(var(--radius-lg) - 4px);
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--fg-muted);
+  transition: background var(--dur-1) var(--ease-out),
+              color var(--dur-1) var(--ease-out),
+              box-shadow var(--dur-1) var(--ease-out);
+}
+.app-tab:hover { color: var(--fg); }
+.app-tab[aria-current="page"] {
+  background: var(--surface);
+  color: var(--brand-text);
+  font-weight: 600;
+  box-shadow: var(--elev-1);
+}
+.app-tab:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }

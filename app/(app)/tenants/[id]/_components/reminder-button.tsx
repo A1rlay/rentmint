@@ -3,6 +3,7 @@
 import { useTransition } from "react";
 import { getWhatsAppReminderUrl } from "@/app/(app)/tenants/actions";
 import { useToast } from "@/lib/toast";
+import { IconSend } from "@/app/_components/icons";
 
 export default function ReminderButton({
   tenantId,
@@ -31,9 +32,10 @@ export default function ReminderButton({
         type="button"
         disabled
         title="Agrega un número de teléfono al inquilino para enviar recordatorios"
-        className="text-xs sm:text-sm border border-card-border rounded-lg px-2.5 sm:px-3 py-1 sm:py-1.5 text-muted-foreground opacity-50 cursor-not-allowed"
+        className="inline-flex items-center gap-1.5 text-sm border border-card-border rounded-lg px-3 py-2 text-muted-foreground opacity-50 cursor-not-allowed"
       >
-        📲 Recordatorio
+        <IconSend className="h-4 w-4" />
+        Recordatorio
       </button>
     );
   }
@@ -44,9 +46,10 @@ export default function ReminderButton({
       onClick={handleClick}
       disabled={pending}
       title="Enviar recordatorio de pago por WhatsApp"
-      className="text-xs sm:text-sm border border-card-border rounded-lg px-2.5 sm:px-3 py-1 sm:py-1.5 text-foreground hover:bg-muted transition-colors disabled:opacity-50"
+      className="inline-flex items-center gap-1.5 text-sm border border-card-border rounded-lg px-3 py-2 text-foreground hover:bg-muted transition-colors disabled:opacity-50"
     >
-      {pending ? "…" : "📲 Recordatorio"}
+      <IconSend className="h-4 w-4" />
+      {pending ? "Abriendo…" : "Recordatorio"}
     </button>
   );
 }

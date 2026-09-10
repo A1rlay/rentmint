@@ -2,12 +2,16 @@
 
 import Image from "next/image";
 import { useState, useRef } from "react";
+import { IconUser } from "@/app/_components/icons";
 
 type Props = {
   currentPhotoUrl: string | null;
+  /** e.g. "Foto del cliente" — supplied by the caller so the wording follows
+   *  the account's vertical instead of hard-coding "inquilino". */
+  label: string;
 };
 
-export default function TenantPhotoInput({ currentPhotoUrl }: Props) {
+export default function TenantPhotoInput({ currentPhotoUrl, label }: Props) {
   const [preview, setPreview] = useState<string | null>(currentPhotoUrl);
   const inputRef = useRef<HTMLInputElement>(null);
 
@@ -24,7 +28,7 @@ export default function TenantPhotoInput({ currentPhotoUrl }: Props) {
         {preview ? (
           <Image
             src={preview}
-            alt="Foto de inquilino"
+            alt={label}
             fill
             className="object-cover"
             sizes="80px"
@@ -38,14 +42,14 @@ export default function TenantPhotoInput({ currentPhotoUrl }: Props) {
             unoptimized
           />
         ) : (
-          <div className="w-full h-full flex items-center justify-center text-3xl text-muted-foreground">
-            👤
+          <div className="w-full h-full flex items-center justify-center text-muted-foreground">
+            <IconUser className="h-8 w-8" />
           </div>
         )}
       </div>
 
       <div className="space-y-1">
-        <p className="text-sm font-medium text-foreground">Foto del inquilino</p>
+        <p className="text-sm font-medium text-foreground">{label}</p>
         <p className="text-xs text-muted-foreground">JPEG, PNG o WebP · máx. 5 MB</p>
         <button
           type="button"

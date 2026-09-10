@@ -1,17 +1,24 @@
 /**
- * Data Access Layer — all queries are owner-scoped.
+ * Data Access Layer — every query is scoped to one organization.
  * Raw `db` is never imported from pages or server actions.
+ *
+ * Prefer `dalFor(session)` over `dal(orgId)`: it takes an ApprovedSession,
+ * so a caller cannot reach the data layer without having passed the access
+ * gate. `dal()` stays exported for the few paths that legitimately hold an
+ * org id without a session (the portal receipt route, migrations).
  */
 import { randomUUID } from "crypto";
 import { eq, and, desc, sql, inArray } from "drizzle-orm";
 import {
   db, tenant, rentPayment, billType, bill, user, document, receiptCounter,
-  lease, communicationLog, auditLog,
+  organization,
+  lease, communicationLog, auditLog, paymentTransaction,
 } from "@/lib/db";
 import type {
   NewTenant, NewRentPayment, Tenant, RentPayment,
   BillType, Bill, NewBill, Document, NewDocument,
   Lease, NewLease, CommunicationLog, NewCommunicationLog, AuditLog,
+  PaymentTransaction,
 } from "@/lib/db";
 
 /** The subset of a new document's fields callers supply for an attachment upload. */
@@ -20,14 +27,49 @@ type NewAttachment = Pick<
   "filename" | "mimeType" | "sizeBytes" | "content" | "uploadedBy"
 >;
 
-export function dal(ownerId: string) {
+import type { ApprovedSession } from "@/lib/session";
+import type { Installment } from "@/lib/schedule";
+
+/**
+ * A rent_payment row belonging to a MENSUAL agreement, where the calendar
+ * period is guaranteed present.
+ *
+ * Since migration 0010 `period_year` / `period_month` are nullable — that is
+ * what makes a weekly plan representable. But every screen built before Tier 1
+ * (the dashboard punctuality figure, the tenant payment grid, the portal, the
+ * CSV and PDF exports) keys payments by `${year}-${month}` and indexes month
+ * names by `periodMonth - 1`. Handing those an installment with a null period
+ * would not raise an error; it would silently produce a `"null-null"` map key
+ * that every non-monthly row collides on, and an `undefined` month name in the
+ * exports.
+ *
+ * So `forTenant` narrows to monthly rows and returns this type, and the
+ * non-monthly obligation list has its own accessor (`allForTenant`). Callers
+ * are separated by which question they are asking, not by a runtime filter
+ * each screen has to remember to apply.
+ */
+export type MonthlyRentPayment = RentPayment & {
+  periodYear: number;
+  periodMonth: number;
+};
+
+/**
+ * The preferred entry point. Takes a session that has already cleared the
+ * access gate, so reaching the data layer without passing the gate is not
+ * expressible.
+ */
+export function dalFor(session: ApprovedSession) {
+  return dal(session.orgId);
+}
+
+export function dal(orgId: string) {
   return {
     tenants: {
       async list(): Promise<Tenant[]> {
         return db
           .select()
           .from(tenant)
-          .where(and(eq(tenant.ownerId, ownerId), eq(tenant.active, true)))
+          .where(and(eq(tenant.orgId, orgId), eq(tenant.active, true)))
           .orderBy(desc(tenant.createdAt));
       },
 
@@ -35,15 +77,15 @@ export function dal(ownerId: string) {
         const rows = await db
           .select()
           .from(tenant)
-          .where(and(eq(tenant.id, id), eq(tenant.ownerId, ownerId)))
+          .where(and(eq(tenant.id, id), eq(tenant.orgId, orgId)))
           .limit(1);
         return rows[0] ?? null;
       },
 
-      async create(data: Omit<NewTenant, "ownerId">): Promise<Tenant> {
+      async create(data: Omit<NewTenant, "orgId">): Promise<Tenant> {
         const rows = await db
           .insert(tenant)
-          .values({ ...data, ownerId })
+          .values({ ...data, orgId })
           .returning();
         return rows[0];
       },
@@ -60,7 +102,7 @@ export function dal(ownerId: string) {
        * pointer — see HANDOFFS for the incident this replaced.
        */
       async createWithPhoto(
-        data: Omit<NewTenant, "ownerId">,
+        data: Omit<NewTenant, "orgId">,
         photo: NewAttachment | null
       ): Promise<Tenant> {
         if (!photo) return this.create(data);
@@ -70,13 +112,13 @@ export function dal(ownerId: string) {
         const results = await db.batch([
           db
             .insert(tenant)
-            .values({ ...data, id: tenantId, ownerId, photoDocumentId: documentId })
+            .values({ ...data, id: tenantId, orgId, photoDocumentId: documentId })
             .returning(),
           db
             .insert(document)
             .values({
               id: documentId,
-              ownerId,
+              orgId,
               tenantId,
               category: "tenant_photo",
               relatedType: "tenant",
@@ -90,12 +132,12 @@ export function dal(ownerId: string) {
 
       async update(
         id: string,
-        data: Partial<Omit<NewTenant, "id" | "ownerId">>
+        data: Partial<Omit<NewTenant, "id" | "orgId">>
       ): Promise<Tenant | null> {
         const rows = await db
           .update(tenant)
           .set({ ...data, updatedAt: new Date() })
-          .where(and(eq(tenant.id, id), eq(tenant.ownerId, ownerId)))
+          .where(and(eq(tenant.id, id), eq(tenant.orgId, orgId)))
           .returning();
         return rows[0] ?? null;
       },
@@ -114,7 +156,7 @@ export function dal(ownerId: string) {
        */
       async updateWithPhoto(
         id: string,
-        data: Partial<Omit<NewTenant, "id" | "ownerId">>,
+        data: Partial<Omit<NewTenant, "id" | "orgId">>,
         photoChange: { newPhoto: NewAttachment; deleteOldDocumentId: string | null } | null
       ): Promise<Tenant | null> {
         if (!photoChange) return this.update(id, data);
@@ -123,13 +165,13 @@ export function dal(ownerId: string) {
         const updateTenantQuery = db
           .update(tenant)
           .set({ ...data, photoDocumentId: documentId, updatedAt: new Date() })
-          .where(and(eq(tenant.id, id), eq(tenant.ownerId, ownerId)))
+          .where(and(eq(tenant.id, id), eq(tenant.orgId, orgId)))
           .returning();
         const insertDocQuery = db
           .insert(document)
           .values({
             id: documentId,
-            ownerId,
+            orgId,
             tenantId: id,
             category: "tenant_photo",
             relatedType: "tenant",
@@ -147,7 +189,7 @@ export function dal(ownerId: string) {
                 .where(
                   and(
                     eq(document.id, photoChange.deleteOldDocumentId),
-                    eq(document.ownerId, ownerId)
+                    eq(document.orgId, orgId)
                   )
                 )
                 .returning(),
@@ -164,10 +206,13 @@ export function dal(ownerId: string) {
             active: false,
             archivedAt: new Date(),
             updatedAt: new Date(),
-            inviteToken: null,
-            inviteExpiresAt: null,
+            // The portal token is deliberately NOT cleared here. Archiving is
+            // a filing action by the owner; it must not permanently destroy a
+            // paid-off customer's access to their own payment history — and
+            // restore() never brought the token back, so the loss was
+            // unrecoverable. Use revokePortalLink() to actually cut access.
           })
-          .where(and(eq(tenant.id, id), eq(tenant.ownerId, ownerId)))
+          .where(and(eq(tenant.id, id), eq(tenant.orgId, orgId)))
           .returning();
         return rows.length > 0;
       },
@@ -176,7 +221,7 @@ export function dal(ownerId: string) {
         const rows = await db
           .update(tenant)
           .set({ active: true, archivedAt: null, updatedAt: new Date() })
-          .where(and(eq(tenant.id, id), eq(tenant.ownerId, ownerId)))
+          .where(and(eq(tenant.id, id), eq(tenant.orgId, orgId)))
           .returning();
         return rows.length > 0;
       },
@@ -185,20 +230,179 @@ export function dal(ownerId: string) {
         return db
           .select()
           .from(tenant)
-          .where(and(eq(tenant.ownerId, ownerId), eq(tenant.active, false)))
+          .where(and(eq(tenant.orgId, orgId), eq(tenant.active, false)))
           .orderBy(desc(tenant.archivedAt));
       },
     },
 
     payments: {
-      async forTenant(tenantId: string): Promise<RentPayment[]> {
+      /**
+       * Every MONTHLY obligation for a tenant, newest period first.
+       *
+       * Deliberately narrowed: see `MonthlyRentPayment`. Non-monthly
+       * installments are excluded because every caller of this method keys its
+       * result by (year, month) and would silently corrupt itself on a row
+       * whose period is null. A weekly or quincenal plan's obligations come
+       * from `allForTenant` instead.
+       */
+      async forTenant(tenantId: string): Promise<MonthlyRentPayment[]> {
+        const rows = await db
+          .select()
+          .from(rentPayment)
+          .where(
+            and(
+              eq(rentPayment.tenantId, tenantId),
+              eq(rentPayment.orgId, orgId),
+              sql`${rentPayment.periodYear} IS NOT NULL`
+            )
+          )
+          .orderBy(desc(rentPayment.periodYear), desc(rentPayment.periodMonth));
+        return rows as MonthlyRentPayment[];
+      },
+
+      /**
+       * Every obligation for a tenant regardless of frequency, ordered by the
+       * only key that is meaningful for all of them: the ordinal.
+       *
+       * `numero` rather than `due_date` because the ordinal is the identity
+       * the customer's paper contract uses ("pago 24 de 36"), and because two
+       * obligations can share a due date after a clamp while their ordinals
+       * never collide.
+       */
+      /**
+       * Records one abono against an obligation and re-derives that
+       * obligation's settled state from the transaction ledger.
+       *
+       * The obligation's paid_amount_centavos is a CACHE of the ledger, never
+       * an independent source of truth — recomputing it with a SUM over
+       * payment_transaction means a retry or a concurrent write converges on
+       * the same answer instead of double-counting.
+       *
+       * `paid_at` is set only when the ledger covers the full expected amount
+       * plus any late fee. A partially-paid obligation therefore still reads
+       * as unsettled everywhere in the app, which is what the operator means
+       * by "he still owes for that week".
+       */
+      async recordTransaction(params: {
+        paymentId: string;
+        tenantId: string;
+        amountCentavos: number;
+        receivedAt: Date;
+        method: string | null;
+        reference: string | null;
+        note: string | null;
+        source?: string;
+        createdBy: string;
+      }): Promise<RentPayment | null> {
+        await db.insert(paymentTransaction).values({
+          paymentId: params.paymentId,
+          orgId,
+          tenantId: params.tenantId,
+          amountCentavos: params.amountCentavos,
+          receivedAt: params.receivedAt,
+          method: params.method,
+          reference: params.reference,
+          note: params.note,
+          source: params.source ?? "captura",
+          createdBy: params.createdBy,
+        });
+
+        const rows = await db
+          .update(rentPayment)
+          .set({
+            paidAmountCentavos: sql`(
+              SELECT COALESCE(SUM(${paymentTransaction.amountCentavos}), 0)
+              FROM ${paymentTransaction}
+              WHERE ${paymentTransaction.paymentId} = ${rentPayment.id}
+            )`,
+            paidAt: sql`CASE WHEN (
+              SELECT COALESCE(SUM(${paymentTransaction.amountCentavos}), 0)
+              FROM ${paymentTransaction}
+              WHERE ${paymentTransaction.paymentId} = ${rentPayment.id}
+            ) >= ${rentPayment.expectedAmountCentavos} + ${rentPayment.lateFeeAmountCentavos}
+            THEN (
+              SELECT MAX(${paymentTransaction.receivedAt})
+              FROM ${paymentTransaction}
+              WHERE ${paymentTransaction.paymentId} = ${rentPayment.id}
+            ) ELSE NULL END`,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(eq(rentPayment.id, params.paymentId), eq(rentPayment.orgId, orgId))
+          )
+          .returning();
+        return rows[0] ?? null;
+      },
+
+      /** One obligation by id, org-scoped. */
+      async getById(paymentId: string): Promise<RentPayment | null> {
+        const rows = await db
+          .select()
+          .from(rentPayment)
+          .where(and(eq(rentPayment.id, paymentId), eq(rentPayment.orgId, orgId)))
+          .limit(1);
+        return rows[0] ?? null;
+      },
+
+      /** The abono ledger for one obligation, oldest first. */
+      async transactionsFor(paymentId: string): Promise<PaymentTransaction[]> {
+        return db
+          .select()
+          .from(paymentTransaction)
+          .where(
+            and(
+              eq(paymentTransaction.paymentId, paymentId),
+              eq(paymentTransaction.orgId, orgId)
+            )
+          )
+          .orderBy(paymentTransaction.receivedAt);
+      },
+
+      async allForTenant(tenantId: string): Promise<RentPayment[]> {
         return db
           .select()
           .from(rentPayment)
           .where(
-            and(eq(rentPayment.tenantId, tenantId), eq(rentPayment.ownerId, ownerId))
+            and(eq(rentPayment.tenantId, tenantId), eq(rentPayment.orgId, orgId))
           )
-          .orderBy(desc(rentPayment.periodYear), desc(rentPayment.periodMonth));
+          .orderBy(rentPayment.numero, rentPayment.dueDate);
+      },
+
+      /**
+       * Materialises a whole PLAZO_FIJO schedule in ONE round trip.
+       *
+       * 48 installments must be 48 rows or zero rows: a partially written plan
+       * is worse than none, because the customer's contract says 48 and the app
+       * would show 31. `db.transaction()` is unusable on the neon-http driver
+       * (see lib/db/index.ts), so this is a single `db.batch()` — one HTTP
+       * request that Postgres executes as one all-or-nothing transaction —
+       * rather than 48 sequential inserts.
+       *
+       * Not idempotent by convention but by CONSTRAINT: the unique index on
+       * (tenant_id, numero) added in 0010 means a retried batch raises rather
+       * than double-billing. That holds for the console and any future importer
+       * too, which an application-level check would not.
+       */
+      async createSchedule(
+        tenantId: string,
+        installments: Installment[],
+        lateFeePercent: string
+      ): Promise<number> {
+        if (installments.length === 0) return 0;
+        const values = installments.map((i) => ({
+          tenantId,
+          orgId,
+          numero: i.numero,
+          periodYear: i.periodYear,
+          periodMonth: i.periodMonth,
+          dueDate: i.dueDate,
+          expectedAmountCentavos: i.expectedAmountCentavos,
+          lateFeePercent,
+        }));
+        // One statement, not one per row: `insert().values(array)` emits a
+        // single multi-row INSERT.
+        await db.batch([db.insert(rentPayment).values(values)]);
+        return values.length;
       },
 
       async get(tenantId: string, year: number, month: number): Promise<RentPayment | null> {
@@ -208,7 +412,7 @@ export function dal(ownerId: string) {
           .where(
             and(
               eq(rentPayment.tenantId, tenantId),
-              eq(rentPayment.ownerId, ownerId),
+              eq(rentPayment.orgId, orgId),
               eq(rentPayment.periodYear, year),
               eq(rentPayment.periodMonth, month)
             )
@@ -217,13 +421,25 @@ export function dal(ownerId: string) {
         return rows[0] ?? null;
       },
 
-      async upsert(data: Omit<NewRentPayment, "ownerId">): Promise<RentPayment> {
+      /**
+       * Upsert a MONTHLY obligation, keyed by (tenant, year, month).
+       *
+       * `targetWhere` is not optional decoration: since 0010 the arbiter index
+       * is PARTIAL (`WHERE period_year IS NOT NULL`), and Postgres refuses an
+       * ON CONFLICT whose predicate does not imply the index's — "there is no
+       * unique or exclusion constraint matching the ON CONFLICT
+       * specification". Without this clause every "marcar como pagado" would
+       * fail at runtime.
+       */
+      async upsert(data: Omit<NewRentPayment, "orgId">): Promise<RentPayment> {
         const rows = await db
           .insert(rentPayment)
-          .values({ ...data, ownerId })
+          .values({ ...data, orgId })
           .onConflictDoUpdate({
             target: [rentPayment.tenantId, rentPayment.periodYear, rentPayment.periodMonth],
+            targetWhere: sql`${rentPayment.periodYear} IS NOT NULL`,
             set: {
+              numero: data.numero ?? null,
               expectedAmountCentavos: data.expectedAmountCentavos,
               paidAmountCentavos: data.paidAmountCentavos,
               paidAt: data.paidAt,
@@ -246,7 +462,7 @@ export function dal(ownerId: string) {
           .where(
             and(
               eq(rentPayment.tenantId, tenantId),
-              eq(rentPayment.ownerId, ownerId),
+              eq(rentPayment.orgId, orgId),
               eq(rentPayment.periodYear, year),
               eq(rentPayment.periodMonth, month)
             )
@@ -271,7 +487,7 @@ export function dal(ownerId: string) {
           .where(
             and(
               eq(rentPayment.tenantId, tenantId),
-              eq(rentPayment.ownerId, ownerId),
+              eq(rentPayment.orgId, orgId),
               eq(rentPayment.periodYear, year),
               eq(rentPayment.periodMonth, month),
               sql`${rentPayment.acknowledgedAt} IS NOT NULL`
@@ -303,7 +519,7 @@ export function dal(ownerId: string) {
           .where(
             and(
               eq(rentPayment.tenantId, tenantId),
-              eq(rentPayment.ownerId, ownerId),
+              eq(rentPayment.orgId, orgId),
               eq(rentPayment.periodYear, year),
               eq(rentPayment.periodMonth, month)
             )
@@ -328,7 +544,7 @@ export function dal(ownerId: string) {
           .where(
             and(
               eq(rentPayment.tenantId, tenantId),
-              eq(rentPayment.ownerId, ownerId),
+              eq(rentPayment.orgId, orgId),
               eq(rentPayment.periodYear, year),
               eq(rentPayment.periodMonth, month)
             )
@@ -341,9 +557,9 @@ export function dal(ownerId: string) {
         const issueYear = new Date().getFullYear();
         const counterRows = await db
           .insert(receiptCounter)
-          .values({ ownerId, year: issueYear, lastNumber: 1 })
+          .values({ orgId, year: issueYear, lastNumber: 1 })
           .onConflictDoUpdate({
-            target: [receiptCounter.ownerId, receiptCounter.year],
+            target: [receiptCounter.orgId, receiptCounter.year],
             set: { lastNumber: sql`${receiptCounter.lastNumber} + 1` },
           })
           .returning();
@@ -367,10 +583,10 @@ export function dal(ownerId: string) {
     },
 
     documents: {
-      async create(data: Omit<NewDocument, "ownerId">): Promise<Document> {
+      async create(data: Omit<NewDocument, "orgId">): Promise<Document> {
         const rows = await db
           .insert(document)
-          .values({ ...data, ownerId })
+          .values({ ...data, orgId })
           .returning();
         return rows[0];
       },
@@ -379,7 +595,7 @@ export function dal(ownerId: string) {
         const rows = await db
           .select()
           .from(document)
-          .where(and(eq(document.id, id), eq(document.ownerId, ownerId)))
+          .where(and(eq(document.id, id), eq(document.orgId, orgId)))
           .limit(1);
         return rows[0] ?? null;
       },
@@ -387,7 +603,7 @@ export function dal(ownerId: string) {
       async delete(id: string): Promise<boolean> {
         const rows = await db
           .delete(document)
-          .where(and(eq(document.id, id), eq(document.ownerId, ownerId)))
+          .where(and(eq(document.id, id), eq(document.orgId, orgId)))
           .returning();
         return rows.length > 0;
       },
@@ -398,7 +614,7 @@ export function dal(ownerId: string) {
           .from(document)
           .where(
             and(
-              eq(document.ownerId, ownerId),
+              eq(document.orgId, orgId),
               eq(document.relatedType, relatedType),
               eq(document.relatedId, relatedId)
             )
@@ -406,11 +622,48 @@ export function dal(ownerId: string) {
           .orderBy(desc(document.createdAt));
       },
 
-      async forTenant(tenantId: string): Promise<Document[]> {
+      /**
+       * Metadata only — never the file bytes.
+       *
+       * This feeds the customer page, which lists filenames and links. A bare
+       * SELECT * pulled every attachment's `content` (bytea) out of Postgres
+       * and, because the rows crossed into client components, serialised them
+       * into the RSC payload — so a 15MB signed lease was downloaded by every
+       * visitor to the page whether or not they ever opened it.
+       *
+       * The bytes are served separately by /api/documents/[id]; anything that
+       * genuinely needs them asks for `forTenantWithContent` explicitly.
+       */
+      async forTenant(tenantId: string): Promise<DocumentMeta[]> {
+        return db
+          .select({
+            id: document.id,
+            orgId: document.orgId,
+            tenantId: document.tenantId,
+            category: document.category,
+            relatedType: document.relatedType,
+            relatedId: document.relatedId,
+            filename: document.filename,
+            mimeType: document.mimeType,
+            sizeBytes: document.sizeBytes,
+            description: document.description,
+            uploadedBy: document.uploadedBy,
+            createdAt: document.createdAt,
+          })
+          .from(document)
+          .where(and(eq(document.orgId, orgId), eq(document.tenantId, tenantId)))
+          .orderBy(desc(document.createdAt));
+      },
+
+      /**
+       * Full rows including `content`. Only the ZIP export needs this — it
+       * writes the actual files. Everything else must use `forTenant`.
+       */
+      async forTenantWithContent(tenantId: string): Promise<Document[]> {
         return db
           .select()
           .from(document)
-          .where(and(eq(document.ownerId, ownerId), eq(document.tenantId, tenantId)))
+          .where(and(eq(document.orgId, orgId), eq(document.tenantId, tenantId)))
           .orderBy(desc(document.createdAt));
       },
     },
@@ -420,7 +673,7 @@ export function dal(ownerId: string) {
         return db
           .select()
           .from(lease)
-          .where(and(eq(lease.tenantId, tenantId), eq(lease.ownerId, ownerId)))
+          .where(and(eq(lease.tenantId, tenantId), eq(lease.orgId, orgId)))
           .orderBy(desc(lease.startDate));
       },
 
@@ -428,7 +681,7 @@ export function dal(ownerId: string) {
         const rows = await db
           .select()
           .from(lease)
-          .where(and(eq(lease.tenantId, tenantId), eq(lease.ownerId, ownerId)))
+          .where(and(eq(lease.tenantId, tenantId), eq(lease.orgId, orgId)))
           .orderBy(desc(lease.startDate))
           .limit(1);
         return rows[0] ?? null;
@@ -438,27 +691,27 @@ export function dal(ownerId: string) {
         const rows = await db
           .select()
           .from(lease)
-          .where(and(eq(lease.id, id), eq(lease.ownerId, ownerId)))
+          .where(and(eq(lease.id, id), eq(lease.orgId, orgId)))
           .limit(1);
         return rows[0] ?? null;
       },
 
-      async create(data: Omit<NewLease, "ownerId">): Promise<Lease> {
+      async create(data: Omit<NewLease, "orgId">): Promise<Lease> {
         const rows = await db
           .insert(lease)
-          .values({ ...data, ownerId })
+          .values({ ...data, orgId })
           .returning();
         return rows[0];
       },
 
       async update(
         id: string,
-        data: Partial<Omit<NewLease, "id" | "ownerId">>
+        data: Partial<Omit<NewLease, "id" | "orgId">>
       ): Promise<Lease | null> {
         const rows = await db
           .update(lease)
           .set({ ...data, updatedAt: new Date() })
-          .where(and(eq(lease.id, id), eq(lease.ownerId, ownerId)))
+          .where(and(eq(lease.id, id), eq(lease.orgId, orgId)))
           .returning();
         return rows[0] ?? null;
       },
@@ -469,7 +722,7 @@ export function dal(ownerId: string) {
         return db
           .select()
           .from(communicationLog)
-          .where(and(eq(communicationLog.tenantId, tenantId), eq(communicationLog.ownerId, ownerId)))
+          .where(and(eq(communicationLog.tenantId, tenantId), eq(communicationLog.orgId, orgId)))
           .orderBy(desc(communicationLog.occurredAt));
       },
 
@@ -477,15 +730,15 @@ export function dal(ownerId: string) {
         const rows = await db
           .select()
           .from(communicationLog)
-          .where(and(eq(communicationLog.id, id), eq(communicationLog.ownerId, ownerId)))
+          .where(and(eq(communicationLog.id, id), eq(communicationLog.orgId, orgId)))
           .limit(1);
         return rows[0] ?? null;
       },
 
-      async create(data: Omit<NewCommunicationLog, "ownerId">): Promise<CommunicationLog> {
+      async create(data: Omit<NewCommunicationLog, "orgId">): Promise<CommunicationLog> {
         const rows = await db
           .insert(communicationLog)
-          .values({ ...data, ownerId })
+          .values({ ...data, orgId })
           .returning();
         return rows[0];
       },
@@ -493,7 +746,7 @@ export function dal(ownerId: string) {
       async delete(id: string): Promise<boolean> {
         const rows = await db
           .delete(communicationLog)
-          .where(and(eq(communicationLog.id, id), eq(communicationLog.ownerId, ownerId)))
+          .where(and(eq(communicationLog.id, id), eq(communicationLog.orgId, orgId)))
           .returning();
         return rows.length > 0;
       },
@@ -504,7 +757,7 @@ export function dal(ownerId: string) {
         return db
           .select()
           .from(billType)
-          .where(eq(billType.ownerId, ownerId))
+          .where(eq(billType.orgId, orgId))
           .orderBy(billType.name);
       },
 
@@ -513,12 +766,12 @@ export function dal(ownerId: string) {
         const existing = await db
           .select()
           .from(billType)
-          .where(and(eq(billType.ownerId, ownerId), eq(billType.name, trimmed)))
+          .where(and(eq(billType.orgId, orgId), eq(billType.name, trimmed)))
           .limit(1);
         if (existing[0]) return existing[0];
         const rows = await db
           .insert(billType)
-          .values({ ownerId, name: trimmed })
+          .values({ orgId, name: trimmed })
           .returning();
         return rows[0];
       },
@@ -526,7 +779,7 @@ export function dal(ownerId: string) {
       async delete(id: string): Promise<boolean> {
         const rows = await db
           .delete(billType)
-          .where(and(eq(billType.id, id), eq(billType.ownerId, ownerId)))
+          .where(and(eq(billType.id, id), eq(billType.orgId, orgId)))
           .returning();
         return rows.length > 0;
       },
@@ -538,7 +791,7 @@ export function dal(ownerId: string) {
           .select({
             id: bill.id,
             tenantId: bill.tenantId,
-            ownerId: bill.ownerId,
+            orgId: bill.orgId,
             billTypeId: bill.billTypeId,
             typeName: billType.name,
             periodYear: bill.periodYear,
@@ -553,8 +806,17 @@ export function dal(ownerId: string) {
           })
           .from(bill)
           .innerJoin(billType, eq(bill.billTypeId, billType.id))
-          .where(and(eq(bill.tenantId, tenantId), eq(bill.ownerId, ownerId)))
-          .orderBy(desc(bill.createdAt));
+          .where(and(eq(bill.tenantId, tenantId), eq(bill.orgId, orgId)))
+          // By the period the receipt COVERS, not the order it was typed in.
+          // Entering July's water bill, then May's, then June's previously
+          // listed them in that order — which reads as broken to anyone
+          // scanning a utility's history. createdAt breaks ties and carries
+          // receipts that have no period at all.
+          .orderBy(
+            desc(bill.periodYear),
+            desc(bill.periodMonth),
+            desc(bill.createdAt)
+          );
         return rows;
       },
 
@@ -562,15 +824,15 @@ export function dal(ownerId: string) {
         const rows = await db
           .select()
           .from(bill)
-          .where(and(eq(bill.id, id), eq(bill.ownerId, ownerId)))
+          .where(and(eq(bill.id, id), eq(bill.orgId, orgId)))
           .limit(1);
         return rows[0] ?? null;
       },
 
-      async create(data: Omit<NewBill, "ownerId">): Promise<Bill> {
+      async create(data: Omit<NewBill, "orgId">): Promise<Bill> {
         const rows = await db
           .insert(bill)
-          .values({ ...data, ownerId })
+          .values({ ...data, orgId })
           .returning();
         return rows[0];
       },
@@ -581,7 +843,7 @@ export function dal(ownerId: string) {
        * inserts can't leave the bill without its `imageDocumentId` pointer.
        */
       async createWithImage(
-        data: Omit<NewBill, "ownerId">,
+        data: Omit<NewBill, "orgId">,
         image: NewAttachment | null
       ): Promise<Bill> {
         if (!image) return this.create(data);
@@ -591,13 +853,13 @@ export function dal(ownerId: string) {
         const results = await db.batch([
           db
             .insert(bill)
-            .values({ ...data, id: billId, ownerId, imageDocumentId: documentId })
+            .values({ ...data, id: billId, orgId, imageDocumentId: documentId })
             .returning(),
           db
             .insert(document)
             .values({
               id: documentId,
-              ownerId,
+              orgId,
               tenantId: data.tenantId,
               category: "bill_attachment",
               relatedType: "bill",
@@ -611,12 +873,12 @@ export function dal(ownerId: string) {
 
       async update(
         id: string,
-        data: Partial<Omit<NewBill, "id" | "ownerId">>
+        data: Partial<Omit<NewBill, "id" | "orgId">>
       ): Promise<Bill | null> {
         const rows = await db
           .update(bill)
           .set({ ...data, updatedAt: new Date() })
-          .where(and(eq(bill.id, id), eq(bill.ownerId, ownerId)))
+          .where(and(eq(bill.id, id), eq(bill.orgId, orgId)))
           .returning();
         return rows[0] ?? null;
       },
@@ -624,7 +886,7 @@ export function dal(ownerId: string) {
       /** Same rationale as tenants.updateWithPhoto. */
       async updateWithImage(
         id: string,
-        data: Partial<Omit<NewBill, "id" | "ownerId">>,
+        data: Partial<Omit<NewBill, "id" | "orgId">>,
         imageChange: { newImage: NewAttachment; deleteOldDocumentId: string | null } | null
       ): Promise<Bill | null> {
         if (!imageChange) return this.update(id, data);
@@ -636,13 +898,13 @@ export function dal(ownerId: string) {
         const updateBillQuery = db
           .update(bill)
           .set({ ...data, imageDocumentId: documentId, updatedAt: new Date() })
-          .where(and(eq(bill.id, id), eq(bill.ownerId, ownerId)))
+          .where(and(eq(bill.id, id), eq(bill.orgId, orgId)))
           .returning();
         const insertDocQuery = db
           .insert(document)
           .values({
             id: documentId,
-            ownerId,
+            orgId,
             tenantId: existing.tenantId,
             category: "bill_attachment",
             relatedType: "bill",
@@ -660,7 +922,7 @@ export function dal(ownerId: string) {
                 .where(
                   and(
                     eq(document.id, imageChange.deleteOldDocumentId),
-                    eq(document.ownerId, ownerId)
+                    eq(document.orgId, orgId)
                   )
                 )
                 .returning(),
@@ -674,7 +936,7 @@ export function dal(ownerId: string) {
         const rows = await db
           .update(bill)
           .set({ paid: true, paidAt: new Date(), updatedAt: new Date() })
-          .where(and(eq(bill.id, id), eq(bill.ownerId, ownerId)))
+          .where(and(eq(bill.id, id), eq(bill.orgId, orgId)))
           .returning();
         return rows.length > 0;
       },
@@ -683,7 +945,7 @@ export function dal(ownerId: string) {
         const rows = await db
           .update(bill)
           .set({ paid: false, paidAt: null, updatedAt: new Date() })
-          .where(and(eq(bill.id, id), eq(bill.ownerId, ownerId)))
+          .where(and(eq(bill.id, id), eq(bill.orgId, orgId)))
           .returning();
         return rows.length > 0;
       },
@@ -691,7 +953,7 @@ export function dal(ownerId: string) {
       async delete(id: string): Promise<boolean> {
         const rows = await db
           .delete(bill)
-          .where(and(eq(bill.id, id), eq(bill.ownerId, ownerId)))
+          .where(and(eq(bill.id, id), eq(bill.orgId, orgId)))
           .returning();
         return rows.length > 0;
       },
@@ -720,7 +982,7 @@ export function dal(ownerId: string) {
       return db
         .select()
         .from(auditLog)
-        .where(and(eq(auditLog.ownerId, ownerId), inArray(auditLog.entityId, entityIds)))
+        .where(and(eq(auditLog.orgId, orgId), inArray(auditLog.entityId, entityIds)))
         .orderBy(desc(auditLog.createdAt));
     },
   };
@@ -728,22 +990,29 @@ export function dal(ownerId: string) {
 
 // ─── Public portal lookup (not owner-scoped) ──────────────────────────────
 
+/**
+ * A document without its bytes. The portal lists filenames and links; the file
+ * itself is fetched separately through /api/documents/[id], so carrying the
+ * bytea payload into the page render was pure waste.
+ */
+export type DocumentMeta = Omit<Document, "content">;
+
 export type PortalData = {
   tenant: Tenant & { ownerName: string };
   payments: RentPayment[];
   bills: (Bill & { typeName: string })[];
   leases: Lease[];
-  documents: Document[];
+  documents: DocumentMeta[];
 };
 
 export async function getPortalByToken(token: string): Promise<PortalData | null> {
   const rows = await db
     .select({
       tenant: tenant,
-      ownerName: user.name,
+      ownerName: organization.name,
     })
     .from(tenant)
-    .innerJoin(user, eq(tenant.ownerId, user.id))
+    .innerJoin(organization, eq(tenant.orgId, organization.id))
     .where(and(eq(tenant.inviteToken, token), eq(tenant.active, true)))
     .limit(1);
 
@@ -752,7 +1021,7 @@ export async function getPortalByToken(token: string): Promise<PortalData | null
   const { tenant: t, ownerName } = rows[0];
 
   // Check expiry
-  if (!t.inviteExpiresAt || t.inviteExpiresAt < new Date()) return null;
+  if (t.inviteRevokedAt) return null;
 
   const [payments, bills, leases, documents] = await Promise.all([
     db
@@ -764,7 +1033,7 @@ export async function getPortalByToken(token: string): Promise<PortalData | null
       .select({
         id: bill.id,
         tenantId: bill.tenantId,
-        ownerId: bill.ownerId,
+        orgId: bill.orgId,
         billTypeId: bill.billTypeId,
         typeName: billType.name,
         periodYear: bill.periodYear,
@@ -787,9 +1056,30 @@ export async function getPortalByToken(token: string): Promise<PortalData | null
       .where(eq(lease.tenantId, t.id))
       .orderBy(desc(lease.startDate)),
     db
-      .select()
+      .select({
+        id: document.id,
+        orgId: document.orgId,
+        tenantId: document.tenantId,
+        category: document.category,
+        relatedType: document.relatedType,
+        relatedId: document.relatedId,
+        filename: document.filename,
+        mimeType: document.mimeType,
+        sizeBytes: document.sizeBytes,
+        description: document.description,
+        uploadedBy: document.uploadedBy,
+        createdAt: document.createdAt,
+      })
+      // Explicit column list: `select()` pulls the bytea `content` column for
+      // every row, so rendering a page that only needs filenames was loading
+      // every attached file's bytes into memory.
       .from(document)
-      .where(eq(document.tenantId, t.id))
+      .where(
+        and(
+          eq(document.tenantId, t.id),
+          inArray(document.category, [...PORTAL_VISIBLE_CATEGORIES])
+        )
+      )
       .orderBy(desc(document.createdAt)),
   ]);
 
@@ -801,23 +1091,49 @@ export async function getPortalByToken(token: string): Promise<PortalData | null
  * tenant behind the invite token — never owner-scoped, since the caller
  * has no session.
  */
+/**
+ * The only document categories a portal link may serve.
+ *
+ * Deliberately an allowlist: a new category added for an internal purpose is
+ * invisible to the portal until someone consciously adds it here, which is the
+ * opposite of the previous behaviour where every new category was published to
+ * a forwardable URL by default.
+ */
+export const PORTAL_VISIBLE_CATEGORIES = [
+  "tenant_photo",
+  "bill_attachment",
+  "lease",
+  "amendment",
+] as const;
+
 export async function getDocumentForPortalToken(
   token: string,
   documentId: string
 ): Promise<Document | null> {
   const rows = await db
-    .select({ id: tenant.id, inviteExpiresAt: tenant.inviteExpiresAt })
+    .select({ id: tenant.id, inviteRevokedAt: tenant.inviteRevokedAt })
     .from(tenant)
     .where(and(eq(tenant.inviteToken, token), eq(tenant.active, true)))
     .limit(1);
   const t = rows[0];
   if (!t) return null;
-  if (!t.inviteExpiresAt || t.inviteExpiresAt < new Date()) return null;
+  if (t.inviteRevokedAt) return null;
 
   const docRows = await db
     .select()
     .from(document)
-    .where(and(eq(document.id, documentId), eq(document.tenantId, t.id)))
+    .where(
+      and(
+        eq(document.id, documentId),
+        eq(document.tenantId, t.id),
+        // A category allowlist, not just an ownership check. The portal URL is
+        // a bearer credential that gets forwarded through WhatsApp, so "any
+        // document filed against this customer" is far too wide a grant once
+        // identity scans (INE, CURP, comprobante de domicilio) live in the same
+        // table. Only what the customer is entitled to see is reachable.
+        inArray(document.category, [...PORTAL_VISIBLE_CATEGORIES])
+      )
+    )
     .limit(1);
   return docRows[0] ?? null;
 }
@@ -834,14 +1150,15 @@ export async function getReceiptDataForPortalToken(
   month: number
 ): Promise<{ tenant: Tenant; ownerName: string; ownerEmail: string; payment: RentPayment } | null> {
   const rows = await db
-    .select({ tenant, ownerName: user.name, ownerEmail: user.email })
+    .select({ tenant, ownerName: organization.name, ownerEmail: user.email })
     .from(tenant)
-    .innerJoin(user, eq(tenant.ownerId, user.id))
+    .innerJoin(organization, eq(tenant.orgId, organization.id))
+    .innerJoin(user, eq(user.organizationId, organization.id))
     .where(and(eq(tenant.inviteToken, token), eq(tenant.active, true), eq(tenant.id, tenantId)))
     .limit(1);
   const row = rows[0];
   if (!row) return null;
-  if (!row.tenant.inviteExpiresAt || row.tenant.inviteExpiresAt < new Date()) return null;
+  if (row.tenant.inviteRevokedAt) return null;
 
   const paymentRows = await db
     .select()
@@ -884,13 +1201,13 @@ export async function acknowledgePaymentByToken(
   params: { name: string; comment: string | null; ipAddress: string | null }
 ): Promise<RentPayment | null> {
   const rows = await db
-    .select({ id: tenant.id, inviteExpiresAt: tenant.inviteExpiresAt })
+    .select({ id: tenant.id, inviteRevokedAt: tenant.inviteRevokedAt })
     .from(tenant)
     .where(and(eq(tenant.inviteToken, token), eq(tenant.active, true)))
     .limit(1);
   const t = rows[0];
   if (!t) return null;
-  if (!t.inviteExpiresAt || t.inviteExpiresAt < new Date()) return null;
+  if (t.inviteRevokedAt) return null;
 
   const updated = await db
     .update(rentPayment)

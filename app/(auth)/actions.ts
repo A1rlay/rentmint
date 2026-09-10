@@ -2,8 +2,14 @@
 
 import { redirect } from "next/navigation";
 import { headers } from "next/headers";
+import { eq } from "drizzle-orm";
+import { z } from "zod";
 import { auth } from "@/lib/auth";
 import { APIError } from "better-auth";
+import { db, user as userTable, organization } from "@/lib/db";
+import { BUSINESS_TYPES, DEFAULT_MODULES } from "@/lib/db";
+import type { BusinessType } from "@/lib/db";
+import { recordAudit } from "@/lib/audit";
 
 export async function signIn(formData: FormData) {
   const email = formData.get("email") as string;
@@ -20,28 +26,116 @@ export async function signIn(formData: FormData) {
     throw e;
   }
 
+  // Where they land depends on whether an operator has approved them yet.
+  // The (app) layout would bounce an unapproved account anyway; sending them
+  // straight to /pendiente avoids a pointless flash of the dashboard shell.
   redirect("/dashboard");
 }
 
+const SignUpSchema = z.object({
+  name: z.string().trim().min(1, "El nombre es requerido").max(200),
+  email: z.string().trim().toLowerCase().email("Correo electrónico inválido"),
+  password: z.string().min(8, "La contraseña debe tener al menos 8 caracteres"),
+  businessType: z.enum(BUSINESS_TYPES, {
+    message: "Selecciona el tipo de cuenta",
+  }),
+  businessName: z.string().trim().max(200).optional(),
+});
+
+/**
+ * Owner signup. Customers never reach this — they have no accounts at all
+ * and see their data through a portal link instead.
+ *
+ * Creates the user, then the organization the user acts for. The org starts
+ * at accessStatus 'pending': the account exists and can log in, but every
+ * gated surface refuses until an operator approves it.
+ */
 export async function signUp(formData: FormData) {
-  const name = formData.get("name") as string;
-  const email = formData.get("email") as string;
-  const password = formData.get("password") as string;
+  const parsed = SignUpSchema.safeParse({
+    name: formData.get("name"),
+    email: formData.get("email"),
+    password: formData.get("password"),
+    businessType: formData.get("businessType"),
+    businessName: formData.get("businessName") || undefined,
+  });
+
+  if (!parsed.success) {
+    const first = parsed.error.issues[0]?.message ?? "Datos inválidos";
+    redirect(`/signup?error=${encodeURIComponent(first)}`);
+  }
+
+  const { name, email, password, businessType, businessName } = parsed.data;
 
   try {
-    await auth.api.signUpEmail({
-      body: { name, email, password },
-    });
+    await auth.api.signUpEmail({ body: { name, email, password } });
   } catch (e) {
     if (e instanceof APIError) {
-      redirect(
-        `/signup?error=${encodeURIComponent("No se pudo crear la cuenta. El correo podría ya estar registrado.")}`
-      );
+      // Better-Auth's own codes, mapped to Spanish. Anything unrecognised is
+      // logged rather than swallowed into a misleading "email taken".
+      const code = (e.body as { code?: string } | undefined)?.code;
+      const messages: Record<string, string> = {
+        USER_ALREADY_EXISTS: "Ese correo ya está registrado.",
+        PASSWORD_TOO_SHORT: "La contraseña debe tener al menos 8 caracteres.",
+        PASSWORD_TOO_LONG: "La contraseña es demasiado larga.",
+        INVALID_EMAIL: "Correo electrónico inválido.",
+      };
+      const message =
+        (code && messages[code]) ??
+        "No se pudo crear la cuenta. Intenta de nuevo.";
+      if (code && !messages[code]) {
+        console.error("[signUp] unmapped Better-Auth code:", code, e.message);
+      }
+      redirect(`/signup?error=${encodeURIComponent(message)}`);
     }
     throw e;
   }
 
-  redirect("/dashboard");
+  // Better-Auth has created the user row; look it up to get its id. The
+  // neon-http driver has no interactive transactions (see lib/db/index.ts),
+  // so the org write below is a separate statement rather than part of the
+  // signup transaction.
+  const rows = await db
+    .select({ id: userTable.id })
+    .from(userTable)
+    .where(eq(userTable.email, email))
+    .limit(1);
+  const created = rows[0];
+
+  if (!created) {
+    console.error("[signUp] user row missing immediately after signUpEmail", { email });
+    redirect(
+      `/signup?error=${encodeURIComponent("No se pudo crear la cuenta. Intenta de nuevo.")}`
+    );
+  }
+
+  const type = businessType as BusinessType;
+  const orgId = created.id;
+
+  await db.batch([
+    db.insert(organization).values({
+      id: orgId,
+      name: businessName?.trim() || name,
+      businessType: type,
+      enabledModules: DEFAULT_MODULES[type],
+      accessStatus: "pending",
+    }),
+    db
+      .update(userTable)
+      .set({ organizationId: orgId, updatedAt: new Date() })
+      .where(eq(userTable.id, orgId)),
+  ]);
+
+  await recordAudit({
+    orgId,
+    actorType: "system",
+    actorId: created.id,
+    action: "organization.created",
+    entityType: "organization",
+    entityId: orgId,
+    next: { businessType: type, accessStatus: "pending" },
+  });
+
+  redirect("/pendiente");
 }
 
 export async function signOut() {

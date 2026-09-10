@@ -1,6 +1,6 @@
 import { NextResponse } from "next/server";
-import { requireSession } from "@/lib/session";
-import { dal } from "@/lib/dal";
+import { getApprovedSession } from "@/lib/session";
+import { dalFor } from "@/lib/dal";
 import { format } from "@/lib/dates";
 
 type Params = { params: Promise<{ id: string }> };
@@ -18,8 +18,11 @@ function csvEscape(value: string): string {
 
 export async function GET(_req: Request, { params }: Params) {
   const { id } = await params;
-  const { user } = await requireSession();
-  const scoped = dal(user.id);
+  // A route handler must refuse, not redirect: redirect() here serves a
+  // 307 that a fetch() reads as success.
+  const session = await getApprovedSession();
+  if (!session) return new NextResponse("Forbidden", { status: 403 });
+  const scoped = dalFor(session);
 
   const [tenant, payments] = await Promise.all([
     scoped.tenants.get(id),

@@ -1,8 +1,9 @@
 import Link from "next/link";
 import Image from "next/image";
 import { Suspense } from "react";
-import { requireSession } from "@/lib/session";
-import { dal } from "@/lib/dal";
+import { requireApprovedSession } from "@/lib/session";
+import { copyFor } from "@/lib/verticals";
+import { dalFor } from "@/lib/dal";
 import {
   dueDateFor,
   collectionColor,
@@ -11,10 +12,11 @@ import {
   todayMX,
   parseISO,
   differenceInCalendarDays,
-  format,
   wasOnTime,
+  formatES,
 } from "@/lib/dates";
 import DashboardControls from "./_components/dashboard-controls";
+import { IconSearch, VerticalMark } from "@/app/_components/icons";
 
 const MONTH_NAMES_FULL = [
   "Enero","Febrero","Marzo","Abril","Mayo","Junio",
@@ -44,7 +46,7 @@ function getNextCollectionInfo(
         dueDate,
         daysUntil: differenceInCalendarDays(parseISO(dueDate), todayDate),
         color: collectionColor(dueDate),
-        label: format(parseISO(dueDate), "d MMM yyyy"),
+        label: formatES(parseISO(dueDate), "d MMM yyyy"),
       };
     }
   }
@@ -57,7 +59,7 @@ function getNextCollectionInfo(
     dueDate,
     daysUntil: differenceInCalendarDays(parseISO(dueDate), now),
     color: collectionColor(dueDate),
-    label: format(parseISO(dueDate), "d MMM yyyy"),
+    label: formatES(parseISO(dueDate), "d MMM yyyy"),
   };
 }
 
@@ -77,18 +79,26 @@ type Props = {
 };
 
 export default async function DashboardPage({ searchParams }: Props) {
-  const { user } = await requireSession();
-  const scoped = dal(user.id);
+  const session = await requireApprovedSession();
+  const copy = copyFor(session.org.businessType);
+  const scoped = dalFor(session);
   const { q = "", filter = "all", sort = "added" } = await searchParams;
 
   const allTenants = await scoped.tenants.list();
 
+  // `forTenant` deliberately returns MONTHLY rows only (period columns are
+  // null for weekly/quincenal agreements). The month-keyed map that drives the
+  // rental collection calendar still needs that narrowing — but progress,
+  // balance and punctuality must count EVERY obligation, or a financed
+  // customer with 22 of 36 payments settled reads as "0 de 36".
   const paymentsByTenant = await Promise.all(
     allTenants.map((t) =>
-      scoped.payments.forTenant(t.id).then((payments) => {
+      scoped.payments.allForTenant(t.id).then((payments) => {
         const map = new Map<string, boolean>();
         for (const p of payments) {
-          if (p.paidAt) map.set(`${p.periodYear}-${p.periodMonth}`, true);
+          if (p.paidAt && p.periodYear !== null && p.periodMonth !== null) {
+            map.set(`${p.periodYear}-${p.periodMonth}`, true);
+          }
         }
         return { tenantId: t.id, map, payments };
       })
@@ -101,15 +111,30 @@ export default async function DashboardPage({ searchParams }: Props) {
   const [todayYear, todayMonth] = today.split("-").map(Number);
   let collectedThisMonth = 0;
   let overdueCount = 0;
-  const totalExpected = allTenants.reduce((s, t) => s + t.rentAmountCentavos, 0);
+  // What is actually due this calendar month, summed over real obligations.
+  // Summing each customer's per-payment amount assumed one payment per month —
+  // for a weekly plan that under-reports the month by a factor of four.
+  let totalExpected = 0;
 
   for (const { tenantId, map, payments } of paymentsByTenant) {
     const t = allTenants.find((x) => x.id === tenantId)!;
-    const thisMonthPayment = payments.find(
-      (p) => p.periodYear === todayYear && p.periodMonth === todayMonth
+    // Every obligation whose due date falls in the current calendar month,
+    // regardless of cadence — a weekly plan has four or five of them.
+    const prefix = `${todayYear}-${String(todayMonth).padStart(2, "0")}-`;
+    const dueThisMonth = payments.filter((p) =>
+      String(p.dueDate).startsWith(prefix)
     );
-    if (thisMonthPayment?.paidAt) {
-      collectedThisMonth += thisMonthPayment.paidAmountCentavos ?? 0;
+    for (const p of dueThisMonth) {
+      totalExpected += p.expectedAmountCentavos;
+      if (p.paidAt) collectedThisMonth += p.paidAmountCentavos ?? 0;
+    }
+    // Perpetual rent materialises its obligations lazily — a month nobody has
+    // touched yet has no row at all. Counting only existing rows would report
+    // "pendiente $0" for a landlord whose tenants all owe this month, which is
+    // exactly backwards. A fixed-term plan never needs this: every one of its
+    // obligations was written at creation.
+    if (!t.paymentCount && dueThisMonth.length === 0) {
+      totalExpected += t.rentAmountCentavos;
     }
     const info = getNextCollectionInfo(t, map);
     if (info.color === "red") overdueCount++;
@@ -118,20 +143,35 @@ export default async function DashboardPage({ searchParams }: Props) {
   // ── On-time payment rate per tenant ───────────────────────────────────────
   const onTimeRateMap = new Map<string, number | null>();
   for (const { tenantId, payments } of paymentsByTenant) {
-    const t = allTenants.find((x) => x.id === tenantId)!;
     const paid = payments.filter((p) => !!p.paidAt);
     if (paid.length === 0) {
       onTimeRateMap.set(tenantId, null);
       continue;
     }
-    const onTime = paid.filter((p) => {
-      const due = dueDateFor(t.rentSince, p.periodYear, p.periodMonth);
-      return wasOnTime(due, new Date(p.paidAt!));
-    }).length;
+    const onTime = paid.filter((p) =>
+      // Read the snapshotted due_date rather than recomputing it from the
+      // move-in date: recomputing silently rewrites payment history whenever
+      // the start date is edited, and is meaningless for non-monthly plans.
+      wasOnTime(String(p.dueDate), new Date(p.paidAt!))
+    ).length;
     onTimeRateMap.set(tenantId, Math.round((onTime / paid.length) * 100));
   }
 
   // ── Filter tenants ────────────────────────────────────────────────────────
+  // Fixed-term progress. Only meaningful when the agreement has a payment
+  // count — a perpetual rental has no denominator, and inventing one ("3 de 0")
+  // is worse than showing nothing.
+  const progressMap = new Map<string, { paid: number; total: number } | null>();
+  for (const { tenantId, payments } of paymentsByTenant) {
+    const t = allTenants.find((x) => x.id === tenantId)!;
+    progressMap.set(
+      tenantId,
+      t.paymentCount
+        ? { paid: payments.filter((p) => p.paidAt).length, total: t.paymentCount }
+        : null
+    );
+  }
+
   const collectionInfoMap = new Map(
     allTenants.map((t) => [t.id, getNextCollectionInfo(t, paymentsMap.get(t.id) ?? new Map())])
   );
@@ -142,7 +182,7 @@ export default async function DashboardPage({ searchParams }: Props) {
     tenants = tenants.filter(
       (t) =>
         t.name.toLowerCase().includes(lower) ||
-        t.address.toLowerCase().includes(lower)
+        (t.address?.toLowerCase().includes(lower) ?? false)
     );
   }
   if (filter === "overdue") {
@@ -177,23 +217,29 @@ export default async function DashboardPage({ searchParams }: Props) {
       {/* Header */}
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-2xl font-bold text-foreground">Tus Inquilinos</h1>
+          <h1 className="app-title text-3xl text-foreground">{copy.listTitle}</h1>
           <p className="text-sm text-muted-foreground mt-1">
             {allTenants.length === 0
-              ? "No tienes inquilinos registrados"
-              : `${allTenants.length} inquilino${allTenants.length !== 1 ? "s" : ""}`}
+              ? `No tienes ${copy.customerPlural} registrados`
+              : `${allTenants.length} ${allTenants.length === 1 ? copy.customer : copy.customerPlural}`}
           </p>
         </div>
-        <div className="flex items-center gap-3">
+        {/* Below `sm` the tab bar already carries "Agregar" as the product's
+            one primary action, and a second copy of it here was both a
+            competing control and the reason the title wrapped at 390px. The
+            button exists only where there is no tab bar; "Reportes" is a tab
+            there and "Archivados" is reachable from Cuenta, so nothing on this
+            row is orphaned by hiding it. */}
+        <div className="hidden sm:flex items-center gap-3">
           <Link
             href="/reports"
-            className="hidden sm:inline-flex text-sm text-muted-foreground hover:text-foreground transition-colors"
+            className="text-sm text-muted-foreground hover:text-foreground transition-colors"
           >
             Reportes
           </Link>
           <Link
             href="/tenants/archived"
-            className="hidden sm:inline-flex text-sm text-muted-foreground hover:text-foreground transition-colors"
+            className="text-sm text-muted-foreground hover:text-foreground transition-colors"
           >
             Archivados
           </Link>
@@ -201,14 +247,14 @@ export default async function DashboardPage({ searchParams }: Props) {
             href="/tenants/new"
             className="inline-flex items-center gap-2 rounded-lg bg-primary text-primary-foreground px-4 py-2 text-sm font-semibold hover:opacity-90 transition-opacity"
           >
-            + Nuevo inquilino
+            + Nuevo {copy.customer}
           </Link>
         </div>
       </div>
 
       {/* Cash flow bar */}
       {allTenants.length > 0 && (
-        <div className="bg-card border border-card-border rounded-xl p-5 space-y-3">
+        <div className="app-card p-5 space-y-3">
           <div className="flex items-center justify-between">
             <p className="text-sm font-semibold text-foreground">
               {MONTH_NAMES_FULL[todayMonth - 1]} {todayYear}
@@ -217,25 +263,25 @@ export default async function DashboardPage({ searchParams }: Props) {
           </div>
           <div className="h-2.5 bg-muted rounded-full overflow-hidden">
             <div
-              className="h-full bg-primary rounded-full"
+              className="app-rail__fill"
               style={{ width: `${progressPct}%` }}
             />
           </div>
-          <div className="flex gap-6">
+          <div className="flex flex-wrap gap-x-6 gap-y-3">
             <div>
               <p className="text-xs text-muted-foreground">Cobrado</p>
-              <p className="text-sm font-bold text-success">{formatMXN(collectedThisMonth)}</p>
+              <p className="text-sm font-bold text-success tnum">{formatMXN(collectedThisMonth)}</p>
             </div>
             <div>
               <p className="text-xs text-muted-foreground">Pendiente</p>
-              <p className="text-sm font-bold text-foreground">
+              <p className="text-sm font-bold text-foreground tnum">
                 {formatMXN(Math.max(totalExpected - collectedThisMonth, 0))}
               </p>
             </div>
             {overdueCount > 0 && (
               <div>
                 <p className="text-xs text-muted-foreground">Vencidos</p>
-                <p className="text-sm font-bold text-destructive">{overdueCount}</p>
+                <p className="text-sm font-bold text-destructive tnum">{overdueCount}</p>
               </div>
             )}
           </div>
@@ -251,21 +297,24 @@ export default async function DashboardPage({ searchParams }: Props) {
 
       {/* Empty state */}
       {allTenants.length === 0 ? (
-        <div className="text-center py-20 text-muted-foreground">
-          <p className="text-4xl mb-4">🏠</p>
-          <p className="text-lg font-medium">Aún no tienes inquilinos</p>
-          <p className="text-sm mt-1">Agrega tu primer inquilino para comenzar</p>
+        <div className="text-center py-16 text-muted-foreground">
+          <VerticalMark
+            businessType={session.org.businessType}
+            className="h-10 w-10 mx-auto mb-4 text-brand-text"
+          />
+          <p className="text-lg font-medium text-foreground">{copy.emptyTitle}</p>
+          <p className="text-sm mt-1">{copy.emptyHint}</p>
           <Link
             href="/tenants/new"
-            className="mt-4 inline-block rounded-lg bg-primary text-primary-foreground px-6 py-2 text-sm font-semibold hover:opacity-90 transition-opacity"
+            className="mt-5 inline-flex items-center justify-center rounded-lg bg-primary text-primary-foreground px-6 py-3 text-sm font-semibold hover:opacity-90 transition-opacity"
           >
-            Agregar inquilino
+            {copy.addCustomer}
           </Link>
         </div>
       ) : tenants.length === 0 ? (
         <div className="text-center py-16 text-muted-foreground">
-          <p className="text-3xl mb-3">🔍</p>
-          <p className="font-medium">Sin resultados</p>
+          <IconSearch className="h-8 w-8 mx-auto mb-3" />
+          <p className="font-medium text-foreground">Sin resultados</p>
           <p className="text-sm mt-1">Prueba con otros filtros</p>
         </div>
       ) : (
@@ -280,7 +329,7 @@ export default async function DashboardPage({ searchParams }: Props) {
               <Link
                 key={tenant.id}
                 href={`/tenants/${tenant.id}`}
-                className={`bg-card rounded-xl border border-card-border shadow-sm hover:shadow-md transition-shadow overflow-hidden ${cardBorderClasses[collection.color]}`}
+                className={`app-card overflow-hidden ${cardBorderClasses[collection.color]}`}
               >
                 <div className="p-5 space-y-3">
                   <div className="flex items-center gap-3">
@@ -305,18 +354,51 @@ export default async function DashboardPage({ searchParams }: Props) {
                     </div>
                     <div className="min-w-0">
                       <p className="font-semibold text-foreground truncate">{tenant.name}</p>
-                      <p className="text-xs text-muted-foreground truncate" title={tenant.address}>
-                        {tenant.address}
+                      <p className="text-xs text-muted-foreground truncate" title={tenant.address ?? undefined}>
+                        {tenant.address ?? "—"}
                       </p>
                     </div>
                   </div>
 
                   <div className="flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground">Renta mensual</span>
-                    <span className="font-semibold text-foreground">
+                    <span className="text-muted-foreground">{copy.amountLabel}</span>
+                    <span className="font-semibold text-foreground tnum">
                       {formatMXN(tenant.rentAmountCentavos)}
                     </span>
                   </div>
+
+                  {/* Only a finite plan gets a counter and a bar. */}
+                  {progressMap.get(tenant.id) && (
+                    <div className="space-y-1">
+                      <div className="flex items-center justify-between text-sm">
+                        <span className="text-muted-foreground">
+                          {copy.plan.paymentsRemainingLabel}
+                        </span>
+                        <span className="font-semibold text-foreground tnum">
+                          {progressMap.get(tenant.id)!.paid} de{" "}
+                          {progressMap.get(tenant.id)!.total}
+                        </span>
+                      </div>
+                      <div
+                        className="app-rail"
+                        role="img"
+                        aria-label={`${progressMap.get(tenant.id)!.paid} de ${
+                          progressMap.get(tenant.id)!.total
+                        } pagos cubiertos`}
+                      >
+                        <div
+                          className="app-rail__fill"
+                          style={{
+                            width: `${Math.round(
+                              (progressMap.get(tenant.id)!.paid /
+                                progressMap.get(tenant.id)!.total) *
+                                100
+                            )}%`,
+                          }}
+                        />
+                      </div>
+                    </div>
+                  )}
 
                   {onTimeRate !== null && (
                     <div className="flex items-center justify-between text-sm">
@@ -336,7 +418,7 @@ export default async function DashboardPage({ searchParams }: Props) {
                   )}
 
                   <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">Próximo cobro</span>
+                    <span className="text-sm text-muted-foreground">{copy.plan.nextChargeLabel}</span>
                     <span
                       className={`text-xs font-semibold px-2 py-1 rounded-full border ${
                         colorClasses[collection.color]

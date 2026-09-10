@@ -1,8 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireSession } from "@/lib/session";
-import { dal } from "@/lib/dal";
+import { requireApprovedSession } from "@/lib/session";
+import { dalFor } from "@/lib/dal";
 import { parsePesosToCentavos } from "@/lib/dates";
 import { checkMagicBytes } from "@/lib/uploads";
 import { recordAudit } from "@/lib/audit";
@@ -16,12 +16,6 @@ const VALID_CATEGORIES = new Set([
   "move_out_inspection",
 ]);
 
-// See app/(app)/tenants/actions.ts for why this delegates to
-// requireSession() (redirects to /login) instead of throwing.
-async function getOwner() {
-  const { user } = await requireSession();
-  return user;
-}
 
 export async function saveLease(
   tenantId: string,
@@ -29,8 +23,8 @@ export async function saveLease(
   _prev: unknown,
   formData: FormData
 ): Promise<{ error?: string }> {
-  const owner = await getOwner();
-  const scoped = dal(owner.id);
+  const session = await requireApprovedSession();
+  const scoped = dalFor(session);
 
   const t = await scoped.tenants.get(tenantId);
   if (!t) return { error: "Inquilino no encontrado" };
@@ -74,9 +68,9 @@ export async function saveLease(
       notes,
     });
     await recordAudit({
-      ownerId: owner.id,
+      orgId: session.orgId,
       actorType: "owner",
-      actorId: owner.id,
+      actorId: session.user.id,
       action: "lease.updated",
       entityType: "lease",
       entityId: leaseId,
@@ -94,9 +88,9 @@ export async function saveLease(
       status: "active",
     });
     await recordAudit({
-      ownerId: owner.id,
+      orgId: session.orgId,
       actorType: "owner",
-      actorId: owner.id,
+      actorId: session.user.id,
       action: "lease.created",
       entityType: "lease",
       entityId: created.id,
@@ -114,8 +108,8 @@ export async function renewLease(
   _prev: unknown,
   formData: FormData
 ): Promise<{ error?: string }> {
-  const owner = await getOwner();
-  const scoped = dal(owner.id);
+  const session = await requireApprovedSession();
+  const scoped = dalFor(session);
 
   const current = await scoped.leases.get(currentLeaseId);
   if (!current) return { error: "Contrato no encontrado" };
@@ -157,9 +151,9 @@ export async function renewLease(
   });
 
   await recordAudit({
-    ownerId: owner.id,
+    orgId: session.orgId,
     actorType: "owner",
-    actorId: owner.id,
+    actorId: session.user.id,
     action: "lease.renewed",
     entityType: "lease",
     entityId: created.id,
@@ -175,17 +169,17 @@ export async function terminateLease(
   tenantId: string,
   leaseId: string
 ): Promise<{ error?: string }> {
-  const owner = await getOwner();
-  const scoped = dal(owner.id);
+  const session = await requireApprovedSession();
+  const scoped = dalFor(session);
 
   const existing = await scoped.leases.get(leaseId);
   if (!existing) return { error: "Contrato no encontrado" };
 
   await scoped.leases.update(leaseId, { status: "terminated" });
   await recordAudit({
-    ownerId: owner.id,
+    orgId: session.orgId,
     actorType: "owner",
-    actorId: owner.id,
+    actorId: session.user.id,
     action: "lease.terminated",
     entityType: "lease",
     entityId: leaseId,
@@ -202,8 +196,8 @@ export async function uploadLeaseDocument(
   _prev: unknown,
   formData: FormData
 ): Promise<{ error?: string }> {
-  const owner = await getOwner();
-  const scoped = dal(owner.id);
+  const session = await requireApprovedSession();
+  const scoped = dalFor(session);
 
   const t = await scoped.tenants.get(tenantId);
   if (!t) return { error: "Inquilino no encontrado" };
@@ -234,13 +228,13 @@ export async function uploadLeaseDocument(
     mimeType: file.type,
     sizeBytes: buffer.byteLength,
     content: buffer,
-    uploadedBy: owner.id,
+    uploadedBy: session.user.id,
   });
 
   await recordAudit({
-    ownerId: owner.id,
+    orgId: session.orgId,
     actorType: "owner",
-    actorId: owner.id,
+    actorId: session.user.id,
     action: "lease.document_uploaded",
     entityType: leaseId ? "lease" : "tenant",
     entityId: leaseId ?? tenantId,
@@ -255,17 +249,17 @@ export async function deleteLeaseDocument(
   tenantId: string,
   documentId: string
 ): Promise<{ error?: string }> {
-  const owner = await getOwner();
-  const scoped = dal(owner.id);
+  const session = await requireApprovedSession();
+  const scoped = dalFor(session);
 
   const existing = await scoped.documents.get(documentId);
   if (!existing) return { error: "Documento no encontrado" };
 
   await scoped.documents.delete(documentId);
   await recordAudit({
-    ownerId: owner.id,
+    orgId: session.orgId,
     actorType: "owner",
-    actorId: owner.id,
+    actorId: session.user.id,
     action: "lease.document_deleted",
     entityType: "lease",
     entityId: existing.relatedId ?? documentId,

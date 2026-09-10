@@ -1,18 +1,20 @@
-import { requireSession } from "@/lib/session";
+import { requireApprovedSession } from "@/lib/session";
+import { copyFor } from "@/lib/verticals";
 import TenantForm from "@/app/(app)/tenants/_components/tenant-form";
 import { createTenant } from "@/app/(app)/tenants/actions";
 
 export default async function NewTenantPage() {
-  await requireSession();
+  const session = await requireApprovedSession();
+  const copy = copyFor(session.org.businessType);
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Nuevo Inquilino</h1>
+        <h1 className="app-title text-3xl text-foreground">Nuevo {copy.customer}</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Completa la información del nuevo inquilino
+          Completa la información del nuevo {copy.customer}
         </p>
       </div>
-      <TenantForm action={createTenant} />
+      <TenantForm action={createTenant} copy={copy} />
     </div>
   );
 }

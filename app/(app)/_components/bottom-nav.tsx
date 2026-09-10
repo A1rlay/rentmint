@@ -3,13 +3,28 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useScrollVisibility } from "@/lib/use-scroll-visibility";
+import { IconHome, IconPlus, IconChart, IconUser } from "@/app/_components/icons";
 
-const NAV_ITEMS = [
-  { href: "/dashboard", label: "Inicio",    icon: "🏠", exact: true  },
-  { href: "/tenants/new", label: "Agregar", icon: "➕", exact: true  },
-  { href: "/reports",    label: "Reportes", icon: "📊", exact: false },
-  { href: "/settings",  label: "Cuenta",   icon: "⚙️", exact: false },
-] as const;
+type NavItem = {
+  href: string;
+  label: string;
+  Icon: typeof IconHome;
+  exact: boolean;
+  /**
+   * The one item that is an action rather than a destination. On a phone this
+   * is THE primary action of the whole product, so it is drawn as a filled
+   * control instead of a fifth equal-weight tab — and the dashboard header's
+   * duplicate of it is hidden below `sm` so only one of them is ever on screen.
+   */
+  primary?: boolean;
+};
+
+const NAV_ITEMS: readonly NavItem[] = [
+  { href: "/dashboard",   label: "Inicio",   Icon: IconHome,  exact: true },
+  { href: "/tenants/new", label: "Agregar",  Icon: IconPlus,  exact: true, primary: true },
+  { href: "/reports",     label: "Reportes", Icon: IconChart, exact: false },
+  { href: "/settings",    label: "Cuenta",   Icon: IconUser,  exact: false },
+];
 
 export default function BottomNav() {
   const pathname = usePathname();
@@ -17,28 +32,46 @@ export default function BottomNav() {
 
   return (
     <nav
-      className={`sm:hidden fixed bottom-0 inset-x-0 bg-card border-t border-card-border z-30 flex transition-transform duration-200 ${
+      aria-label="Navegación principal"
+      className={`app-bottom-nav sm:hidden fixed bottom-0 inset-x-0 bg-card border-t border-card-border z-30 transition-transform duration-200 ${
         visible ? "translate-y-0" : "translate-y-full"
       }`}
     >
-      {NAV_ITEMS.map(({ href, label, icon, exact }) => {
-        const active = exact ? pathname === href : pathname.startsWith(href);
-        return (
-          <Link
-            key={href}
-            href={href}
-            className={`flex-1 relative flex flex-col items-center justify-center py-2 gap-0.5 transition-colors ${
-              active ? "text-primary" : "text-muted-foreground"
-            }`}
-          >
-            {active && (
-              <span className="absolute top-0 left-1/2 -translate-x-1/2 w-10 h-0.5 bg-primary rounded-b-full" />
-            )}
-            <span className="text-[20px] leading-none">{icon}</span>
-            <span className="text-[10px] font-medium leading-tight">{label}</span>
-          </Link>
-        );
-      })}
+      <ul className="flex items-stretch">
+        {NAV_ITEMS.map(({ href, label, Icon, exact, primary }) => {
+          const active = exact ? pathname === href : pathname.startsWith(href);
+          return (
+            <li key={href} className="flex-1">
+              <Link
+                href={href}
+                aria-current={active ? "page" : undefined}
+                className={`flex h-14 flex-col items-center justify-center gap-1 transition-colors ${
+                  active ? "text-primary" : "text-muted-foreground"
+                }`}
+              >
+                <span
+                  className={
+                    primary
+                      ? "flex h-8 w-12 items-center justify-center rounded-lg bg-primary text-primary-foreground"
+                      : `flex h-8 w-12 items-center justify-center rounded-lg transition-colors ${
+                          active ? "bg-brand-tint" : ""
+                        }`
+                  }
+                >
+                  <Icon className="h-[22px] w-[22px]" />
+                </span>
+                <span
+                  className={`text-2xs leading-none ${
+                    active || primary ? "font-semibold" : "font-medium"
+                  }`}
+                >
+                  {label}
+                </span>
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
     </nav>
   );
 }

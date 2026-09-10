@@ -7,6 +7,7 @@ import { useToast } from "@/lib/toast";
 import { useConfirm } from "@/lib/confirm";
 import { useDocumentViewer, DocumentViewerModal } from "@/app/_components/document-viewer";
 import type { ViewableDocument } from "@/app/_components/document-viewer";
+import { IconDocument, IconImage, IconReceipt } from "@/app/_components/icons";
 import type { BillType } from "@/lib/db";
 
 const MONTH_NAMES_ES = [
@@ -49,20 +50,21 @@ export default function RecibosTab({ tenantId, bills, billTypes }: Props) {
 
   return (
     <div className="space-y-6">
-      <div className="flex items-center justify-between">
-        <p className="text-sm text-muted-foreground">
-          {bills.length === 0
-            ? "Sin recibos registrados"
-            : `${bills.length} recibo${bills.length !== 1 ? "s" : ""}`}
-        </p>
-        <button
-          type="button"
-          onClick={() => setShowForm((v) => !v)}
-          className="text-sm rounded-lg bg-primary text-white px-4 py-2 font-semibold hover:opacity-90 transition-opacity"
-        >
-          {showForm ? "Cancelar" : "+ Agregar recibo"}
-        </button>
-      </div>
+      {/* Hidden while empty — see the same note in communications-tab.tsx. */}
+      {(bills.length > 0 || showForm) && (
+        <div className="flex items-center justify-between gap-3">
+          <p className="text-sm text-muted-foreground">
+            {bills.length} recibo{bills.length !== 1 ? "s" : ""}
+          </p>
+          <button
+            type="button"
+            onClick={() => setShowForm((v) => !v)}
+            className="flex-shrink-0 text-sm rounded-lg bg-primary text-primary-foreground px-4 py-2.5 font-semibold hover:opacity-90 transition-opacity"
+          >
+            {showForm ? "Cancelar" : "+ Agregar"}
+          </button>
+        </div>
+      )}
 
       {showForm && (
         <AddBillForm
@@ -74,17 +76,25 @@ export default function RecibosTab({ tenantId, bills, billTypes }: Props) {
 
       {bills.length === 0 && !showForm ? (
         <div className="text-center py-12 text-muted-foreground">
-          <p className="text-3xl mb-3">🧾</p>
-          <p className="font-medium">Sin recibos</p>
+          <IconReceipt className="h-8 w-8 mx-auto mb-3" />
+          <p className="font-medium text-foreground">Sin recibos</p>
           <p className="text-sm mt-1">Agrega agua, luz, gas u otros servicios</p>
+          <button
+            type="button"
+            onClick={() => setShowForm(true)}
+            className="mt-5 inline-flex items-center justify-center rounded-lg bg-primary text-primary-foreground px-5 py-3 text-sm font-semibold hover:opacity-90 transition-opacity"
+          >
+            Agregar recibo
+          </button>
         </div>
       ) : (
         <div className="space-y-6">
           {Array.from(byType.entries()).map(([typeName, typeBills]) => (
-            <div key={typeName} className="space-y-2">
-              <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
-                {typeName}
-              </h3>
+            <BillTypeGroup
+              key={typeName}
+              typeName={typeName}
+              count={typeBills.length}
+            >
               <div className="space-y-2">
                 {typeBills.map((b) => (
                   <BillRow
@@ -96,12 +106,57 @@ export default function RecibosTab({ tenantId, bills, billTypes }: Props) {
                   />
                 ))}
               </div>
-            </div>
+            </BillTypeGroup>
           ))}
         </div>
       )}
 
       <DocumentViewerModal doc={viewer.doc} onClose={viewer.close} />
+    </div>
+  );
+}
+
+/**
+ * One utility's receipts, collapsed to the most recent.
+ *
+ * A tenant with two years of water bills produces 24 rows of near-identical
+ * text, which buries the other utilities entirely. The newest is the one an
+ * operator wants ninety percent of the time; the rest are one click away.
+ */
+function BillTypeGroup({
+  typeName,
+  count,
+  children,
+}: {
+  typeName: string;
+  count: number;
+  children: React.ReactNode;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const hidden = count - 1;
+
+  return (
+    <div className="space-y-2">
+      <div className="flex items-baseline justify-between gap-3">
+        <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
+          {typeName}
+          <span className="ml-2 normal-case font-normal">
+            {count} {count === 1 ? "recibo" : "recibos"}
+          </span>
+        </h3>
+        {hidden > 0 && (
+          <button
+            type="button"
+            onClick={() => setExpanded((v) => !v)}
+            className="text-xs font-medium text-primary hover:underline flex-shrink-0"
+          >
+            {expanded ? "Ver solo el último" : `Ver los ${hidden} anteriores`}
+          </button>
+        )}
+      </div>
+      <div className={expanded ? "" : "[&>div>*:not(:first-child)]:hidden"}>
+        {children}
+      </div>
     </div>
   );
 }
@@ -166,7 +221,7 @@ function BillRow({
   return (
     <>
       <div
-        className={`bg-card border border-card-border rounded-xl p-4 flex items-center gap-4 transition-opacity ${pending ? "opacity-50 pointer-events-none" : ""}`}
+        className={`app-card p-4 flex items-center gap-4 transition-opacity ${pending ? "opacity-50 pointer-events-none" : ""}`}
       >
         <button
           type="button"
@@ -211,9 +266,9 @@ function BillRow({
               onView({ url: bill.imageUrl!, mimeType: bill.imageMimeType ?? "application/pdf", filename: "Recibo" })
             }
             title={isImage ? "Ver imagen" : "Ver PDF"}
-            className="w-10 h-10 rounded-lg border border-card-border flex-shrink-0 flex items-center justify-center text-lg hover:bg-muted transition-colors"
+            className="w-11 h-11 rounded-lg border border-card-border flex-shrink-0 flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
           >
-            {isImage ? "🖼️" : "📄"}
+            {isImage ? <IconImage className="h-5 w-5" /> : <IconDocument className="h-5 w-5" />}
           </button>
         ) : (
           <span

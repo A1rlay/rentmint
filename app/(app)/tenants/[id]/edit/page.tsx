@@ -1,6 +1,7 @@
 import { notFound } from "next/navigation";
-import { requireSession } from "@/lib/session";
-import { dal } from "@/lib/dal";
+import { requireApprovedSession } from "@/lib/session";
+import { copyFor } from "@/lib/verticals";
+import { dalFor } from "@/lib/dal";
 import TenantForm from "@/app/(app)/tenants/_components/tenant-form";
 import { updateTenant } from "@/app/(app)/tenants/actions";
 
@@ -10,8 +11,9 @@ type Props = {
 
 export default async function EditTenantPage({ params }: Props) {
   const { id } = await params;
-  const { user } = await requireSession();
-  const scoped = dal(user.id);
+  const session = await requireApprovedSession();
+  const copy = copyFor(session.org.businessType);
+  const scoped = dalFor(session);
 
   const tenant = await scoped.tenants.get(id);
   if (!tenant) notFound();
@@ -21,10 +23,10 @@ export default async function EditTenantPage({ params }: Props) {
   return (
     <div className="max-w-2xl mx-auto space-y-6">
       <div>
-        <h1 className="text-2xl font-bold text-foreground">Editar Inquilino</h1>
+        <h1 className="app-title text-3xl text-foreground">Editar {copy.customer}</h1>
         <p className="text-sm text-muted-foreground mt-1">{tenant.name}</p>
       </div>
-      <TenantForm action={boundAction} defaultValues={tenant} />
+      <TenantForm action={boundAction} defaultValues={tenant} copy={copy} />
     </div>
   );
 }

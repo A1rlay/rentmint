@@ -1,26 +1,20 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireSession } from "@/lib/session";
-import { dal } from "@/lib/dal";
+import { requireApprovedSession } from "@/lib/session";
+import { dalFor } from "@/lib/dal";
 import { parsePesosToCentavos } from "@/lib/dates";
 import { checkMagicBytes } from "@/lib/uploads";
 import { recordAudit } from "@/lib/audit";
 
-// See app/(app)/tenants/actions.ts for why this delegates to
-// requireSession() (redirects to /login) instead of throwing.
-async function getOwner() {
-  const { user } = await requireSession();
-  return user;
-}
 
 export async function createBill(
   tenantId: string,
   _prev: unknown,
   formData: FormData
 ): Promise<{ error?: string }> {
-  const owner = await getOwner();
-  const scoped = dal(owner.id);
+  const session = await requireApprovedSession();
+  const scoped = dalFor(session);
 
   const t = await scoped.tenants.get(tenantId);
   if (!t) return { error: "Inquilino no encontrado" };
@@ -88,15 +82,15 @@ export async function createBill(
           mimeType: imageFile.type,
           sizeBytes: imageBuffer.byteLength,
           content: imageBuffer,
-          uploadedBy: owner.id,
+          uploadedBy: session.user.id,
         }
       : null
   );
 
   await recordAudit({
-    ownerId: owner.id,
+    orgId: session.orgId,
     actorType: "owner",
-    actorId: owner.id,
+    actorId: session.user.id,
     action: "bill.created",
     entityType: "bill",
     entityId: bill.id,
@@ -113,8 +107,8 @@ export async function updateBill(
   _prev: unknown,
   formData: FormData
 ): Promise<{ error?: string }> {
-  const owner = await getOwner();
-  const scoped = dal(owner.id);
+  const session = await requireApprovedSession();
+  const scoped = dalFor(session);
 
   const existing = await scoped.bills.get(billId);
   if (!existing) return { error: "Recibo no encontrado" };
@@ -167,7 +161,7 @@ export async function updateBill(
         mimeType: imageFile.type,
         sizeBytes: imageBuffer.byteLength,
         content: imageBuffer,
-        uploadedBy: owner.id,
+        uploadedBy: session.user.id,
       },
       deleteOldDocumentId: existing.imageDocumentId ?? null,
     };
@@ -188,9 +182,9 @@ export async function updateBill(
   );
 
   await recordAudit({
-    ownerId: owner.id,
+    orgId: session.orgId,
     actorType: "owner",
-    actorId: owner.id,
+    actorId: session.user.id,
     action: "bill.updated",
     entityType: "bill",
     entityId: billId,
@@ -207,8 +201,8 @@ export async function toggleBillPaid(
   billId: string,
   currentlyPaid: boolean
 ): Promise<{ error?: string }> {
-  const owner = await getOwner();
-  const scoped = dal(owner.id);
+  const session = await requireApprovedSession();
+  const scoped = dalFor(session);
 
   const ok = currentlyPaid
     ? await scoped.bills.markUnpaid(billId)
@@ -217,9 +211,9 @@ export async function toggleBillPaid(
   if (!ok) return { error: "Recibo no encontrado" };
 
   await recordAudit({
-    ownerId: owner.id,
+    orgId: session.orgId,
     actorType: "owner",
-    actorId: owner.id,
+    actorId: session.user.id,
     action: "bill.updated",
     entityType: "bill",
     entityId: billId,
@@ -235,8 +229,8 @@ export async function deleteBill(
   tenantId: string,
   billId: string
 ): Promise<{ error?: string }> {
-  const owner = await getOwner();
-  const scoped = dal(owner.id);
+  const session = await requireApprovedSession();
+  const scoped = dalFor(session);
 
   const existing = await scoped.bills.get(billId);
   if (!existing) return { error: "Recibo no encontrado" };
@@ -247,9 +241,9 @@ export async function deleteBill(
   }
 
   await recordAudit({
-    ownerId: owner.id,
+    orgId: session.orgId,
     actorType: "owner",
-    actorId: owner.id,
+    actorId: session.user.id,
     action: "bill.deleted",
     entityType: "bill",
     entityId: billId,

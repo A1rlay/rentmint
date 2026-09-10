@@ -29,13 +29,13 @@ export async function acknowledgePayment(
   if (!updated) return { error: "No se pudo confirmar el pago" };
 
   const rows = await db
-    .select({ id: tenant.id, ownerId: tenant.ownerId })
+    .select({ id: tenant.id, orgId: tenant.orgId })
     .from(tenant)
     .where(eq(tenant.inviteToken, token))
     .limit(1);
   if (rows[0]) {
     await recordAudit({
-      ownerId: rows[0].ownerId,
+      orgId: rows[0].orgId,
       actorType: "tenant",
       actorId: rows[0].id,
       action: "payment.acknowledged",

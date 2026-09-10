@@ -1,8 +1,8 @@
 import { NextResponse } from "next/server";
 import JSZip from "jszip";
 import { renderToBuffer } from "@react-pdf/renderer";
-import { requireSession } from "@/lib/session";
-import { dal } from "@/lib/dal";
+import { getApprovedSession } from "@/lib/session";
+import { dalFor } from "@/lib/dal";
 import { ReceiptDocument } from "@/lib/receipt-pdf";
 import { describeAuditEntry } from "@/lib/timeline";
 import { dueDateFor, wasOnTime, formatMXN, formatES, formatPhone, format } from "@/lib/dates";
@@ -35,8 +35,11 @@ function safeName(name: string): string {
 
 export async function GET(_req: Request, { params }: Params) {
   const { id } = await params;
-  const { user } = await requireSession();
-  const scoped = dal(user.id);
+  // A route handler must refuse, not redirect: redirect() here serves a
+  // 307 that a fetch() reads as success.
+  const session = await getApprovedSession();
+  if (!session) return new NextResponse("Forbidden", { status: 403 });
+  const scoped = dalFor(session);
 
   const [tenant, payments, bills, leases, documents, communications, timeline] =
     await Promise.all([
@@ -44,7 +47,9 @@ export async function GET(_req: Request, { params }: Params) {
       scoped.payments.forTenant(id),
       scoped.bills.forTenant(id),
       scoped.leases.forTenant(id),
-      scoped.documents.forTenant(id),
+      // The ZIP writes the real files, so this is the one caller that
+      // legitimately needs the bytea column.
+      scoped.documents.forTenantWithContent(id),
       scoped.communications.forTenant(id),
       scoped.timeline(id),
     ]);
@@ -65,7 +70,7 @@ export async function GET(_req: Request, { params }: Params) {
     "",
     `Dirección: ${tenant.address}`,
     tenant.phone ? `Teléfono: ${formatPhone(tenant.phone)}` : null,
-    `Propietario: ${user.name} (${user.email})`,
+    `Propietario: ${session.org.name} (${session.user.email})`,
     `Inquilino desde: ${formatES(new Date(tenant.rentSince), "d MMM yyyy")}`,
     `Renta mensual: ${formatMXN(tenant.rentAmountCentavos)}`,
     "",
@@ -131,10 +136,10 @@ export async function GET(_req: Request, { params }: Params) {
             receiptNumber,
             issuedAt: new Date(),
             tenantName: tenant.name,
-            tenantAddress: tenant.address,
+            tenantAddress: tenant.address ?? "",
             tenantPhone: tenant.phone,
-            ownerName: user.name,
-            ownerEmail: user.email,
+            ownerName: session.org.name,
+            ownerEmail: session.user.email,
             monthLabel: MONTH_NAMES_ES[payment.periodMonth - 1],
             year: payment.periodYear,
             dueDate,

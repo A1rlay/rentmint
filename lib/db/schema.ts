@@ -1,3 +1,4 @@
+import { sql } from "drizzle-orm";
 import {
   pgTable,
   text,
@@ -19,6 +20,77 @@ const bytea = customType<{ data: Buffer }>({
   },
 });
 
+// ─── Organization ──────────────────────────────────────────────────────────
+// The billing and scoping root. Every application row belongs to exactly one
+// organization. Today a user maps 1:1 to an organization (org.id is seeded
+// from user.id), but the indirection exists from day one so that adding a
+// second seat later is a join table rather than a migration of every table.
+
+/** What kind of business this account runs. Drives copy and the default view. */
+export const BUSINESS_TYPES = [
+  "LANDLORD",
+  "PROPERTY_MANAGER",
+  "CAR_DEALER",
+  "REAL_ESTATE",
+  "OTHER",
+] as const;
+export type BusinessType = (typeof BUSINESS_TYPES)[number];
+
+/** Which feature sets are switched on. A business type seeds these but does
+ *  not constrain them — a dealership that starts renting enables a module,
+ *  it does not migrate accounts. */
+export const MODULES = [
+  "RENTAL",
+  "VEHICLE_FINANCING",
+  "PROPERTY_FINANCING",
+] as const;
+export type Module = (typeof MODULES)[number];
+
+/** Manual approval gate. New accounts land in `pending` and stay unusable
+ *  until an operator approves them — this product is sold, not free. */
+export const ACCESS_STATUSES = [
+  "pending",
+  "approved",
+  "rejected",
+  "suspended",
+] as const;
+export type AccessStatus = (typeof ACCESS_STATUSES)[number];
+
+/** Default modules for each business type at signup. */
+export const DEFAULT_MODULES: Record<BusinessType, Module[]> = {
+  LANDLORD: ["RENTAL"],
+  PROPERTY_MANAGER: ["RENTAL"],
+  CAR_DEALER: ["VEHICLE_FINANCING"],
+  REAL_ESTATE: ["RENTAL", "PROPERTY_FINANCING"],
+  OTHER: ["RENTAL"],
+};
+
+export const organization = pgTable(
+  "organization",
+  {
+    id: text("id").primaryKey(),
+    name: text("name").notNull(),
+    businessType: text("business_type").notNull().default("LANDLORD"),
+    // Postgres text[]; gates feature surfaces independently of businessType.
+    enabledModules: text("enabled_modules")
+      .array()
+      .notNull()
+      .default(sql`ARRAY['RENTAL']::text[]`),
+    // pending | approved | rejected | suspended
+    accessStatus: text("access_status").notNull().default("pending"),
+    accessNote: text("access_note"),
+    approvedAt: timestamp("approved_at"),
+    approvedBy: text("approved_by"),
+    // Owner-supplied tax data. Captured and displayed, never computed —
+    // see the IVA decision: the operator provides the figures.
+    ivaRate: numeric("iva_rate", { precision: 5, scale: 2 }),
+    taxNote: text("tax_note"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [index("organization_access_status_idx").on(t.accessStatus)]
+);
+
 // ─── Better-Auth tables ────────────────────────────────────────────────────
 
 export const user = pgTable("user", {
@@ -27,6 +99,13 @@ export const user = pgTable("user", {
   email: text("email").notNull().unique(),
   emailVerified: boolean("email_verified").notNull().default(false),
   image: text("image"),
+  // The org this user acts for. Nullable only so Better-Auth can insert the
+  // row before the org exists; the signup action fills it in the same
+  // transaction and every read path treats it as required.
+  organizationId: text("organization_id"),
+  // Grants the /admin approval surface. Not a general role system — there is
+  // exactly one operator today and RBAC would be premature.
+  isOperator: boolean("is_operator").notNull().default(false),
   createdAt: timestamp("created_at").notNull().defaultNow(),
   updatedAt: timestamp("updated_at").notNull().defaultNow(),
 });
@@ -77,11 +156,16 @@ export const tenant = pgTable(
   "tenant",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    ownerId: text("owner_id")
+    orgId: text("org_id")
       .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+      .references(() => organization.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
-    address: text("address").notNull(),
+    // Nullable since 0010. An address is the identity of a rental unit but is
+    // meaningless to a dealership financing a car, where the subject of the
+    // agreement is the vehicle. Requiredness is a business-type rule enforced
+    // at the trust boundary (see `TenantSchema` in tenants/actions.ts), not a
+    // column constraint — because the same column serves both verticals.
+    address: text("address"),
     phone: text("phone"),
     // No DB-level FK to `document` (would create a type-inference cycle
     // between the two tables) — the relationship is enforced in the DAL.
@@ -90,6 +174,53 @@ export const tenant = pgTable(
     rentAmountCentavos: integer("rent_amount_centavos").notNull(),
     // Move-in date; due day is derived via extract(day from rent_since)
     rentSince: date("rent_since").notNull(),
+
+    // ── Payment plan (0010) ────────────────────────────────────────────────
+    // Two ORTHOGONAL axes. A single `plan_type` enum mixing "how often" with
+    // "how long" would force a combinatorial explosion within a year: weekly
+    // perpetual rent and monthly fixed-term financing both exist.
+
+    /** SEMANAL | CATORCENAL | QUINCENAL | MENSUAL | UNICO — see lib/schedule.ts */
+    frequency: text("frequency").notNull().default("MENSUAL"),
+    /** PERPETUO (no end; rentals) | PLAZO_FIJO (N payments; financing) */
+    term: text("term").notNull().default("PERPETUO"),
+    /**
+     * QUINCENAL only: the two calendar days of the month a payment falls due.
+     * A in 1–15, B in 16–31, where 31 means "last day of the month" and is
+     * clamped by `dueDateFor`. Quincenal is 24 payments a year on two fixed
+     * days — NOT 26 payments every 14 days, which is CATORCENAL.
+     */
+    anchorDayA: smallint("anchor_day_a"),
+    anchorDayB: smallint("anchor_day_b"),
+    /** PLAZO_FIJO only: N. Null for PERPETUO — there is no denominator. */
+    paymentCount: integer("payment_count"),
+    /**
+     * What the thing being financed is worth — the vehicle's price, the lot's
+     * price. Not the same as the sum of payments, and the difference between
+     * them IS the cost of the financing, which is the number a buyer actually
+     * wants and the one the app could not previously show at all.
+     */
+    assetValueCentavos: integer("asset_value_centavos"),
+
+    /**
+     * The first obligation's due date. For rentals this equals `rentSince`
+     * (backfilled that way in 0010); for financing the contract date and the
+     * first due date are genuinely different, so they get separate columns
+     * rather than one overloaded one.
+     */
+    firstDueDate: date("first_due_date").notNull(),
+
+    // ── Financing attributes (0010) — captured, never computed ────────────
+    /** CAR_DEALER free text: marca, modelo, año. */
+    vehicleDescription: text("vehicle_description"),
+    /** Enganche, integer centavos. Not part of the schedule. */
+    downPaymentCentavos: integer("down_payment_centavos"),
+    /**
+     * DISPLAY ONLY. v1 is a date generator, not an amortisation engine: this
+     * never generates an installment, a balance or a capital/interest split.
+     * Stored as NUMERIC so no float ever reaches the money path.
+     */
+    annualRatePercent: numeric("annual_rate_percent", { precision: 6, scale: 2 }),
     // Percentage late fee, e.g. "5.00" = 5%
     lateFeePercent: numeric("late_fee_percent", { precision: 5, scale: 2 })
       .notNull()
@@ -98,15 +229,20 @@ export const tenant = pgTable(
     lateFeeGraceDays: smallint("late_fee_grace_days").notNull().default(0),
     active: boolean("active").notNull().default(true),
     archivedAt: timestamp("archived_at"),
-    // Frictionless tenant portal — unique token, valid 30 days
+    // Frictionless customer portal. The link never expires on a clock: a
+    // 48-month financing customer needs it for four years, and a timer just
+    // manufactures support calls. Access ends only when the owner revokes it.
     inviteToken: text("invite_token").unique(),
+    inviteRevokedAt: timestamp("invite_revoked_at"),
+    // DEPRECATED. Kept so historical values survive; no code writes it and
+    // no code reads it for authorization. Revocation is the only gate.
     inviteExpiresAt: timestamp("invite_expires_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (t) => [
-    index("tenant_owner_active_idx").on(t.ownerId, t.active),
-    index("tenant_owner_id_idx").on(t.ownerId, t.id),
+    index("tenant_org_active_idx").on(t.orgId, t.active),
+    index("tenant_org_id_idx").on(t.orgId, t.id),
   ]
 );
 
@@ -119,9 +255,25 @@ export const rentPayment = pgTable(
       // Use restrict so payment history survives tenant soft-delete
       .references(() => tenant.id, { onDelete: "restrict" }),
     // Denormalized for cheap owner-scoped queries (no join needed)
-    ownerId: text("owner_id").notNull(),
-    periodYear: smallint("period_year").notNull(),
-    periodMonth: smallint("period_month").notNull(),
+    orgId: text("org_id").notNull(),
+    /**
+     * The obligation's identity: its 1-based ordinal within the agreement.
+     * (year, month) cannot be the identity once a plan pays weekly — there
+     * are 4–5 obligations in a calendar month.
+     *
+     * Nullable only for the degenerate case where a monthly period precedes
+     * the agreement's first due date (see `monthlyNumero`); every row this
+     * app writes going forward carries one.
+     */
+    numero: integer("numero"),
+    /**
+     * DISPLAY AND ROUTING attributes, not identity. Populated only for
+     * MENSUAL agreements — which is what keeps
+     * /tenants/[id]/payments/[year]/[month], the recibo PDF and the CSV
+     * export working unchanged. Null for every other frequency.
+     */
+    periodYear: smallint("period_year"),
+    periodMonth: smallint("period_month"),
     // Snapshotted at row creation — survives rent/fee changes
     dueDate: date("due_date").notNull(),
     expectedAmountCentavos: integer("expected_amount_centavos").notNull(),
@@ -152,13 +304,25 @@ export const rentPayment = pgTable(
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (t) => [
-    uniqueIndex("rent_payment_unique_period").on(
-      t.tenantId,
-      t.periodYear,
-      t.periodMonth
-    ),
-    index("rent_payment_owner_tenant_idx").on(t.ownerId, t.tenantId),
-    index("rent_payment_owner_paid_idx").on(t.ownerId, t.paidAt),
+    // PARTIAL since 0010. As a total constraint this made a weekly or
+    // fortnightly plan physically impossible to insert — two obligations in
+    // one month collide, and NULL period columns collide with each other in
+    // Postgres only under NULLS NOT DISTINCT, but the column was NOT NULL.
+    // Restricting it to monthly rows preserves today's exact guarantee for
+    // rentals while making non-monthly agreements representable at all.
+    uniqueIndex("rent_payment_unique_period")
+      .on(t.tenantId, t.periodYear, t.periodMonth)
+      .where(sql`${t.periodYear} IS NOT NULL`),
+    // The real constraint: one obligation per ordinal per agreement. This is
+    // what makes generating a 48-row schedule idempotent — a retried batch
+    // hits this and fails instead of double-billing the customer.
+    uniqueIndex("rent_payment_tenant_numero_unique")
+      .on(t.tenantId, t.numero)
+      .where(sql`${t.numero} IS NOT NULL`),
+    index("rent_payment_org_tenant_idx").on(t.orgId, t.tenantId),
+    index("rent_payment_org_paid_idx").on(t.orgId, t.paidAt),
+    // Non-monthly agreements are listed and paged by due date, never by period.
+    index("rent_payment_tenant_due_idx").on(t.tenantId, t.dueDate),
   ]
 );
 
@@ -169,15 +333,15 @@ export const billType = pgTable(
   "bill_type",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    ownerId: text("owner_id")
+    orgId: text("org_id")
       .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+      .references(() => organization.id, { onDelete: "cascade" }),
     name: text("name").notNull(),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (t) => [
-    index("bill_type_owner_idx").on(t.ownerId),
-    uniqueIndex("bill_type_owner_name_unique").on(t.ownerId, t.name),
+    index("bill_type_org_idx").on(t.orgId),
+    uniqueIndex("bill_type_org_name_unique").on(t.orgId, t.name),
   ]
 );
 
@@ -189,7 +353,7 @@ export const bill = pgTable(
     tenantId: uuid("tenant_id")
       .notNull()
       .references(() => tenant.id, { onDelete: "restrict" }),
-    ownerId: text("owner_id").notNull(),
+    orgId: text("org_id").notNull(),
     billTypeId: uuid("bill_type_id")
       .notNull()
       .references(() => billType.id, { onDelete: "restrict" }),
@@ -205,7 +369,7 @@ export const bill = pgTable(
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (t) => [
-    index("bill_owner_tenant_idx").on(t.ownerId, t.tenantId),
+    index("bill_org_tenant_idx").on(t.orgId, t.tenantId),
     index("bill_tenant_period_idx").on(t.tenantId, t.periodYear, t.periodMonth),
   ]
 );
@@ -222,7 +386,7 @@ export const lease = pgTable(
     tenantId: uuid("tenant_id")
       .notNull()
       .references(() => tenant.id, { onDelete: "restrict" }),
-    ownerId: text("owner_id").notNull(),
+    orgId: text("org_id").notNull(),
     startDate: date("start_date").notNull(),
     endDate: date("end_date"),
     monthlyRentCentavos: integer("monthly_rent_centavos").notNull(),
@@ -233,7 +397,7 @@ export const lease = pgTable(
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
-  (t) => [index("lease_owner_tenant_idx").on(t.ownerId, t.tenantId)]
+  (t) => [index("lease_org_tenant_idx").on(t.orgId, t.tenantId)]
 );
 
 // ─── Communication log ─────────────────────────────────────────────────────
@@ -245,14 +409,14 @@ export const communicationLog = pgTable(
     tenantId: uuid("tenant_id")
       .notNull()
       .references(() => tenant.id, { onDelete: "restrict" }),
-    ownerId: text("owner_id").notNull(),
+    orgId: text("org_id").notNull(),
     // call | sms | whatsapp | email | visit | other
     type: text("type").notNull(),
     occurredAt: timestamp("occurred_at").notNull(),
     summary: text("summary").notNull(),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
-  (t) => [index("communication_log_owner_tenant_idx").on(t.ownerId, t.tenantId)]
+  (t) => [index("communication_log_org_tenant_idx").on(t.orgId, t.tenantId)]
 );
 
 // ─── Documents (files stored in the DB — replaces Vercel Blob) ───────────
@@ -261,9 +425,9 @@ export const document = pgTable(
   "document",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    ownerId: text("owner_id")
+    orgId: text("org_id")
       .notNull()
-      .references(() => user.id, { onDelete: "cascade" }),
+      .references(() => organization.id, { onDelete: "cascade" }),
     tenantId: uuid("tenant_id").references(() => tenant.id, { onDelete: "restrict" }),
     // tenant_photo | bill_attachment | lease | amendment | inventory |
     // move_in_inspection | move_out_inspection | communication_attachment | other
@@ -279,7 +443,7 @@ export const document = pgTable(
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (t) => [
-    index("document_owner_tenant_idx").on(t.ownerId, t.tenantId),
+    index("document_org_tenant_idx").on(t.orgId, t.tenantId),
     index("document_related_idx").on(t.relatedType, t.relatedId),
   ]
 );
@@ -292,19 +456,21 @@ export const auditLog = pgTable(
   "audit_log",
   {
     id: uuid("id").primaryKey().defaultRandom(),
-    ownerId: text("owner_id").notNull(),
+    orgId: text("org_id").notNull(),
     actorType: text("actor_type").notNull(), // "owner" | "tenant" | "system"
     actorId: text("actor_id"),
     action: text("action").notNull(), // e.g. "payment.created", "tenant.updated"
     entityType: text("entity_type").notNull(),
-    entityId: uuid("entity_id").notNull(),
+    // text, not uuid: audit rows now reference organizations and users too,
+    // whose ids are Better-Auth strings rather than UUIDs.
+    entityId: text("entity_id").notNull(),
     previousValue: text("previous_value"), // JSON snapshot
     newValue: text("new_value"), // JSON snapshot
     ipAddress: text("ip_address"),
     userAgent: text("user_agent"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
-  (t) => [index("audit_log_owner_entity_idx").on(t.ownerId, t.entityType, t.entityId)]
+  (t) => [index("audit_log_org_entity_idx").on(t.orgId, t.entityType, t.entityId)]
 );
 
 // ─── Receipt numbering ─────────────────────────────────────────────────────
@@ -314,13 +480,15 @@ export const auditLog = pgTable(
 export const receiptCounter = pgTable(
   "receipt_counter",
   {
-    ownerId: text("owner_id").notNull(),
+    orgId: text("org_id").notNull(),
     year: smallint("year").notNull(),
     lastNumber: integer("last_number").notNull().default(0),
   },
-  (t) => [uniqueIndex("receipt_counter_owner_year").on(t.ownerId, t.year)]
+  (t) => [uniqueIndex("receipt_counter_org_year").on(t.orgId, t.year)]
 );
 
+export type Organization = typeof organization.$inferSelect;
+export type NewOrganization = typeof organization.$inferInsert;
 export type User = typeof user.$inferSelect;
 export type Tenant = typeof tenant.$inferSelect;
 export type RentPayment = typeof rentPayment.$inferSelect;
@@ -328,6 +496,50 @@ export type BillType = typeof billType.$inferSelect;
 export type Bill = typeof bill.$inferSelect;
 export type Lease = typeof lease.$inferSelect;
 export type CommunicationLog = typeof communicationLog.$inferSelect;
+// ─── Payment transactions (abonos) ────────────────────────────────────────
+// A rent_payment row is the OBLIGATION; these are the money movements against
+// it. Weekly auto financing is paid in abonos — $500 on Tuesday, $1,000 on
+// Friday — which a single paid_amount/paid_at pair on the obligation cannot
+// express. The obligation keeps a running paid_amount_centavos as a cached
+// total; these rows are the authoritative history behind it.
+
+export const paymentTransaction = pgTable(
+  "payment_transaction",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    paymentId: uuid("payment_id")
+      .notNull()
+      // restrict, like every other child: the money history outlives edits.
+      .references(() => rentPayment.id, { onDelete: "restrict" }),
+    orgId: text("org_id").notNull(),
+    tenantId: uuid("tenant_id").notNull(),
+    amountCentavos: integer("amount_centavos").notNull(),
+    receivedAt: timestamp("received_at").notNull(),
+    // efectivo | transferencia | deposito | otro
+    method: text("method"),
+    reference: text("reference"),
+    note: text("note"),
+    /**
+     * Where this row came from. `migracion` marks history imported from an
+     * operator's paper records: it is excluded from punctuality and period
+     * reports, because importing a year of payments dated exactly on their due
+     * date would otherwise show every customer at 100% on time — including the
+     * one four months behind. This cannot be reconstructed after the fact,
+     * which is why it exists from day one.
+     */
+    source: text("source").notNull().default("captura"),
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+  },
+  (t) => [
+    index("payment_transaction_payment_idx").on(t.paymentId),
+    index("payment_transaction_org_tenant_idx").on(t.orgId, t.tenantId),
+  ]
+);
+
+export type PaymentTransaction = typeof paymentTransaction.$inferSelect;
+export type NewPaymentTransaction = typeof paymentTransaction.$inferInsert;
+
 export type Document = typeof document.$inferSelect;
 export type AuditLog = typeof auditLog.$inferSelect;
 export type NewTenant = typeof tenant.$inferInsert;

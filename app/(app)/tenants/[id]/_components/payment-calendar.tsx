@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useTransition } from "react";
+import { useMemo, useState, useTransition } from "react";
 import Link from "next/link";
 import { unmarkPayment } from "@/app/(app)/tenants/actions";
 import {
@@ -31,6 +31,9 @@ const MONTH_NAMES_ES = [
   "Jul","Ago","Sep","Oct","Nov","Dic",
 ];
 
+/** How many periods to reveal at a time. Mirrors installment-list.tsx. */
+const PAGE = 10;
+
 type CellState = "paid-on-time" | "paid-late" | "unpaid-overdue" | "unpaid-upcoming";
 
 function getCellState(
@@ -47,9 +50,20 @@ function getCellState(
 
 export default function PaymentCalendar({ tenantId, tenant, periods, paymentMap }: Props) {
   const today = todayMX();
+  // A tenant since 2019 has 94 of these. Rendering all of them produced a wall
+  // of cells nobody scrolls to the end of and a lot of DOM to pay for on a
+  // phone. Same PAGE, same button copy and same reset as installment-list.tsx
+  // — one schedule idea should not have two interactions.
+  const [visible, setVisible] = useState(PAGE);
+
+  // Newest first, then take a page. Grouping happens AFTER slicing so a year
+  // heading only exists when that year still has a cell under it.
+  const ordered = useMemo(() => [...periods].reverse(), [periods]);
+  const shown = ordered.slice(0, visible);
+  const remaining = ordered.length - shown.length;
 
   const byYear = new Map<number, Period[]>();
-  for (const p of [...periods].reverse()) {
+  for (const p of shown) {
     if (!byYear.has(p.year)) byYear.set(p.year, []);
     byYear.get(p.year)!.push(p);
   }
@@ -87,6 +101,26 @@ export default function PaymentCalendar({ tenantId, tenant, periods, paymentMap 
           </div>
         </div>
       ))}
+
+      {remaining > 0 && (
+        <button
+          type="button"
+          onClick={() => setVisible((v) => v + PAGE)}
+          className="w-full rounded-lg border border-card-border px-4 py-2.5 text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+        >
+          Ver {Math.min(PAGE, remaining)} pagos más · {remaining} restantes
+        </button>
+      )}
+
+      {visible > PAGE && (
+        <button
+          type="button"
+          onClick={() => setVisible(PAGE)}
+          className="w-full text-xs text-muted-foreground hover:text-foreground transition-colors"
+        >
+          Mostrar menos
+        </button>
+      )}
 
       <div className="flex flex-wrap gap-3 pt-2 text-xs">
         <LegendItem color="legend-dot-paid" label="Pagado a tiempo" />
@@ -130,6 +164,14 @@ const stateIcon: Record<CellState, string> = {
   "paid-late":       "✓",
   "unpaid-overdue":  "!",
   "unpaid-upcoming": "–",
+};
+
+/** What the glyph and the fill colour mean, for anything that cannot see them. */
+const stateLabel: Record<CellState, string> = {
+  "paid-on-time":    "pagado a tiempo",
+  "paid-late":       "pagado con retraso",
+  "unpaid-overdue":  "vencido sin pagar",
+  "unpaid-upcoming": "pendiente",
 };
 
 function CalendarCell({
@@ -177,14 +219,23 @@ function CalendarCell({
   return (
     <>
       <div
-        className={`rounded-xl border flex flex-col overflow-hidden transition-opacity ${stateBg[state]} ${pending ? "opacity-50 pointer-events-none" : ""}`}
+        className={`app-cell flex flex-col overflow-hidden ${stateBg[state]} ${pending ? "opacity-50 pointer-events-none" : ""}`}
       >
+        {/* The month plus a glyph reads as "Ene ✓" to a screen reader, which
+            says nothing about what happened. The colour is not available to it
+            at all, so the state has to be in the name. */}
         <Link
           href={`/tenants/${tenantId}/payments/${period.year}/${period.month}`}
+          aria-label={`${monthLabel} ${period.year}: ${stateLabel[state]}`}
           className="flex flex-col items-center pt-3 pb-2 px-2 hover:opacity-80 transition-opacity"
         >
-          <span className="text-xs font-semibold text-foreground">{monthLabel}</span>
-          <span className="text-xl font-bold mt-0.5">
+          <span
+            aria-hidden="true"
+            className="text-[11px] font-semibold uppercase tracking-wide text-muted-foreground"
+          >
+            {monthLabel}
+          </span>
+          <span aria-hidden="true" className="text-lg font-bold mt-0.5 leading-none">
             {stateIcon[state]}
           </span>
           {showLateFee && (
@@ -200,7 +251,7 @@ function CalendarCell({
               type="button"
               onClick={() => setShowPayModal(true)}
               disabled={pending}
-              className="w-full text-xs font-semibold rounded-md py-1 bg-primary text-white hover:opacity-90 transition-opacity disabled:opacity-50"
+              className="w-full text-xs font-semibold rounded-lg py-1.5 bg-primary text-primary-foreground hover:opacity-90 transition-opacity disabled:opacity-50"
             >
               {pending ? "…" : "Cobrar"}
             </button>
@@ -209,7 +260,7 @@ function CalendarCell({
               type="button"
               onClick={handleUnmark}
               disabled={pending}
-              className="w-full text-xs font-medium rounded-md py-1 bg-foreground/5 text-foreground hover:bg-foreground/10 transition-colors disabled:opacity-50"
+              className="w-full text-xs font-medium rounded-lg py-1.5 bg-foreground/5 text-foreground hover:bg-foreground/10 transition-colors disabled:opacity-50"
             >
               {pending ? "…" : "Revertir"}
             </button>

@@ -1,0 +1,280 @@
+/**
+ * The app's icon set — inline SVG, never emoji.
+ *
+ * Emoji were doing this job before. They render as a different picture on
+ * every operating system (and as a tofu box wherever the font is missing),
+ * they cannot inherit `currentColor`, and a full-colour cartoon car sitting
+ * above a Fraunces heading fights the "ink on paper" identity the rest of the
+ * product spent its budget on.
+ *
+ * Rules for anything added here:
+ *  - 24×24 viewBox, 1.6 stroke, round caps and joins. One drawing weight.
+ *  - `stroke="currentColor"` and no hard-coded fills, so an icon takes the
+ *    colour of the text it sits with and needs no theme awareness.
+ *  - `aria-hidden` by default: an icon beside a visible label is decoration,
+ *    and announcing it twice is worse than not announcing it. Pass a `title`
+ *    only for the rare icon that is the control's entire label.
+ */
+import type { SVGProps } from "react";
+
+type IconProps = Omit<SVGProps<SVGSVGElement>, "children"> & {
+  /** Accessible name. Omit when a visible text label already names the control. */
+  title?: string;
+};
+
+function Icon({ title, className = "h-6 w-6", children, ...rest }: IconProps & { children: React.ReactNode }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={1.6}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      className={className}
+      aria-hidden={title ? undefined : true}
+      role={title ? "img" : undefined}
+      focusable="false"
+      {...rest}
+    >
+      {title ? <title>{title}</title> : null}
+      {children}
+    </svg>
+  );
+}
+
+/* ── Navigation ──────────────────────────────────────────────────────────── */
+
+export function IconHome(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3.5 10.2 12 3.6l8.5 6.6" />
+      <path d="M5.4 9v10.4h13.2V9" />
+      <path d="M9.6 19.4v-5.2h4.8v5.2" />
+    </Icon>
+  );
+}
+
+export function IconPlus(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 5.5v13M5.5 12h13" />
+    </Icon>
+  );
+}
+
+export function IconChart(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 4v15.2a.8.8 0 0 0 .8.8H20" />
+      <path d="M8 16.5v-4.2M12.2 16.5V8M16.4 16.5v-6.4" />
+    </Icon>
+  );
+}
+
+export function IconUser(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="8.2" r="3.6" />
+      <path d="M4.8 20a7.4 7.4 0 0 1 14.4 0" />
+    </Icon>
+  );
+}
+
+/* ── Vertical marks, for empty states ────────────────────────────────────── */
+
+export function IconCar(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3.2 15.4v-2.2l1.9-4.3A2 2 0 0 1 6.9 7.7h10.2a2 2 0 0 1 1.8 1.2l1.9 4.3v2.2" />
+      <path d="M3.2 13.2h17.6" />
+      <path d="M4.6 15.4v2.1M19.4 15.4v2.1" />
+      <circle cx="7.6" cy="15.4" r="1.5" />
+      <circle cx="16.4" cy="15.4" r="1.5" />
+    </Icon>
+  );
+}
+
+export function IconHouseKey(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3.6 10.4 12 4l8.4 6.4" />
+      <path d="M5.5 9.2V20h13V9.2" />
+      <circle cx="12" cy="13.4" r="1.6" />
+      <path d="M12 15v3.2" />
+    </Icon>
+  );
+}
+
+export function IconBuildings(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M3.8 20V8.4l5.6-2.8V20" />
+      <path d="M9.4 11.2 20.2 8v12" />
+      <path d="M6.2 11.2v.01M6.2 14.4v.01M6.2 17.6v.01" />
+      <path d="M13 12.6v.01M13 15.8v.01M16.8 11.6v.01M16.8 14.8v.01" />
+    </Icon>
+  );
+}
+
+/* ── Documents and records ───────────────────────────────────────────────── */
+
+export function IconDocument(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M13.4 3.4H7.2A1.6 1.6 0 0 0 5.6 5v14a1.6 1.6 0 0 0 1.6 1.6h9.6A1.6 1.6 0 0 0 18.4 19V8.4Z" />
+      <path d="M13.4 3.4v5h5" />
+      <path d="M8.8 13h6.4M8.8 16.2h4.2" />
+    </Icon>
+  );
+}
+
+/** A signed document: the page plus a signature stroke. */
+export function IconSignedDocument(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M13.4 3.4H7.2A1.6 1.6 0 0 0 5.6 5v14a1.6 1.6 0 0 0 1.6 1.6h9.6A1.6 1.6 0 0 0 18.4 19v-4" />
+      <path d="M13.4 3.4v5h4.4" />
+      <path d="M8.8 17.2c1.2 0 1.5-2.6 2.5-2.6.8 0 .7 1.7 1.6 1.7.7 0 1-1 1.7-1" />
+      <path d="M8.8 11.4h3.6" />
+    </Icon>
+  );
+}
+
+export function IconReceipt(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M6 3.6h12v17l-2.4-1.4-2.4 1.4-2.4-1.4-2.4 1.4L6 19.2Z" />
+      <path d="M9.2 8.4h5.6M9.2 12.2h5.6" />
+    </Icon>
+  );
+}
+
+export function IconChat(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M20.2 12.4c0 3.7-3.7 6.7-8.2 6.7-.9 0-1.8-.1-2.6-.3L4.4 20.4l1.3-3.5a6.3 6.3 0 0 1-1.9-4.5c0-3.7 3.7-6.7 8.2-6.7s8.2 3 8.2 6.7Z" />
+    </Icon>
+  );
+}
+
+export function IconClock(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="8.4" />
+      <path d="M12 7.4V12l3 1.8" />
+    </Icon>
+  );
+}
+
+export function IconImage(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="3.8" y="5" width="16.4" height="14" rx="2" />
+      <circle cx="9" cy="10" r="1.4" />
+      <path d="m4.6 17 4.2-4.2 3.4 3.4 2.6-2.6 4.6 4.6" />
+    </Icon>
+  );
+}
+
+/* ── Actions ─────────────────────────────────────────────────────────────── */
+
+export function IconUpload(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 16.4V4.8" />
+      <path d="m7.6 9.2 4.4-4.4 4.4 4.4" />
+      <path d="M4.6 15v3.4a1.6 1.6 0 0 0 1.6 1.6h11.6a1.6 1.6 0 0 0 1.6-1.6V15" />
+    </Icon>
+  );
+}
+
+export function IconDownload(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M12 4.8v11.6" />
+      <path d="m7.6 12 4.4 4.4 4.4-4.4" />
+      <path d="M4.6 15v3.4a1.6 1.6 0 0 0 1.6 1.6h11.6a1.6 1.6 0 0 0 1.6-1.6V15" />
+    </Icon>
+  );
+}
+
+export function IconSearch(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="10.8" cy="10.8" r="6.2" />
+      <path d="m15.4 15.4 4.2 4.2" />
+    </Icon>
+  );
+}
+
+export function IconSend(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M20.2 3.8 3.6 10.4l6.4 2.6 2.6 6.4Z" />
+      <path d="M20.2 3.8 10 13" />
+    </Icon>
+  );
+}
+
+export function IconClose(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="m6.6 6.6 10.8 10.8M17.4 6.6 6.6 17.4" />
+    </Icon>
+  );
+}
+
+export function IconPrinter(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M7 9V4.2h10V9" />
+      <path d="M7 17.4H5.4A1.6 1.6 0 0 1 3.8 15.8v-4.4A1.6 1.6 0 0 1 5.4 9.8h13.2a1.6 1.6 0 0 1 1.6 1.6v4.4a1.6 1.6 0 0 1-1.6 1.6H17" />
+      <path d="M7 14.4h10v5.4H7Z" />
+    </Icon>
+  );
+}
+
+export function IconArchive(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="3.6" y="4.6" width="16.8" height="4" rx="1.2" />
+      <path d="M5.4 8.6v9.2a1.6 1.6 0 0 0 1.6 1.6h10a1.6 1.6 0 0 0 1.6-1.6V8.6" />
+      <path d="M10 12.4h4" />
+    </Icon>
+  );
+}
+
+export function IconArrowLeft(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M19 12H5" />
+      <path d="m10.4 6.6-5.4 5.4 5.4 5.4" />
+    </Icon>
+  );
+}
+
+/**
+ * The mark for a business type's empty state. Kept next to the icons rather
+ * than in lib/verticals.ts so that adding a vertical never drags a React
+ * import into a module the server actions also load.
+ */
+export function VerticalMark({
+  businessType,
+  className,
+}: {
+  businessType: string;
+  className?: string;
+}) {
+  switch (businessType) {
+    case "CAR_DEALER":
+      return <IconCar className={className} />;
+    case "LANDLORD":
+    case "PROPERTY_MANAGER":
+      return <IconHouseKey className={className} />;
+    case "REAL_ESTATE":
+      return <IconBuildings className={className} />;
+    default:
+      return <IconDocument className={className} />;
+  }
+}

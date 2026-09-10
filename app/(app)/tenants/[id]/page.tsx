@@ -2,16 +2,21 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import Image from "next/image";
 import { Suspense } from "react";
-import { requireSession } from "@/lib/session";
-import { dal } from "@/lib/dal";
+import { requireApprovedSession } from "@/lib/session";
+import { copyFor } from "@/lib/verticals";
+import { dalFor } from "@/lib/dal";
 import PaymentCalendar from "./_components/payment-calendar";
+import InstallmentList from "./_components/installment-list";
 import RecibosTab from "./_components/recibos-tab";
 import LeaseTab from "./_components/lease-tab";
+import type { LeaseDocument } from "./_components/lease-tab";
 import CommunicationsTab from "./_components/communications-tab";
+import type { CommunicationAttachment } from "./_components/communications-tab";
 import TimelineTab from "./_components/timeline-tab";
 import ArchiveButton from "./_components/archive-button";
 import InviteLink from "./_components/invite-link";
 import ReminderButton from "./_components/reminder-button";
+import { IconDownload } from "@/app/_components/icons";
 import {
   allPeriodsFrom,
   formatMXN,
@@ -29,13 +34,17 @@ type Props = {
 export default async function TenantDetailPage({ params, searchParams }: Props) {
   const { id } = await params;
   const { tab = "pagos" } = await searchParams;
-  const { user } = await requireSession();
-  const scoped = dal(user.id);
+  const session = await requireApprovedSession();
+  const copy = copyFor(session.org.businessType);
+  const scoped = dalFor(session);
 
   const [tenant, payments, bills, billTypes, leases, tenantDocuments, communications, timeline] =
     await Promise.all([
       scoped.tenants.get(id),
-      scoped.payments.forTenant(id),
+      // Every obligation, not just the monthly ones: a fixed-term plan's rows
+      // carry null period columns and `forTenant` filters them out. The
+      // month-keyed map below simply skips rows without a period.
+      scoped.payments.allForTenant(id),
       scoped.bills.forTenant(id),
       scoped.billTypes.list(),
       scoped.leases.forTenant(id),
@@ -46,11 +55,30 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
   const LEASE_CATEGORIES = new Set([
     "lease", "amendment", "inventory", "move_in_inspection", "move_out_inspection",
   ]);
-  const leaseDocuments = tenantDocuments.filter((d) => LEASE_CATEGORIES.has(d.category));
-  const documentsByCommunication: Record<string, typeof tenantDocuments> = {};
+  /**
+   * `documents.forTenant` is a bare `SELECT *`, so each row carries the file's
+   * bytes in `content`. Passing those rows to a client component serialises
+   * every attachment — a signed contract may be 15 MB — into this page's RSC
+   * payload, which the browser then downloads whether or not anyone opens a
+   * file. React was already warning about it ("Only plain objects can be
+   * passed to Client Components … Uint8Array"). Narrow to metadata here; the
+   * bytes stay on the server and travel only via /api/documents/[id].
+   *
+   * The real fix is a projection in the DAL so the bytes are never read at
+   * all — see the handoff note; that file is not mine to change.
+   */
+  const leaseDocuments: LeaseDocument[] = tenantDocuments
+    .filter((d) => LEASE_CATEGORIES.has(d.category))
+    .map(({ id, category, filename, mimeType }) => ({ id, category, filename, mimeType }));
+
+  const documentsByCommunication: Record<string, CommunicationAttachment[]> = {};
   for (const d of tenantDocuments) {
     if (d.relatedType !== "communicationLog" || !d.relatedId) continue;
-    (documentsByCommunication[d.relatedId] ??= []).push(d);
+    (documentsByCommunication[d.relatedId] ??= []).push({
+      id: d.id,
+      filename: d.filename,
+      mimeType: d.mimeType,
+    });
   }
   const documentsById = new Map(tenantDocuments.map((d) => [d.id, d]));
 
@@ -58,22 +86,44 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
 
   const paymentMap = new Map<string, RentPayment>();
   for (const p of payments) {
+    if (p.periodYear === null || p.periodMonth === null) continue;
     paymentMap.set(`${p.periodYear}-${p.periodMonth}`, p);
   }
 
   const periods = allPeriodsFrom(tenant.rentSince);
 
-  const outstandingCentavos = periods.reduce((sum, { year, month }) => {
-    const p = paymentMap.get(`${year}-${month}`);
-    if (p?.paidAt) return sum;
-    return sum + (p?.expectedAmountCentavos ?? tenant.rentAmountCentavos);
-  }, 0);
+  /**
+   * What the customer still owes.
+   *
+   * A fixed-term plan already has every obligation on disk, so the balance is
+   * simply the unsettled ones — walking calendar months instead would count a
+   * weekly plan's month as a single payment and report a fraction of the real
+   * figure. Perpetual rent keeps the month walk, because its obligations are
+   * materialised lazily and a month with no row still represents money owed.
+   */
+  const outstandingCentavos = tenant.paymentCount
+    ? payments.reduce(
+        (sum, p) =>
+          p.paidAt
+            ? sum
+            : sum + p.expectedAmountCentavos - (p.paidAmountCentavos ?? 0),
+        0
+      )
+    : periods.reduce((sum, { year, month }) => {
+        const p = paymentMap.get(`${year}-${month}`);
+        if (p?.paidAt) return sum;
+        return sum + (p?.expectedAmountCentavos ?? tenant.rentAmountCentavos);
+      }, 0);
 
   return (
     <div className="space-y-8 max-w-4xl mx-auto">
-      {/* Profile header */}
-      <div className="bg-card border border-card-border rounded-xl p-6 flex flex-col sm:flex-row gap-6">
-        <div className="relative w-24 h-24 rounded-full overflow-hidden bg-muted flex-shrink-0 border border-card-border self-center sm:self-start">
+      {/* Profile header.
+          The avatar used to be centred on its own row above a 3xl name and a
+          wrapped bank of five buttons, which cost the entire first viewport on
+          a phone before a single figure appeared. Identity and money now share
+          the fold; the actions sit under them. */}
+      <div className="app-card p-4 sm:p-6 flex flex-row sm:gap-6 gap-4">
+        <div className="relative w-16 h-16 sm:w-24 sm:h-24 rounded-full overflow-hidden bg-muted flex-shrink-0 border border-card-border self-start">
           {tenant.photoDocumentId ? (
             <Image
               src={`/api/documents/${tenant.photoDocumentId}`}
@@ -87,54 +137,37 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
               sizes="96px"
             />
           ) : (
-            <div className="w-full h-full flex items-center justify-center text-3xl font-bold text-muted-foreground">
+            <div className="w-full h-full flex items-center justify-center text-2xl sm:text-3xl font-bold text-muted-foreground">
               {tenant.name.charAt(0).toUpperCase()}
             </div>
           )}
         </div>
 
-        <div className="flex-1 space-y-3">
-          <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-3 sm:gap-4">
-            <div>
-              <h1 className="text-2xl font-bold text-foreground">{tenant.name}</h1>
-              <p className="text-sm text-muted-foreground">{tenant.address}</p>
-              {tenant.phone && (
-                <a
-                  href={`tel:${tenant.phone}`}
-                  className="text-xs text-primary hover:underline mt-0.5 inline-block"
-                >
-                  {formatPhone(tenant.phone)}
-                </a>
-              )}
-            </div>
-            <div className="flex items-center gap-1.5 sm:gap-2 flex-wrap">
-              <ReminderButton tenantId={id} hasPhone={!!tenant.phone} />
+        <div className="min-w-0 flex-1 space-y-4">
+          <div>
+            <h1 className="app-title text-2xl sm:text-3xl text-foreground">{tenant.name}</h1>
+            <p className="text-sm text-muted-foreground">{tenant.address}</p>
+            {tenant.phone && (
               <a
-                href={`/tenants/${id}/export`}
-                className="text-xs sm:text-sm border border-card-border rounded-lg px-2.5 sm:px-3 py-1 sm:py-1.5 text-foreground hover:bg-muted transition-colors"
+                href={`tel:${tenant.phone}`}
+                // inline-flex + items-center, because the 44px touch floor
+                // gives this link a box taller than its text: as inline-block
+                // the digits sat at the top of it and the empty remainder read
+                // as a layout gap.
+                className="mt-1 -ml-1 px-1 inline-flex items-center rounded-lg text-sm text-primary hover:underline tnum"
               >
-                ⬇ Expediente
+                {formatPhone(tenant.phone)}
               </a>
-              <a
-                href={`/tenants/${id}/export-csv`}
-                className="text-xs sm:text-sm border border-card-border rounded-lg px-2.5 sm:px-3 py-1 sm:py-1.5 text-foreground hover:bg-muted transition-colors"
-              >
-                ⬇ CSV
-              </a>
-              <Link
-                href={`/tenants/${id}/edit`}
-                className="text-xs sm:text-sm border border-card-border rounded-lg px-2.5 sm:px-3 py-1 sm:py-1.5 text-foreground hover:bg-muted transition-colors"
-              >
-                Editar
-              </Link>
-              <ArchiveButton tenantId={id} />
-            </div>
+            )}
           </div>
 
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-4">
-            <Stat label="Renta mensual" value={formatMXN(tenant.rentAmountCentavos)} />
+            {/* `copy.amountLabel`, not a hard-coded "Renta mensual": a car
+                dealership's figure is a "Pago", and the literal string was
+                telling a dealer their financing instalment was rent. */}
+            <Stat label={copy.amountLabel} value={formatMXN(tenant.rentAmountCentavos)} />
             <Stat
-              label="Inquilino desde"
+              label={copy.tenureLabel}
               value={formatES(parseISO(tenant.rentSince), "d MMM yyyy")}
             />
             <Stat
@@ -150,7 +183,7 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
               }
             />
             <Stat
-              label="Saldo pendiente"
+              label={copy.plan.balanceLabel}
               value={formatMXN(outstandingCentavos)}
               highlight={outstandingCentavos > 0}
             />
@@ -158,16 +191,44 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
         </div>
       </div>
 
+      {/* Actions. Below the identity and the figures, because on a phone those
+          are what the operator opened the screen to read. */}
+      <div className="flex items-center gap-2 flex-wrap -mt-4">
+        <ReminderButton tenantId={id} hasPhone={!!tenant.phone} />
+        <a
+          href={`/tenants/${id}/export`}
+          className="inline-flex items-center gap-1.5 text-sm border border-card-border rounded-lg px-3 py-2 text-foreground hover:bg-muted transition-colors"
+        >
+          <IconDownload className="h-4 w-4" />
+          Expediente
+        </a>
+        <a
+          href={`/tenants/${id}/export-csv`}
+          className="inline-flex items-center gap-1.5 text-sm border border-card-border rounded-lg px-3 py-2 text-foreground hover:bg-muted transition-colors"
+        >
+          <IconDownload className="h-4 w-4" />
+          CSV
+        </a>
+        <Link
+          href={`/tenants/${id}/edit`}
+          className="inline-flex items-center text-sm border border-card-border rounded-lg px-3 py-2 text-foreground hover:bg-muted transition-colors"
+        >
+          Editar
+        </Link>
+        <ArchiveButton tenantId={id} />
+      </div>
+
       {/* Invite link */}
       <InviteLink
         tenantId={id}
         currentToken={tenant.inviteToken ?? null}
-        expiresAt={tenant.inviteExpiresAt ? new Date(tenant.inviteExpiresAt) : null}
+        revokedAt={tenant.inviteRevokedAt ? new Date(tenant.inviteRevokedAt) : null}
+        copy={copy}
       />
 
       {/* Tabs */}
       <div>
-        <div className="flex overflow-x-auto no-scrollbar -mx-4 px-4 sm:mx-0 sm:px-0 border-b border-card-border mb-6">
+        <div id="tenant-tabstrip" className="app-tabs -mx-4 px-4 sm:mx-0 sm:px-0 mb-6">
           <TabLink href={`/tenants/${id}?tab=pagos`} active={tab === "pagos"}>
             Historial de pagos
           </TabLink>
@@ -195,7 +256,28 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
           </TabLink>
         </div>
 
-        {tab === "pagos" && (
+        {/* Five tabs do not fit on a phone, so the strip scrolls — and landing
+            on ?tab=cronologia put the active tab entirely off-screen, leaving
+            no indication of where you were. Centring it costs one synchronous
+            inline script (the same technique as public-scripts.tsx): it runs
+            during parse, before first paint, sets scrollLeft only, and touches
+            no attribute React will later compare. A client component for this
+            would ship a bundle to every customer detail page. */}
+        <script
+          dangerouslySetInnerHTML={{
+            __html:
+              `(function(){try{var s=document.getElementById("tenant-tabstrip");` +
+              `if(!s)return;var a=s.querySelector('[aria-current="page"]');if(!a)return;` +
+              `s.scrollLeft=Math.max(0,a.offsetLeft-(s.clientWidth-a.offsetWidth)/2);}catch(e){}})();`,
+          }}
+        />
+
+        {/* A fixed-term plan gets the installment list: a month grid cannot
+            hold the two-to-five obligations a weekly plan puts in one month.
+            Perpetual rent keeps the calendar, which suits it better. */}
+        {tab === "pagos" && tenant.paymentCount ? (
+          <InstallmentList tenant={tenant} payments={payments} />
+        ) : tab === "pagos" ? (
           <Suspense fallback={<div className="text-sm text-muted-foreground">Cargando…</div>}>
             <PaymentCalendar
               tenantId={id}
@@ -204,7 +286,7 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
               paymentMap={Object.fromEntries(paymentMap)}
             />
           </Suspense>
-        )}
+        ) : null}
 
         {tab === "recibos" && (
           <RecibosTab
@@ -253,7 +335,7 @@ function Stat({
   return (
     <div className="space-y-0.5">
       <p className="text-xs text-muted-foreground">{label}</p>
-      <p className={`text-sm font-semibold ${highlight ? "text-destructive" : "text-foreground"}`}>
+      <p className={`text-sm font-semibold tnum ${highlight ? "text-destructive" : "text-foreground"}`}>
         {value}
       </p>
     </div>
@@ -272,11 +354,8 @@ function TabLink({
   return (
     <Link
       href={href}
-      className={`flex-shrink-0 whitespace-nowrap px-3 sm:px-4 py-2.5 text-sm font-medium border-b-2 -mb-px transition-colors ${
-        active
-          ? "border-primary text-primary"
-          : "border-transparent text-muted-foreground hover:text-foreground"
-      }`}
+      className="app-tab"
+      aria-current={active ? "page" : undefined}
     >
       {children}
     </Link>

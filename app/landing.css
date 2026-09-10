@@ -1,0 +1,834 @@
+/* ═══════════════════════════════════════════════════════════════════════════
+   RentMind — public face ("El libro de cuentas")
+
+   Scope: the landing page, /login, /signup and /pendiente. Everything here is
+   namespaced under `.mk` so it can never leak into the authenticated app.
+
+   This file DEPENDS ON app/globals.css and never edits it. It consumes the
+   semantic tokens defined there (--bg, --surface, --fg, --brand-solid,
+   --elev-*, --t-*-…) and adds only what the marketing surface needs on top:
+   a display typeface, a ruled-paper substrate, an ink band, an elevation
+   language with lift, and a small motion vocabulary.
+
+   Art direction — the product's own metaphor, taken literally. "Tinta sobre
+   papel" is an accounting book: warm paper ruled with faint lines, a serif
+   for the things that carry weight, navy ink for the things that carry
+   authority, and figures that line up in columns because money must.
+
+   Layer order: scope tokens → type → substrate → surfaces → controls →
+                ledger artefacts → sections → motion → auth
+   ═══════════════════════════════════════════════════════════════════════════ */
+
+/* ── 1. Scope tokens ─────────────────────────────────────────────────────── */
+
+.mk {
+  /* Repair --font-sans inside this subtree. globals.css defines it as
+     `var(--font-inter), …`, but nothing in the tree ever defines
+     --font-inter, which makes the whole declaration invalid at computed-value
+     time and drops the app to the browser's default face. next/font stamps
+     --font-inter on this element, so the token resolves here. See the handoff
+     note — the fix for the rest of the app belongs in the root layout. */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system,
+               "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-display: var(--font-fraunces), Georgia, "Times New Roman", serif;
+
+  /* Rhythm */
+  --mk-gutter: clamp(1.25rem, 4vw, 2.5rem);
+  --mk-measure: 78rem;
+  --mk-section: clamp(4.5rem, 9vw, 8rem);
+
+  /* Substrate */
+  --mk-rule: color-mix(in oklab, var(--fg) 8%, transparent);
+  --mk-rule-strong: color-mix(in oklab, var(--brand-solid) 22%, transparent);
+  --mk-bloom: color-mix(in oklab, var(--brand-solid) 20%, transparent);
+  --mk-hairline: color-mix(in oklab, var(--fg) 12%, transparent);
+
+  /* The ink band. Deliberately dark in BOTH themes — it is the page's one
+     inversion, the moment the paper turns over. In dark mode it sits a step
+     *above* the page ground so the band still reads as a distinct plane. */
+  --mk-ink-bg: #0F1429;
+  --mk-ink-bg-2: #171F42;
+  --mk-ink-fg: #F4F5F9;
+  --mk-ink-fg-muted: #A9B4D6;
+  --mk-ink-accent: #A3B4EE;
+  --mk-ink-line: color-mix(in oklab, #A3B4EE 22%, transparent);
+
+  /* Lift — depth that responds. globals gives us the shadows; this is the
+     travel that makes them mean something. */
+  --mk-lift: -3px;
+
+  font-family: var(--font-sans);
+  color: var(--fg);
+  font-size: 1rem;
+  line-height: 1.55;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+.mk-container {
+  width: 100%;
+  max-width: var(--mk-measure);
+  margin-inline: auto;
+  padding-inline: var(--mk-gutter);
+}
+
+/* ── 2. Type ─────────────────────────────────────────────────────────────── */
+
+.mk-display,
+.mk-h2,
+.mk-h3,
+.mk-serif {
+  font-family: var(--font-display);
+  font-optical-sizing: auto;
+  font-weight: 600;
+  letter-spacing: -0.022em;
+  color: var(--fg);
+  text-wrap: balance;
+}
+
+.mk-display {
+  font-size: clamp(2.55rem, 6.1vw, 4.5rem);
+  line-height: 1.03;
+  letter-spacing: -0.03em;
+}
+.mk-h2 {
+  font-size: clamp(1.9rem, 3.7vw, 2.9rem);
+  line-height: 1.1;
+}
+.mk-h3 {
+  font-size: clamp(1.15rem, 1.7vw, 1.4rem);
+  line-height: 1.25;
+  letter-spacing: -0.015em;
+}
+
+.mk-eyebrow {
+  font-family: var(--font-sans);
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: 0.13em;
+  text-transform: uppercase;
+  color: var(--brand-text);
+}
+
+.mk-lead {
+  font-size: clamp(1.05rem, 1.35vw, 1.2rem);
+  line-height: 1.62;
+  color: var(--fg-secondary);
+  text-wrap: pretty;
+}
+.mk-body { color: var(--fg-secondary); text-wrap: pretty; }
+.mk-fine { font-size: 0.8125rem; line-height: 1.5; color: var(--fg-muted); }
+
+/* Figures line up. Every peso amount, every installment counter. */
+.mk-num {
+  font-variant-numeric: tabular-nums;
+  font-feature-settings: "tnum" 1, "cv05" 1;
+  letter-spacing: -0.01em;
+}
+
+/* ── 3. Substrate — ruled paper ──────────────────────────────────────────── */
+
+/* The page's ground. A ledger's horizontal rules plus the single vertical
+   margin rule you find down the left of accounting paper, both faded out so
+   they read as texture rather than as a grid you have to obey. */
+.mk-rules {
+  position: relative;
+  isolation: isolate;
+}
+.mk-rules::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background-image: repeating-linear-gradient(
+    to bottom,
+    var(--mk-rule) 0 1px,
+    transparent 1px 34px
+  );
+  -webkit-mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 62%, transparent);
+  mask-image: linear-gradient(to bottom, transparent, #000 12%, #000 62%, transparent);
+  pointer-events: none;
+}
+
+/* The navy bloom behind the hero artefact — the only soft light on the page. */
+.mk-bloom-wrap { position: relative; isolation: isolate; }
+.mk-bloom-wrap::before {
+  content: "";
+  position: absolute;
+  z-index: -1;
+  inset: -18% -6% auto -6%;
+  aspect-ratio: 1.6;
+  background: radial-gradient(60% 60% at 62% 38%, var(--mk-bloom), transparent 72%);
+  filter: blur(18px);
+  pointer-events: none;
+}
+
+.mk-hr {
+  border: 0;
+  border-top: 1px solid var(--mk-hairline);
+}
+
+/* ── 4. Surfaces ─────────────────────────────────────────────────────────── */
+
+.mk-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-xl);
+  box-shadow: var(--elev-2), var(--inner-hi);
+}
+
+/* Cards that respond. Travel is small; the shadow does the talking. */
+.mk-lift {
+  transition:
+    transform var(--dur-3) var(--ease-out),
+    box-shadow var(--dur-3) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out);
+}
+@media (hover: hover) {
+  .mk-lift:hover {
+    transform: translateY(var(--mk-lift));
+    box-shadow: var(--elev-3), var(--inner-hi);
+    border-color: var(--brand-tint-line);
+  }
+}
+.mk-lift:focus-within {
+  box-shadow: var(--elev-3), var(--inner-hi);
+  border-color: var(--brand-tint-line);
+}
+
+/* The hero artefact sits highest. */
+.mk-raised { box-shadow: var(--elev-4), var(--inner-hi); }
+
+/* Chips — small status tokens, driven by globals' data-tone layer. */
+.mk-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  padding: 0.1875rem 0.5rem;
+  border-radius: 999px;
+  border: 1px solid var(--tone-line, var(--line));
+  background: var(--tone-bg, var(--surface-2));
+  color: var(--tone-fg, var(--fg-muted));
+  font-size: 0.6875rem;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+}
+.mk-chip__dot {
+  width: 0.375rem;
+  height: 0.375rem;
+  border-radius: 999px;
+  background: var(--tone-solid, var(--fg-muted));
+  flex: none;
+}
+
+.mk-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.4375rem 0.875rem 0.4375rem 0.6875rem;
+  border-radius: 999px;
+  border: 1px solid var(--brand-tint-line);
+  background: var(--brand-tint);
+  color: var(--brand-text);
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+}
+
+/* ── 5. Controls ─────────────────────────────────────────────────────────── */
+
+.mk-btn {
+  --_bg: var(--surface);
+  --_fg: var(--fg);
+  --_line: var(--line-input);
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 0.5rem;
+  min-height: 2.875rem;
+  padding: 0 1.25rem;
+  border: 1px solid var(--_line);
+  border-radius: var(--radius-lg);
+  background: var(--_bg);
+  color: var(--_fg);
+  font-family: var(--font-sans);
+  font-size: 0.9375rem;
+  font-weight: 600;
+  letter-spacing: -0.005em;
+  text-decoration: none;
+  cursor: pointer;
+  transition:
+    transform var(--dur-1) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out),
+    background-color var(--dur-2) var(--ease-out),
+    border-color var(--dur-2) var(--ease-out);
+}
+.mk-btn:active { transform: translateY(1px); }
+
+.mk-btn--primary {
+  --_bg: var(--brand-solid);
+  --_fg: var(--brand-on-solid);
+  --_line: var(--brand-solid);
+  box-shadow: var(--elev-2);
+}
+@media (hover: hover) {
+  .mk-btn--primary:hover {
+    --_bg: var(--brand-solid-hover);
+    --_line: var(--brand-solid-hover);
+    box-shadow: var(--elev-3);
+  }
+}
+.mk-btn--primary:active { box-shadow: var(--elev-1); }
+
+@media (hover: hover) {
+  .mk-btn--quiet:hover { background: var(--surface-2); border-color: var(--line-strong); }
+}
+
+.mk-btn--lg { min-height: 3.125rem; padding-inline: 1.5rem; font-size: 1rem; }
+.mk-btn--block { width: 100%; }
+
+/* A hero's two calls to action. Left as `flex-wrap`, they land on a phone as
+   two differently-sized buttons stacked flush left, which reads as a wrapping
+   accident rather than a choice. Below 30rem they become one full-width
+   column; above it the row is unchanged. */
+.mk-cta-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+@media (max-width: 29.99rem) {
+  .mk-cta-row { flex-direction: column; align-items: stretch; }
+  .mk-cta-row > .mk-btn { width: 100%; }
+}
+
+/* On the ink band the controls have to invert without losing their 3:1 edge. */
+.mk-on-ink .mk-btn--primary {
+  --_bg: #FFFFFF;
+  --_fg: #171F42;
+  --_line: #FFFFFF;
+}
+@media (hover: hover) {
+  .mk-on-ink .mk-btn--primary:hover { --_bg: #E7EAF6; --_line: #E7EAF6; }
+}
+.mk-on-ink .mk-btn--quiet {
+  --_bg: transparent;
+  --_fg: var(--mk-ink-fg);
+  --_line: var(--mk-ink-line);
+}
+@media (hover: hover) {
+  .mk-on-ink .mk-btn--quiet:hover {
+    background: color-mix(in oklab, #FFFFFF 8%, transparent);
+    border-color: color-mix(in oklab, #FFFFFF 40%, transparent);
+  }
+}
+
+/* Text link with an underline that draws in rather than blinking on. */
+.mk-link {
+  color: var(--brand-text);
+  font-weight: 600;
+  text-decoration: none;
+  background-image: linear-gradient(currentColor, currentColor);
+  background-size: 0% 1px;
+  background-position: 0 100%;
+  background-repeat: no-repeat;
+  transition: background-size var(--dur-2) var(--ease-out);
+}
+@media (hover: hover) { .mk-link:hover { background-size: 100% 1px; } }
+.mk-link:focus-visible { background-size: 100% 1px; }
+
+.mk-navlink {
+  display: inline-flex;
+  align-items: center;
+  min-height: 2.5rem;
+  padding-inline: 0.75rem;
+  border-radius: var(--radius-md);
+  color: var(--fg-secondary);
+  font-size: 0.9375rem;
+  font-weight: 500;
+  text-decoration: none;
+  transition: color var(--dur-2) var(--ease-out), background-color var(--dur-2) var(--ease-out);
+}
+@media (hover: hover) {
+  .mk-navlink:hover { color: var(--fg); background: var(--surface-2); }
+}
+
+/* Tailwind emits its utilities inside `@layer utilities`; every rule in this
+   file is unlayered, and unlayered CSS beats ANY layered rule regardless of
+   specificity. Two header links carried `hidden md:inline-flex` and showed at
+   every width because of it. Anything in this file that needs to hide at a
+   breakpoint has to say so here — a Tailwind display utility cannot win
+   against a `.mk-*` rule. */
+.mk-navlink--wide { display: none; }
+@media (min-width: 48rem) {
+  .mk-navlink--wide { display: inline-flex; }
+}
+
+
+/* ── 6. Header ───────────────────────────────────────────────────────────── */
+
+.mk-header {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  background: color-mix(in oklab, var(--bg) 72%, transparent);
+  border-bottom: 1px solid transparent;
+  transition:
+    background-color var(--dur-3) var(--ease-out),
+    border-color var(--dur-3) var(--ease-out),
+    box-shadow var(--dur-3) var(--ease-out);
+}
+@supports (backdrop-filter: blur(1px)) {
+  .mk-header { backdrop-filter: blur(14px) saturate(1.5); }
+}
+.mk-header[data-stuck="true"] {
+  background: color-mix(in oklab, var(--bg) 88%, transparent);
+  border-bottom-color: var(--mk-hairline);
+  box-shadow: 0 1px 0 0 color-mix(in oklab, var(--fg) 4%, transparent);
+}
+.mk-header__inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1rem;
+  min-height: 4.25rem;
+  transition: min-height var(--dur-3) var(--ease-out);
+}
+.mk-header[data-stuck="true"] .mk-header__inner { min-height: 3.5rem; }
+
+/* ── 7. Ledger artefacts ─────────────────────────────────────────────────── */
+/* Everything below is drawn in markup rather than screenshotted: it stays
+   truthful when the app changes, stays sharp at any DPI, reads to a screen
+   reader, and re-colours itself with the theme. */
+
+.mk-ledger {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-2xl);
+  overflow: hidden;
+}
+.mk-ledger__head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+  padding: 0.875rem 1.125rem;
+  background: linear-gradient(
+    to bottom,
+    color-mix(in oklab, var(--brand-solid) 6%, var(--surface)),
+    var(--surface)
+  );
+  border-bottom: 1px solid var(--line);
+}
+.mk-ledger__row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 0.25rem 1rem;
+  align-items: center;
+  padding: 0.875rem 1.125rem;
+  border-bottom: 1px solid var(--mk-hairline);
+  transition: background-color var(--dur-2) var(--ease-out);
+}
+.mk-ledger__row:last-child { border-bottom: 0; }
+@media (hover: hover) {
+  .mk-ledger__row:hover { background: color-mix(in oklab, var(--brand-solid) 4%, transparent); }
+}
+
+/* The customer glyph — initial in a tinted square, per vertical. */
+.mk-glyph {
+  display: grid;
+  place-items: center;
+  width: 2.25rem;
+  height: 2.25rem;
+  flex: none;
+  border-radius: var(--radius-md);
+  border: 1px solid var(--tone-line, var(--line));
+  background: var(--tone-bg, var(--surface-2));
+  color: var(--tone-fg, var(--fg-muted));
+}
+
+/* The schedule strip. Cell size is driven by how many there are, which is the
+   whole point of the section: a 12-month rent plan and a 120-payment property
+   plan are the same product and obviously not the same shape. */
+.mk-sched {
+  display: grid;
+  grid-template-columns: repeat(var(--cols, 12), minmax(0, 1fr));
+  gap: var(--cell-gap, 4px);
+}
+.mk-cell {
+  aspect-ratio: 1;
+  border-radius: var(--cell-radius, 4px);
+  border: 1px solid var(--tone-line, var(--line));
+  background: var(--tone-bg, var(--surface-2));
+  min-width: 0;
+}
+.mk-cell--paid { background: var(--tone-solid, var(--t-success-solid)); border-color: var(--tone-solid); }
+.mk-cell--next {
+  background: var(--surface);
+  border-color: var(--brand-solid);
+  box-shadow: inset 0 0 0 1px var(--brand-solid);
+}
+
+/* Progress rail — one honest bar, not a donut. */
+.mk-rail {
+  height: 0.375rem;
+  border-radius: 999px;
+  background: var(--surface-inset);
+  border: 1px solid var(--mk-hairline);
+  overflow: hidden;
+}
+.mk-rail__fill {
+  height: 100%;
+  border-radius: 999px;
+  background: linear-gradient(90deg, var(--brand-solid), color-mix(in oklab, var(--brand-solid) 65%, #FFFFFF));
+  transform-origin: left center;
+}
+
+/* The portal card. Offset, tilted a degree and a bit, like a sheet left on a
+   desk — the one place the page admits it is made of paper. Straightens on
+   hover, which is the whole joke. */
+.mk-portal-card {
+  --mk-tilt: -1.4deg;
+  transform: rotate(var(--mk-tilt));
+  transform-origin: 20% 80%;
+  transition: transform var(--dur-3) var(--ease-out), box-shadow var(--dur-3) var(--ease-out);
+}
+@media (hover: hover) {
+  .mk-portal-card:hover { --mk-tilt: 0deg; box-shadow: var(--elev-4); }
+}
+
+/* Phone — a device shape without a fake browser chrome. */
+.mk-phone {
+  width: 100%;
+  max-width: 17.5rem;
+  border-radius: 2rem;
+  padding: 0.5rem;
+  background: linear-gradient(160deg, #2A3358, #0D1223);
+  box-shadow: var(--elev-4), inset 0 1px 0 0 rgb(255 255 255 / .14);
+}
+.mk-phone__screen {
+  border-radius: 1.6rem;
+  background: var(--paper-50);
+  color: var(--paper-900);
+  overflow: hidden;
+}
+
+/* ── 8. Sections ─────────────────────────────────────────────────────────── */
+
+.mk-section { padding-block: var(--mk-section); }
+
+/* Full-bleed ink band. The page turns over once, on purpose, and everything
+   inside it is quiet so the inversion does the work. */
+.mk-ink {
+  background:
+    radial-gradient(120% 90% at 15% 0%, var(--mk-ink-bg-2), transparent 60%),
+    var(--mk-ink-bg);
+  color: var(--mk-ink-fg);
+}
+.mk-on-ink { color: var(--mk-ink-fg); }
+.mk-on-ink .mk-display,
+.mk-on-ink .mk-h2,
+.mk-on-ink .mk-h3 { color: var(--mk-ink-fg); }
+.mk-on-ink .mk-lead,
+.mk-on-ink .mk-body { color: var(--mk-ink-fg-muted); }
+.mk-on-ink .mk-fine { color: var(--mk-ink-fg-muted); }
+.mk-on-ink .mk-eyebrow { color: var(--mk-ink-accent); }
+.mk-on-ink .mk-hr { border-top-color: var(--mk-ink-line); }
+.mk-on-ink .mk-link { color: var(--mk-ink-accent); }
+.mk-on-ink :where(a, button):focus-visible { outline-color: #C7D2FA; }
+/* The brand asset has a light-on-dark variant; force it inside the band
+   regardless of theme. Both files are already in the tree. */
+/* Numbered steps joined by a rule, the way a ledger joins entries. */
+.mk-step__num {
+  display: grid;
+  place-items: center;
+  width: 2.5rem;
+  height: 2.5rem;
+  flex: none;
+  border-radius: 999px;
+  background: var(--brand-solid);
+  color: var(--brand-on-solid);
+  font-family: var(--font-display);
+  font-size: 1.0625rem;
+  font-weight: 600;
+  box-shadow: var(--elev-2);
+}
+
+/* ── 9. Tabs (verticals switcher) ────────────────────────────────────────── */
+
+.mk-tabs {
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.25rem;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface-2);
+  box-shadow: var(--inner-hi);
+}
+.mk-tab {
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  padding: 0.5rem 0.875rem;
+  /* 38px was below the comfortable one-handed minimum, and this rule is
+     unlayered so it was also overriding the app-wide 44px touch floor. */
+  min-height: 2.75rem;
+  background: transparent;
+  color: var(--fg-muted);
+  font-family: var(--font-sans);
+  font-size: 0.875rem;
+  font-weight: 600;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-2) var(--ease-out),
+    color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out);
+}
+@media (hover: hover) { .mk-tab:hover { color: var(--fg); } }
+/* The three vertical tabs total ~466px. On any phone that overflowed the
+   container and the strip was clipped flush against the viewport edge — it
+   scrolled, but a pill sliced off at the screen edge reads as a rendering
+   fault, not as "there is more this way". Below 30rem they wrap into two rows
+   instead: everything visible, nothing to discover, targets unchanged. */
+@media (max-width: 29.99rem) {
+  .mk-tabs {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: center;
+    border-radius: var(--radius-2xl);
+  }
+  .mk-tab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    flex: 1 1 auto;
+  }
+}
+
+.mk-tab[aria-selected="true"] {
+  background: var(--surface);
+  color: var(--fg);
+  box-shadow: var(--elev-2);
+}
+
+/* ── 10. Motion ──────────────────────────────────────────────────────────── */
+/* Rules:
+   1. Nothing is hidden unless JS is present AND the user has not asked for
+      reduced motion. The hidden state lives behind `.mk-js` (stamped by an
+      inline script before first paint) inside a no-preference query, so a
+      no-JS or reduced-motion visitor gets the finished page immediately.
+   2. The hero uses opacity+translate, never clip, so the LCP text paints on
+      the first frame of its animation instead of being clipped out of the
+      measurement.
+   3. Scroll reveals are reserved for two things: a heading being written, and
+      a schedule filling in. Everything else just appears. */
+
+@keyframes mk-rise {
+  from { opacity: 0; transform: translate3d(0, 14px, 0); }
+  to   { opacity: 1; transform: none; }
+}
+@keyframes mk-rise-card {
+  from { opacity: 0; transform: translate3d(0, 26px, 0) scale(.985); }
+  to   { opacity: 1; transform: none; }
+}
+/* Ink drawn across the page, left to right. */
+@keyframes mk-write {
+  from { clip-path: inset(-0.32em 100% -0.42em 0); }
+  to   { clip-path: inset(-0.32em -0.16em -0.42em 0); }
+}
+/* A payment being stamped into the record. */
+@keyframes mk-stamp {
+  0%   { opacity: 0; transform: scale(.5); }
+  60%  { opacity: 1; transform: scale(1.06); }
+  100% { opacity: 1; transform: scale(1); }
+}
+@keyframes mk-fill {
+  from { transform: scaleX(0); }
+  to   { transform: scaleX(1); }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  /* Hero — an orchestrated load, not five things fading at once. */
+  .mk-js .mk-enter {
+    animation: mk-rise .62s var(--ease-out) both;
+    animation-delay: calc(var(--d, 0) * 1ms);
+  }
+  .mk-js .mk-enter-card {
+    animation: mk-rise-card .8s var(--ease-out) both;
+    animation-delay: calc(var(--d, 0) * 1ms);
+  }
+
+  /* Scroll reveal. `pending` is only ever set by the server, and only ever
+     *means* anything while `.mk-js` is present. The two artefacts that have
+     their own choreography opt out of the generic rise. */
+  /* `.mk-write` is excluded here for the same reason `.mk-sched` and
+     `.mk-rail__fill` are: it animates itself in below and owns its own
+     hidden state. Without the exclusion this selector (0,4,0) outranks
+     `.mk-js .mk-write[data-reveal="pending"]` (0,3,0), opacity:0 wins, and
+     five section headings never become visible at all. */
+  .mk-js [data-reveal="pending"]:not(.mk-sched):not(.mk-rail__fill):not(.mk-write) { opacity: 0; }
+  .mk-js [data-reveal="in"]:not(.mk-sched):not(.mk-rail__fill):not(.mk-write) {
+    animation: mk-rise .7s var(--ease-out) both;
+    animation-delay: calc(var(--d, 0) * 1ms);
+  }
+
+  /* A heading writes itself, like a line of ink drawn across the page.
+     Reserved for section titles — this is the page's one signature move. */
+  .mk-js .mk-write[data-reveal="pending"] {
+    opacity: 1;
+    clip-path: inset(-0.32em 100% -0.42em 0);
+  }
+  .mk-js .mk-write[data-reveal="in"] {
+    opacity: 1;
+    animation: mk-write .85s var(--ease-out) both;
+    animation-delay: calc(var(--d, 0) * 1ms);
+  }
+
+  /* The schedule stamps itself in, cell by cell, in payment order — motion
+     that says "we keep the record" rather than motion that says "look at me".
+     `--replay` re-runs it every time a tab panel is shown, because the whole
+     point of that section is comparing one plan's shape against another's. */
+  .mk-js .mk-sched[data-reveal="pending"] .mk-cell { opacity: 0; }
+  .mk-js .mk-sched[data-reveal="in"] .mk-cell,
+  .mk-js .mk-sched--replay .mk-cell {
+    animation: mk-stamp .34s var(--ease-out) both;
+    animation-delay: calc(var(--i, 0) * 11ms);
+  }
+
+  .mk-js .mk-rail__fill[data-reveal="pending"] { transform: scaleX(0); }
+  .mk-js .mk-rail__fill[data-reveal="in"] {
+    animation: mk-fill .9s var(--ease-out) both;
+  }
+}
+
+/* ── 11. Auth surfaces ───────────────────────────────────────────────────── */
+/* Same art direction, one third the volume. Login/signup/pendiente are the
+   first impression too — but they are a task, so the page gets out of the way. */
+
+.mk-auth {
+  display: grid;
+  min-height: 100dvh;
+  grid-template-columns: 1fr;
+}
+@media (min-width: 64rem) {
+  .mk-auth { grid-template-columns: minmax(0, 1fr) minmax(0, 26rem); }
+  .mk-auth--wide { grid-template-columns: minmax(0, 1fr) minmax(0, 34rem); }
+  .mk-auth__aside { display: flex; }
+}
+.mk-auth__aside { display: none; }
+.mk-auth__panel {
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  padding: clamp(1.5rem, 5vw, 3rem) var(--mk-gutter);
+  background: var(--bg);
+}
+
+.mk-field { display: flex; flex-direction: column; gap: 0.375rem; }
+.mk-label {
+  font-size: 0.8125rem;
+  font-weight: 600;
+  letter-spacing: 0.005em;
+  color: var(--fg-secondary);
+}
+.mk-input {
+  width: 100%;
+  min-height: 2.875rem;
+  padding: 0 0.875rem;
+  border: 1px solid var(--line-input);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  color: var(--fg);
+  font-family: var(--font-sans);
+  font-size: 1rem; /* 16px — anything smaller makes iOS Safari zoom on focus. */
+  transition:
+    border-color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out),
+    background-color var(--dur-2) var(--ease-out);
+}
+.mk-input:hover { border-color: var(--line-strong); }
+.mk-input:focus {
+  border-color: var(--brand-solid);
+  box-shadow: 0 0 0 3px color-mix(in oklab, var(--brand-solid) 18%, transparent);
+}
+
+/* Account-type picker: a real radio in a real label. The card is the target,
+   the radio still owns the state, and it submits with scripting off. */
+.mk-radio {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.75rem;
+  align-items: start;
+  padding: 0.875rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-2) var(--ease-out),
+    background-color var(--dur-2) var(--ease-out),
+    box-shadow var(--dur-2) var(--ease-out);
+}
+@media (hover: hover) { .mk-radio:hover { border-color: var(--line-strong); background: var(--bg-elevated); } }
+.mk-radio:has(:checked) {
+  border-color: var(--brand-solid);
+  background: var(--brand-tint);
+  box-shadow: inset 0 0 0 1px var(--brand-solid);
+}
+.mk-radio:has(:focus-visible) { outline: 2px solid var(--ring); outline-offset: 2px; }
+.mk-radio input { accent-color: var(--brand-solid); margin-top: 0.1875rem; width: 1rem; height: 1rem; }
+
+.mk-alert {
+  display: flex;
+  gap: 0.625rem;
+  padding: 0.75rem 0.875rem;
+  border-radius: var(--radius-lg);
+  border: 1px solid var(--tone-line);
+  background: var(--tone-bg);
+  color: var(--tone-fg);
+  font-size: 0.875rem;
+  line-height: 1.5;
+}
+
+/* ── 12. Guards ──────────────────────────────────────────────────────────── */
+
+/* Wide artefacts scroll inside themselves; the body never scrolls sideways. */
+.mk-scroll-x {
+  overflow-x: auto;
+  overscroll-behavior-x: contain;
+  scrollbar-width: thin;
+}
+.mk, .mk * { min-width: 0; }
+
+/* The one dark section (the customer-portal showcase) inverts the selection:
+   navy-on-navy would be as invisible there as the pale tint was on paper. */
+.mk-on-ink ::selection {
+  background-color: #E7EAF6;
+  color: #171F42;
+}
+
+/* ── Anchor navigation ───────────────────────────────────────────────────── */
+/* "Para quién" and "Cómo funciona" jump within the page. Two things make that
+   feel intentional rather than abrupt:
+
+   1. smooth scrolling, so the reader keeps their bearings instead of being
+      teleported and having to work out where they landed; and
+   2. scroll-margin on the targets, because the header is sticky — without it
+      the section heading lands underneath the header and the reader arrives
+      looking at the middle of the section.
+
+   The global reduced-motion block already forces `scroll-behavior: auto`, so
+   anyone who asked for less motion still gets an instant jump. */
+
+html:has(.mk) {
+  scroll-behavior: smooth;
+}
+
+.mk [id] {
+  /* Header height plus a little breathing room above the heading. */
+  scroll-margin-top: 5.5rem;
+}

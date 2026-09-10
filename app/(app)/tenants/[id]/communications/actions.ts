@@ -1,8 +1,8 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { requireSession } from "@/lib/session";
-import { dal } from "@/lib/dal";
+import { requireApprovedSession } from "@/lib/session";
+import { dalFor } from "@/lib/dal";
 import { checkMagicBytes } from "@/lib/uploads";
 import { recordAudit } from "@/lib/audit";
 import { fromZonedTime } from "date-fns-tz";
@@ -11,20 +11,14 @@ import { TIMEZONE } from "@/lib/dates";
 const ALLOWED_ATTACHMENT_TYPES = ["application/pdf", "image/jpeg", "image/png", "image/webp"];
 const VALID_TYPES = new Set(["call", "sms", "whatsapp", "email", "visit", "other"]);
 
-// See app/(app)/tenants/actions.ts for why this delegates to
-// requireSession() (redirects to /login) instead of throwing.
-async function getOwner() {
-  const { user } = await requireSession();
-  return user;
-}
 
 export async function createCommunication(
   tenantId: string,
   _prev: unknown,
   formData: FormData
 ): Promise<{ error?: string }> {
-  const owner = await getOwner();
-  const scoped = dal(owner.id);
+  const session = await requireApprovedSession();
+  const scoped = dalFor(session);
 
   const t = await scoped.tenants.get(tenantId);
   if (!t) return { error: "Inquilino no encontrado" };
@@ -67,14 +61,14 @@ export async function createCommunication(
       mimeType: file.type,
       sizeBytes: buffer.byteLength,
       content: buffer,
-      uploadedBy: owner.id,
+      uploadedBy: session.user.id,
     });
   }
 
   await recordAudit({
-    ownerId: owner.id,
+    orgId: session.orgId,
     actorType: "owner",
-    actorId: owner.id,
+    actorId: session.user.id,
     action: "communication.created",
     entityType: "communicationLog",
     entityId: created.id,
@@ -89,17 +83,17 @@ export async function deleteCommunication(
   tenantId: string,
   id: string
 ): Promise<{ error?: string }> {
-  const owner = await getOwner();
-  const scoped = dal(owner.id);
+  const session = await requireApprovedSession();
+  const scoped = dalFor(session);
 
   const existing = await scoped.communications.get(id);
   if (!existing) return { error: "Registro no encontrado" };
 
   await scoped.communications.delete(id);
   await recordAudit({
-    ownerId: owner.id,
+    orgId: session.orgId,
     actorType: "owner",
-    actorId: owner.id,
+    actorId: session.user.id,
     action: "communication.deleted",
     entityType: "communicationLog",
     entityId: id,

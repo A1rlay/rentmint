@@ -9,7 +9,7 @@ import { db, auditLog } from "@/lib/db";
 type ActorType = "owner" | "tenant" | "system";
 
 export async function recordAudit(params: {
-  ownerId: string;
+  orgId: string;
   actorType: ActorType;
   actorId?: string;
   action: string;
@@ -23,7 +23,7 @@ export async function recordAudit(params: {
   const userAgent = hdrs.get("user-agent") || null;
 
   await db.insert(auditLog).values({
-    ownerId: params.ownerId,
+    orgId: params.orgId,
     actorType: params.actorType,
     actorId: params.actorId ?? null,
     action: params.action,

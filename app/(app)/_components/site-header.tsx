@@ -2,10 +2,15 @@
 
 import Link from "next/link";
 import Logo from "@/app/_components/logo";
-import ThemeToggle from "./theme-toggle";
 import { useScrollVisibility } from "@/lib/use-scroll-visibility";
 
-export default function SiteHeader({ userName }: { userName: string }) {
+export default function SiteHeader({
+  userName,
+  isOperator = false,
+}: {
+  userName: string;
+  isOperator?: boolean;
+}) {
   const visible = useScrollVisibility();
 
   return (
@@ -17,14 +22,29 @@ export default function SiteHeader({ userName }: { userName: string }) {
       <Link href="/dashboard" className="flex items-center">
         <Logo className="h-11 w-auto" />
       </Link>
-      <div className="flex items-center gap-2">
-        <ThemeToggle />
+      <div className="flex items-center gap-1">
+        {isOperator && (
+          <Link
+            href="/admin/cuentas"
+            className="inline-flex items-center rounded-lg px-3 min-h-11 text-sm font-medium text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
+          >
+            Cuentas
+          </Link>
+        )}
+        {/* The tap target is the 44px square; the navy disc inside it is only
+            the visual. Sizing the <a> itself to the disc gave a 32px-wide
+            target on the one control every screen shows. */}
         <Link
           href="/settings"
-          title={userName}
-          className="w-8 h-8 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold hover:opacity-90 transition-opacity select-none"
+          aria-label={`Cuenta de ${userName}`}
+          className="w-11 h-11 flex items-center justify-center rounded-full hover:bg-muted transition-colors"
         >
-          {userName.charAt(0).toUpperCase()}
+          <span
+            aria-hidden="true"
+            className="w-9 h-9 rounded-full bg-primary text-primary-foreground flex items-center justify-center text-sm font-bold select-none"
+          >
+            {userName.charAt(0).toUpperCase()}
+          </span>
         </Link>
       </div>
     </header>

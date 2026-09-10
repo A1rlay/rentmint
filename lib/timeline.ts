@@ -1,4 +1,5 @@
 import type { AuditLog } from "@/lib/db";
+import { formatMXN } from "@/lib/dates";
 
 const MONTH_NAMES_ES = [
   "enero", "febrero", "marzo", "abril", "mayo", "junio",
@@ -87,6 +88,50 @@ export function describeAuditEntry(entry: AuditLog): TimelineEntry {
       icon = "💬"; label = "Comunicación registrada"; break;
     case "communication.deleted":
       icon = "🗑️"; label = "Comunicación eliminada"; break;
+
+    // ── Portal link ────────────────────────────────────────────────────────
+    case "tenant.inviteCreated":
+      icon = "🔗"; label = "Se generó el enlace del cliente"; break;
+    case "tenant.inviteRegenerated":
+      icon = "🔗"; label = "Se generó un enlace nuevo (el anterior dejó de funcionar)"; break;
+    case "tenant.inviteRevoked":
+      icon = "🚫"; label = "Se revocó el enlace del cliente"; break;
+
+    // ── Abonos ─────────────────────────────────────────────────────────────
+    case "payment.abono": {
+      const amount = next?.amountCentavos;
+      const settled = next?.settled === true;
+      const amountLabel =
+        typeof amount === "number" ? ` de ${formatMXN(amount)}` : "";
+      icon = settled ? "💰" : "🧾";
+      label = settled
+        ? `Abono${amountLabel} — pago liquidado`
+        : `Abono${amountLabel} registrado`;
+      break;
+    }
+
+    // ── Account lifecycle ──────────────────────────────────────────────────
+    case "organization.created":
+      icon = "🏢"; label = "Cuenta creada"; break;
+    case "organization.approved":
+      icon = "✅"; label = "Cuenta activada"; break;
+    case "organization.rejected":
+      icon = "🚫"; label = "Solicitud de cuenta rechazada"; break;
+    case "organization.suspended":
+      icon = "⛔"; label = "Cuenta suspendida"; break;
+    case "organization.pending":
+      icon = "⏳"; label = "Cuenta puesta en revisión"; break;
+  }
+
+  // A raw action code is a bug, not a label. `entry.action` is a machine
+  // identifier like "payment.abono" and must never reach a person; if a new
+  // action ships without a case above, degrade to something readable and
+  // leave a breadcrumb in the server log rather than printing the code.
+  if (label === entry.action) {
+    if (process.env.NODE_ENV !== "production") {
+      console.warn(`[timeline] no Spanish label for audit action "${entry.action}"`);
+    }
+    label = "Actividad registrada";
   }
 
   return { id: entry.id, createdAt: new Date(entry.createdAt), icon, label, actor };
