@@ -40,10 +40,13 @@ export default function PaymentDetailList({
   items,
   token,
   tenantId,
+  ownerName,
 }: {
   items: PaymentDetailItem[];
   token: string;
   tenantId: string;
+  /** The business the customer pays — named instead of "el propietario". */
+  ownerName: string;
 }) {
   const [shown, setShown] = useState(PAGE_SIZE);
   const visible = items.slice(0, shown);
@@ -127,6 +130,7 @@ export default function PaymentDetailList({
 
             {item.isPaid && (
               <AcknowledgmentSection
+                ownerName={ownerName}
                 token={token}
                 year={item.year}
                 month={item.month}
@@ -155,6 +159,7 @@ export default function PaymentDetailList({
 }
 
 function AcknowledgmentSection({
+  ownerName,
   token,
   year,
   month,
@@ -162,6 +167,7 @@ function AcknowledgmentSection({
   acknowledgedByName,
   acknowledgmentVerifiedAt,
 }: {
+  ownerName: string;
   token: string;
   year: number;
   month: number;
@@ -176,7 +182,7 @@ function AcknowledgmentSection({
   if (acknowledgedAt && acknowledgmentVerifiedAt) {
     return (
       <p className="mt-2 pt-2 border-t border-card-border text-xs text-muted-foreground">
-        ✓ {acknowledgedByName} confirmó haber pagado, verificado por el propietario el{" "}
+        ✓ {acknowledgedByName} confirmó haber pagado; {ownerName} lo verificó el{" "}
         {formatES(new Date(acknowledgmentVerifiedAt), "d MMM yyyy")}
       </p>
     );
@@ -186,7 +192,7 @@ function AcknowledgmentSection({
     return (
       <p className="mt-2 pt-2 border-t border-card-border text-xs text-muted-foreground">
         {acknowledgedByName} confirmó haber pagado el {formatES(new Date(acknowledgedAt), "d MMM yyyy")} ·{" "}
-        <span className="portal-text-yellow">pendiente de verificación por el propietario</span>
+        <span className="portal-text-yellow">falta que {ownerName} lo verifique</span>
       </p>
     );
   }
@@ -194,7 +200,7 @@ function AcknowledgmentSection({
   if (state.ok) {
     return (
       <p className="mt-2 pt-2 border-t border-card-border text-xs portal-text-green">
-        ✓ Confirmación enviada, gracias.
+        ✓ Confirmación enviada. {ownerName} la revisará.
       </p>
     );
   }
@@ -215,17 +221,23 @@ function AcknowledgmentSection({
 
   return (
     <form action={formAction} className="mt-2 pt-2 border-t border-card-border space-y-2">
-      {state.error && <p className="text-xs text-destructive">{state.error}</p>}
+      {state.error && (
+        <p role="alert" className="text-xs text-destructive">
+          {state.error}
+        </p>
+      )}
       <input
         name="name"
         type="text"
         required
+        aria-label="Tu nombre completo"
         placeholder="Tu nombre completo"
         className="w-full rounded-lg border border-card-border bg-background px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-primary"
       />
       <textarea
         name="comment"
         rows={2}
+        aria-label="Comentario (opcional)"
         placeholder="Comentario (opcional)"
         className="w-full rounded-lg border border-card-border bg-background px-3 py-1.5 text-xs focus:outline-none focus:ring-2 focus:ring-primary"
       />
@@ -234,7 +246,7 @@ function AcknowledgmentSection({
         disabled={pending}
         className="rounded-lg bg-primary text-white px-3 py-1.5 text-xs font-semibold hover:opacity-90 transition-opacity disabled:opacity-50"
       >
-        {pending ? "Enviando…" : "Confirmar"}
+        {pending ? "Enviando…" : "Enviar confirmación"}
       </button>
     </form>
   );

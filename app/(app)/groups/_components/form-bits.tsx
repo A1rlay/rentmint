@@ -1,4 +1,4 @@
-import { counterState } from "./board-format";
+import { counterState, plural } from "./board-format";
 
 /** The server's message, next to the form that caused it. */
 export function FormError({ id, message }: { id?: string; message: string | null }) {
@@ -31,8 +31,9 @@ export function CharCounter({ id, value, max }: { id: string; value: string; max
     >
       <span aria-hidden="true">
         {state.text}
-        {state.level === "near" && " · casi al límite"}
-        {state.level === "full" && " · límite alcanzado"}
+        {state.level === "near" &&
+          ` · ${plural(state.remaining, "queda", "quedan")} ${state.remaining}`}
+        {state.level === "full" && " · ya no cabe más texto"}
       </span>
       <span className="sr-only">{state.spoken}</span>
     </p>

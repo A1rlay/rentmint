@@ -246,8 +246,9 @@ function DocumentsSection({
 
   async function handleDelete(documentId: string, filename: string) {
     const ok = await confirm({
-      message: `¿Eliminar “${filename}”? Esta acción no se puede deshacer.`,
-      confirmLabel: "Eliminar",
+      title: "¿Eliminar este documento?",
+      message: `Se borra «${filename}» de este registro y de su portal. No se puede recuperar.`,
+      confirmLabel: "Eliminar documento",
       destructive: true,
     });
     if (!ok) return;
@@ -268,7 +269,7 @@ function DocumentsSection({
 
       {documents.length === 0 ? (
         <p className="text-sm text-muted-foreground">
-          Todavía no hay ningún archivo adjunto.
+          Aún no hay archivos. Los que adjuntes aquí también se ven en su portal.
         </p>
       ) : (
         <ul className="space-y-2">
@@ -674,9 +675,10 @@ function TerminateButton({ tenantId, leaseId }: { tenantId: string; leaseId: str
 
   async function handleClick() {
     const ok = await confirm({
+      title: "¿Marcar este contrato como terminado?",
       message:
-        "¿Marcar este contrato como terminado? Esta acción no se puede deshacer.",
-      confirmLabel: "Marcar terminado",
+        "Quedará como terminado en su historial y en su portal. No se puede volver a dejar vigente; para seguir, tendrías que registrar un contrato nuevo.",
+      confirmLabel: "Marcar como terminado",
       destructive: true,
     });
     if (!ok) return;

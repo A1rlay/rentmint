@@ -205,18 +205,25 @@ function CalendarCell({
 
   async function handleUnmark() {
     const ok = await confirm({
-      message: `¿Revertir el pago de ${monthLabel} ${period.year}?`,
-      confirmLabel: "Revertir",
+      title: `¿Revertir el pago de ${monthLabel} ${period.year}?`,
+      message: payment?.receiptNumber
+        ? // The server refuses this one; say so before asking, not after.
+          `Este mes ya tiene el recibo ${payment.receiptNumber}, y un pago con recibo no se puede revertir. Si continúas, no cambiará nada.`
+        : "El mes volverá a quedar como pendiente y se borrarán la fecha y el monto cobrado que registraste. Si después emites un recibo para este mes, ya no podrás revertirlo.",
+      confirmLabel: "Revertir pago",
       destructive: true,
     });
     if (!ok) return;
     startTransition(async () => {
       const res = await unmarkPayment(tenantId, period.year, period.month);
       if (!res.ok) {
-        toast(res.error ?? "No se pudo revertir el pago", "error");
+        toast(
+          res.error ?? "No pudimos revertir el pago. Actualiza la página e inténtalo de nuevo.",
+          "error"
+        );
         return;
       }
-      toast(`Pago de ${monthLabel} revertido`, "info");
+      toast(`Pago de ${monthLabel} ${period.year} revertido: el mes volvió a pendiente.`, "info");
     });
   }
 
@@ -283,7 +290,7 @@ function CalendarCell({
           onClose={() => setShowPayModal(false)}
           onPaid={() => {
             setShowPayModal(false);
-            toast(`Pago de ${monthLabel} ${period.year} registrado ✓`);
+            toast(`Pago de ${monthLabel} ${period.year} registrado`);
           }}
         />
       )}

@@ -17,10 +17,10 @@ import type { RentPayment } from "@/lib/db";
 import PaymentDetailList from "./_components/payment-detail-list";
 import type { PaymentDetailItem } from "./_components/payment-detail-list";
 import DocumentViewButton from "./_components/document-view-button";
-import { IconDocument, IconMegaphone, IconReceipt } from "@/app/_components/icons";
+import { IconDocument, IconReceipt } from "@/app/_components/icons";
 import type { PortalData } from "@/lib/dal";
 import AnnouncementContent from "@/app/(app)/groups/_components/announcement-content";
-import { splitBoard } from "@/app/(app)/groups/_components/board-format";
+import { RECENT_DAYS, isRecent } from "@/app/(app)/groups/_components/board-format";
 
 const LEASE_CATEGORY_LABELS: Record<string, string> = {
   lease: "Contrato firmado",
@@ -148,7 +148,8 @@ export default async function PortalPage({ params }: Props) {
       {/* Header */}
       <div className="bg-card border-b border-card-border px-6 py-4 flex items-center justify-between">
         <Logo className="h-9 w-auto" />
-        <span className="text-sm text-muted-foreground">Portal del inquilino</span>
+        {/* Not "del inquilino": the reader may be buying a car on credit. */}
+        <span className="text-sm text-muted-foreground">Tu portal de pagos</span>
       </div>
 
       <div className="max-w-2xl mx-auto px-4 py-8 space-y-6">
@@ -179,7 +180,7 @@ export default async function PortalPage({ params }: Props) {
             <p className="text-lg font-bold text-foreground">{tenant.name}</p>
             <p className="text-sm text-muted-foreground">{tenant.address}</p>
             <p className="text-xs text-muted-foreground mt-0.5">
-              Propietario: {tenant.ownerName}
+              Tu cuenta con {tenant.ownerName}
             </p>
           </div>
         </div>
@@ -200,10 +201,10 @@ export default async function PortalPage({ params }: Props) {
                 </p>
               )}
               {!nextDueDate && (
-                <p className="text-sm portal-text-green mt-0.5">¡Todo al corriente!</p>
+                <p className="text-sm portal-text-green mt-0.5">Estás al corriente</p>
               )}
             </div>
-            <div className={`text-3xl px-4 py-2 rounded-xl border font-bold ${c.badge}`}>
+            <div aria-hidden="true" className={`text-3xl px-4 py-2 rounded-xl border font-bold ${c.badge}`}>
               {color === "red" ? "!" : color === "yellow" ? "~" : "✓"}
             </div>
           </div>
@@ -236,6 +237,7 @@ export default async function PortalPage({ params }: Props) {
             an announcement would never be seen. Renders nothing for a customer
             without a group. */}
         <PortalAnnouncements
+          ownerName={tenant.ownerName}
           group={data.group}
           announcements={data.announcements}
           hasMore={data.announcementsHasMore}
@@ -553,7 +555,12 @@ export default async function PortalPage({ params }: Props) {
           return (
             <div className="app-card p-5">
               <h2 className="app-title text-base text-foreground mb-3">Detalle de pagos</h2>
-              <PaymentDetailList items={detailItems} token={token} tenantId={tenant.id} />
+              <PaymentDetailList
+                items={detailItems}
+                token={token}
+                tenantId={tenant.id}
+                ownerName={tenant.ownerName}
+              />
             </div>
           );
         })()}
@@ -564,7 +571,10 @@ export default async function PortalPage({ params }: Props) {
           {!currentLease ? (
             <div className="text-center py-8 text-muted-foreground">
               <IconDocument className="h-8 w-8 mx-auto mb-2" />
-              <p className="text-sm">Sin contrato registrado</p>
+              <p className="text-sm">
+                Aún no hay un contrato cargado aquí. Si necesitas una copia, pídesela a{" "}
+                {tenant.ownerName}.
+              </p>
             </div>
           ) : (
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
@@ -615,7 +625,10 @@ export default async function PortalPage({ params }: Props) {
           {bills.length === 0 ? (
             <div className="text-center py-8 text-muted-foreground">
               <IconReceipt className="h-8 w-8 mx-auto mb-2" />
-              <p className="text-sm">Sin recibos registrados</p>
+              <p className="text-sm">
+                Aquí aparecerán tus recibos de agua, luz u otros servicios cuando{" "}
+                {tenant.ownerName} los cargue.
+              </p>
             </div>
           ) : (
             Array.from(billsByType.entries()).map(([typeName, typeBills]) => (
@@ -680,7 +693,8 @@ export default async function PortalPage({ params }: Props) {
         </div>
 
         <p className="text-center text-xs text-muted-foreground pb-4">
-          Este enlace es exclusivo para ti · RentMind
+          Este enlace es personal: quien lo tenga puede ver esta información, así que no lo
+          reenvíes. · RentMind
         </p>
       </div>
     </div>
@@ -689,35 +703,53 @@ export default async function PortalPage({ params }: Props) {
 
 /** Announcements shown before the customer has to ask for the rest. */
 const PORTAL_AVISOS_VISIBLE = 3;
+/** Ceiling on what stays open when recent avisos are pulled out of the fold. */
+const PORTAL_AVISOS_OPEN_MAX = 6;
 
 /**
- * The customer's view of their group's board. Four states, decided by the
+ * The customer's view of their group's avisos. Four states, decided by the
  * three portal fields and nothing else (contract §6):
  *
  *   no group                → nothing at all (not an empty state)
- *   group, load failed      → an error message — never "no hay avisos"
- *   group, loaded, none     → empty state
+ *   group, load failed      → a message that it failed — never "no hay avisos"
+ *   group, loaded, none     → one quiet line (there is nothing for them to do)
  *   group, loaded, some     → the list, in the order given (pinned first)
  *
- * Read-only: there is no reply and no "seen" state. Only the first few are
- * open; the rest sit behind a native <details>, as the payment history does,
- * so a busy board cannot push the payments off the screen.
+ * Who is reading: someone on a phone who opened a WhatsApp link to see what
+ * they owe. So the section answers, in this order, who is speaking (the
+ * business name the portal already carries), to whom (the whole group — it is
+ * not a private message), when, and what is new. There is no reply and no
+ * "seen" state, so "new" means published in the last few days (`isRecent`).
+ *
+ * Only the first few are open; the rest sit behind a native <details>, as
+ * the payment history does, so a busy group cannot push the payments off the
+ * screen. A recent aviso is never left behind that fold: with three old
+ * pinned ones above it, it would be the one thing the customer came back for
+ * and the one thing hidden.
  */
 function PortalAnnouncements({
   group,
   announcements,
   hasMore,
   failed,
+  ownerName,
 }: {
   group: PortalData["group"];
   announcements: PortalData["announcements"];
   hasMore: boolean;
   failed: boolean;
+  ownerName: string;
 }) {
   if (!group) return null;
 
-  const { shown, rest } = splitBoard(announcements, PORTAL_AVISOS_VISIBLE);
-  const renderItem = (a: PortalData["announcements"][number]) => {
+  const items = announcements.map((a) => ({ ...a, fresh: isRecent(a.createdAt) }));
+  const open = (a: (typeof items)[number], i: number) =>
+    i < PORTAL_AVISOS_VISIBLE || (a.fresh && i < PORTAL_AVISOS_OPEN_MAX);
+  const shown = items.filter(open);
+  const rest = items.filter((a, i) => !open(a, i));
+  const freshCount = items.filter((a) => a.fresh).length;
+
+  const renderItem = (a: (typeof items)[number]) => {
     const headingId = `aviso-${a.id}`;
     return (
       <li key={a.id} className="py-4 first:pt-0 last:pb-0">
@@ -729,50 +761,73 @@ function PortalAnnouncements({
             pinned={a.pinned}
             createdAt={a.createdAt}
             updatedAt={a.updatedAt}
+            fresh={a.fresh}
           />
         </article>
       </li>
     );
   };
 
+  const heading = (
+    <div>
+      <h2 id="avisos" className="app-title text-base text-foreground [overflow-wrap:anywhere]">
+        Avisos de {ownerName}
+      </h2>
+      <p className="text-xs text-muted-foreground mt-0.5 [overflow-wrap:anywhere]">
+        Para todos en {group.name}
+        {!failed && freshCount > 0 && (
+          <>
+            {" · "}
+            {freshCount === 1
+              ? `1 nuevo en los últimos ${RECENT_DAYS} días`
+              : `${freshCount} nuevos en los últimos ${RECENT_DAYS} días`}
+          </>
+        )}
+      </p>
+    </div>
+  );
+
+  // Nothing published yet: one line, no icon, no block. The customer cannot
+  // do anything about it, so it only says the place exists.
+  if (!failed && announcements.length === 0) {
+    return (
+      <section aria-labelledby="avisos" className="app-card px-5 py-4 space-y-1">
+        {heading}
+        <p className="text-sm text-muted-foreground">
+          Aún no hay avisos. Cuando haya alguno, lo verás aquí.
+        </p>
+      </section>
+    );
+  }
+
   return (
     <section aria-labelledby="avisos" className="app-card p-5 space-y-4">
-      <div>
-        <h2 id="avisos" className="app-title text-base text-foreground">
-          Avisos
-        </h2>
-        <p className="text-xs text-muted-foreground mt-0.5 [overflow-wrap:anywhere]">
-          {group.name}
-        </p>
-      </div>
+      {heading}
 
       {failed ? (
-        <p role="alert" data-tone="danger" className="rounded-lg border px-4 py-3 text-sm tone-surface">
-          No pudimos cargar los avisos. Vuelve a intentarlo más tarde. El resto de tu información
-          está completa.
+        // Warning, not danger: this sits right under the payment status, and a
+        // red box there reads as "something is wrong with my payments".
+        <p role="alert" data-tone="warning" className="rounded-lg border px-4 py-3 text-sm tone-surface">
+          No pudimos cargar los avisos en este momento. Tus pagos y el resto de esta página sí
+          están completos. Vuelve a abrir tu enlace en unos minutos para verlos.
         </p>
-      ) : announcements.length === 0 ? (
-        <div className="text-center py-6 text-muted-foreground">
-          <IconMegaphone className="h-8 w-8 mx-auto mb-2" />
-          <p className="text-sm">Todavía no hay avisos.</p>
-          <p className="text-xs mt-1">Cuando el propietario publique uno, aparecerá aquí.</p>
-        </div>
       ) : (
         <>
           <ul className="divide-y divide-card-border">{shown.map(renderItem)}</ul>
           {rest.length > 0 && (
-            <details className="border-t border-card-border pt-2">
-              <summary className="cursor-pointer text-sm font-medium text-primary">
+            <details className="border-t border-card-border pt-1">
+              <summary className="cursor-pointer inline-flex items-center min-h-11 text-sm font-medium text-primary">
                 {rest.length === 1
-                  ? "Ver 1 aviso más"
-                  : `Ver ${rest.length} avisos más`}
+                  ? "Ver 1 aviso anterior"
+                  : `Ver ${rest.length} avisos anteriores`}
               </summary>
-              <ul className="divide-y divide-card-border mt-4">{rest.map(renderItem)}</ul>
+              <ul className="divide-y divide-card-border mt-3">{rest.map(renderItem)}</ul>
             </details>
           )}
           {hasMore && (
             <p className="text-xs text-muted-foreground">
-              Hay avisos más antiguos que no se muestran aquí.
+              Aquí se muestran los avisos más recientes. Si buscas uno más antiguo, pídeselo a{" "}
+              {ownerName}.
             </p>
           )}
         </>

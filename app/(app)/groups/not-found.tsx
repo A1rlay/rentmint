@@ -7,9 +7,10 @@ import Link from "next/link";
 export default function GroupNotFound() {
   return (
     <div className="max-w-3xl mx-auto app-card p-6 sm:p-8 text-center space-y-4">
-      <h1 className="app-title text-2xl text-foreground">Grupo no encontrado</h1>
+      <h1 className="app-title text-2xl text-foreground">No encontramos este grupo</h1>
       <p className="text-sm text-muted-foreground">
-        Este grupo no existe o el enlace está incompleto.
+        Puede que el enlace esté incompleto o que el grupo ya no exista. Tus demás grupos siguen
+        en su lugar.
       </p>
       <Link
         href="/groups"

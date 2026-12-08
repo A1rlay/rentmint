@@ -27,7 +27,7 @@ export async function saveLease(
   const scoped = dalFor(session);
 
   const t = await scoped.tenants.get(tenantId);
-  if (!t) return { error: "Inquilino no encontrado" };
+  if (!t) return { error: "No encontramos este registro. Puede que se haya archivado; vuelve al inicio y ábrelo de nuevo." };
 
   const startDate = (formData.get("startDate") as string)?.trim();
   const endDateRaw = (formData.get("endDate") as string)?.trim();
@@ -36,16 +36,16 @@ export async function saveLease(
   const notes = ((formData.get("notes") as string) || "").slice(0, 2000) || null;
 
   if (!startDate || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
-    return { error: "Fecha de inicio inválida" };
+    return { error: "Elige la fecha de inicio en el calendario del campo." };
   }
   const endDate = endDateRaw && /^\d{4}-\d{2}-\d{2}$/.test(endDateRaw) ? endDateRaw : null;
-  if (!rentRaw) return { error: "La renta mensual es requerida" };
+  if (!rentRaw) return { error: "Escribe el monto mensual del contrato." };
 
   let monthlyRentCentavos: number;
   try {
     monthlyRentCentavos = parsePesosToCentavos(rentRaw);
   } catch {
-    return { error: "Renta mensual inválida" };
+    return { error: "Escribe el monto mensual solo con números, sin comas ni signo de pesos." };
   }
 
   let depositCentavos: number | null = null;
@@ -53,13 +53,13 @@ export async function saveLease(
     try {
       depositCentavos = parsePesosToCentavos(depositRaw);
     } catch {
-      return { error: "Depósito inválido" };
+      return { error: "Escribe el depósito solo con números, sin comas ni signo de pesos." };
     }
   }
 
   if (leaseId) {
     const existing = await scoped.leases.get(leaseId);
-    if (!existing) return { error: "Contrato no encontrado" };
+    if (!existing) return { error: "No encontramos este contrato. Actualiza la página e inténtalo de nuevo." };
     await scoped.leases.update(leaseId, {
       startDate,
       endDate,
@@ -112,7 +112,7 @@ export async function renewLease(
   const scoped = dalFor(session);
 
   const current = await scoped.leases.get(currentLeaseId);
-  if (!current) return { error: "Contrato no encontrado" };
+  if (!current) return { error: "No encontramos este contrato. Actualiza la página e inténtalo de nuevo." };
 
   const startDate = (formData.get("startDate") as string)?.trim();
   const endDateRaw = (formData.get("endDate") as string)?.trim();
@@ -120,23 +120,23 @@ export async function renewLease(
   const depositRaw = (formData.get("depositPesos") as string)?.trim();
 
   if (!startDate || !/^\d{4}-\d{2}-\d{2}$/.test(startDate)) {
-    return { error: "Fecha de inicio inválida" };
+    return { error: "Elige la fecha de inicio en el calendario del campo." };
   }
   const endDate = endDateRaw && /^\d{4}-\d{2}-\d{2}$/.test(endDateRaw) ? endDateRaw : null;
-  if (!rentRaw) return { error: "La renta mensual es requerida" };
+  if (!rentRaw) return { error: "Escribe el monto mensual del contrato." };
 
   let monthlyRentCentavos: number;
   try {
     monthlyRentCentavos = parsePesosToCentavos(rentRaw);
   } catch {
-    return { error: "Renta mensual inválida" };
+    return { error: "Escribe el monto mensual solo con números, sin comas ni signo de pesos." };
   }
   let depositCentavos: number | null = current.depositCentavos;
   if (depositRaw) {
     try {
       depositCentavos = parsePesosToCentavos(depositRaw);
     } catch {
-      return { error: "Depósito inválido" };
+      return { error: "Escribe el depósito solo con números, sin comas ni signo de pesos." };
     }
   }
 
@@ -173,7 +173,7 @@ export async function terminateLease(
   const scoped = dalFor(session);
 
   const existing = await scoped.leases.get(leaseId);
-  if (!existing) return { error: "Contrato no encontrado" };
+  if (!existing) return { error: "No encontramos este contrato. Actualiza la página e inténtalo de nuevo." };
 
   await scoped.leases.update(leaseId, { status: "terminated" });
   await recordAudit({
@@ -200,19 +200,19 @@ export async function uploadLeaseDocument(
   const scoped = dalFor(session);
 
   const t = await scoped.tenants.get(tenantId);
-  if (!t) return { error: "Inquilino no encontrado" };
+  if (!t) return { error: "No encontramos este registro. Puede que se haya archivado; vuelve al inicio y ábrelo de nuevo." };
 
   const category = (formData.get("category") as string) || "";
-  if (!VALID_CATEGORIES.has(category)) return { error: "Categoría inválida" };
+  if (!VALID_CATEGORIES.has(category)) return { error: "Elige qué tipo de documento es." };
 
   const file = formData.get("file") as File | null;
-  if (!file || file.size === 0) return { error: "Selecciona un archivo" };
-  if (file.size > 15 * 1024 * 1024) return { error: "El archivo no puede exceder 15 MB" };
+  if (!file || file.size === 0) return { error: "Elige el archivo que quieres adjuntar." };
+  if (file.size > 15 * 1024 * 1024) return { error: "El archivo pesa más de 15 MB. Elige uno más ligero." };
   if (!ALLOWED_DOC_TYPES.includes(file.type)) {
-    return { error: "Formato inválido (PDF, JPEG, PNG o WebP)" };
+    return { error: "Ese tipo de archivo no se puede adjuntar. Usa un PDF o una imagen JPEG, PNG o WebP." };
   }
   if (!(await checkMagicBytes(file, ALLOWED_DOC_TYPES))) {
-    return { error: "El archivo no es válido" };
+    return { error: "No pudimos leer ese archivo; puede estar dañado. Prueba con otro." };
   }
 
   // A signed contract can be uploaded before the structured lease terms
@@ -253,7 +253,7 @@ export async function deleteLeaseDocument(
   const scoped = dalFor(session);
 
   const existing = await scoped.documents.get(documentId);
-  if (!existing) return { error: "Documento no encontrado" };
+  if (!existing) return { error: "No encontramos este documento; puede que ya se haya eliminado. Actualiza la página." };
 
   await scoped.documents.delete(documentId);
   await recordAudit({

@@ -12,7 +12,7 @@ export default function PortalLoading() {
         aria-live="polite"
         className="max-w-2xl mx-auto px-4 py-8"
       >
-        <span className="sr-only">Cargando…</span>
+        <span className="sr-only">Cargando tu información…</span>
         <div aria-hidden="true" className="space-y-6 motion-safe:animate-pulse">
           <div className="app-card p-6 flex items-center gap-4">
             <div className="h-16 w-16 rounded-full bg-muted flex-shrink-0" />

@@ -30,9 +30,16 @@ export type TimelineEntry = {
   actor: string;
 };
 
+// Labels in this file never name the people who pay. An account calls them
+// "inquilinos" or "clientes" depending on its business type
+// (lib/verticals.ts), and this function is not told which — so "Inquilino
+// registrado" was what a car dealer read on a buyer's timeline. Every entry
+// here is already shown on that one person's page (or in their export), which
+// makes the noun redundant as well as wrong half the time.
 const ACTOR_LABELS: Record<string, string> = {
   owner: "Propietario",
-  tenant: "Inquilino",
+  // The only thing a customer can do is act from their portal link.
+  tenant: "Desde su portal",
   system: "Sistema",
 };
 
@@ -47,25 +54,25 @@ export function describeAuditEntry(entry: AuditLog): TimelineEntry {
 
   switch (entry.action) {
     case "tenant.created":
-      icon = "🏠"; label = "Inquilino registrado"; break;
+      icon = "🏠"; label = "Alta registrada"; break;
     case "tenant.updated":
-      icon = "✏️"; label = "Datos del inquilino actualizados"; break;
+      icon = "✏️"; label = "Datos actualizados"; break;
     case "tenant.archived":
-      icon = "📦"; label = "Inquilino archivado"; break;
+      icon = "📦"; label = "Archivado (su enlace del portal dejó de funcionar)"; break;
     case "tenant.restored":
-      icon = "↩️"; label = "Inquilino restaurado"; break;
+      icon = "↩️"; label = "Restaurado desde archivados"; break;
     case "payment.created":
       icon = "💰"; label = period ? `Pago de ${period} registrado` : "Pago registrado"; break;
     case "payment.updated":
       icon = "💰"; label = period ? `Pago de ${period} actualizado` : "Pago actualizado"; break;
     case "payment.unmarked":
-      icon = "↩️"; label = period ? `Pago de ${period} marcado como pendiente` : "Pago marcado como pendiente"; break;
+      icon = "↩️"; label = period ? `Pago de ${period} revertido: volvió a pendiente` : "Pago revertido: volvió a pendiente"; break;
     case "payment.acknowledged":
-      icon = "✅"; label = period ? `Inquilino confirmó el pago de ${period} (pendiente de verificación)` : "Inquilino confirmó un pago (pendiente de verificación)"; break;
+      icon = "✅"; label = period ? `Confirmó desde su portal el pago de ${period} (falta verificarlo)` : "Confirmó un pago desde su portal (falta verificarlo)"; break;
     case "payment.acknowledgment_verified":
-      icon = "🔒"; label = period ? `Propietario verificó la confirmación del pago de ${period}` : "Propietario verificó una confirmación de pago"; break;
+      icon = "🔒"; label = period ? `Se verificó la confirmación del pago de ${period}` : "Se verificó una confirmación de pago"; break;
     case "payment.acknowledgment_rejected":
-      icon = "🚫"; label = period ? `Propietario rechazó la confirmación del pago de ${period}` : "Propietario rechazó una confirmación de pago"; break;
+      icon = "🚫"; label = period ? `Se rechazó la confirmación del pago de ${period}` : "Se rechazó una confirmación de pago"; break;
     case "bill.created":
       icon = "🧾"; label = period ? `Recibo de servicio agregado (${period})` : "Recibo de servicio agregado"; break;
     case "bill.updated":
@@ -91,11 +98,11 @@ export function describeAuditEntry(entry: AuditLog): TimelineEntry {
 
     // ── Portal link ────────────────────────────────────────────────────────
     case "tenant.inviteCreated":
-      icon = "🔗"; label = "Se generó el enlace del cliente"; break;
+      icon = "🔗"; label = "Se generó su enlace del portal"; break;
     case "tenant.inviteRegenerated":
-      icon = "🔗"; label = "Se generó un enlace nuevo (el anterior dejó de funcionar)"; break;
+      icon = "🔗"; label = "Se generó un enlace del portal nuevo (el anterior dejó de funcionar)"; break;
     case "tenant.inviteRevoked":
-      icon = "🚫"; label = "Se revocó el enlace del cliente"; break;
+      icon = "🚫"; label = "Se revocó su enlace del portal"; break;
 
     // ── Abonos ─────────────────────────────────────────────────────────────
     case "payment.abono": {
@@ -114,9 +121,9 @@ export function describeAuditEntry(entry: AuditLog): TimelineEntry {
     case "group.created":
       icon = "👥"; label = "Grupo creado"; break;
     case "group.updated":
-      icon = "✏️"; label = "Nombre del grupo actualizado"; break;
+      icon = "✏️"; label = "Nombre del grupo cambiado"; break;
     case "group.archived":
-      icon = "📦"; label = "Grupo archivado"; break;
+      icon = "📦"; label = "Grupo archivado (quienes estaban en él quedaron sin grupo)"; break;
     case "tenant.group_changed": {
       // The only one of these that lands on a customer's own timeline
       // (entityId is the tenant). `groupName` is the owner's own label for
@@ -128,9 +135,9 @@ export function describeAuditEntry(entry: AuditLog): TimelineEntry {
       if (typeof groupName === "string" && groupName !== "") {
         label = `Agregado al grupo «${groupName}»`;
       } else if (typeof previousName === "string" && previousName !== "") {
-        label = `Quitado del grupo «${previousName}»`;
+        label = `Salió del grupo «${previousName}»`;
       } else if (next && next.groupId === null) {
-        label = "Quitado de su grupo";
+        label = "Salió de su grupo";
       } else {
         label = "Cambio de grupo";
       }
@@ -149,7 +156,7 @@ export function describeAuditEntry(entry: AuditLog): TimelineEntry {
       break;
     }
     case "announcement.deleted":
-      icon = "🗑️"; label = "Aviso eliminado"; break;
+      icon = "🗑️"; label = "Aviso eliminado (ya no se ve en ningún portal)"; break;
 
     // ── Account lifecycle ──────────────────────────────────────────────────
     case "organization.created":

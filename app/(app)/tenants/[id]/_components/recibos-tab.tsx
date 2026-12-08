@@ -77,8 +77,11 @@ export default function RecibosTab({ tenantId, bills, billTypes }: Props) {
       {bills.length === 0 && !showForm ? (
         <div className="text-center py-12 text-muted-foreground">
           <IconReceipt className="h-8 w-8 mx-auto mb-3" />
-          <p className="font-medium text-foreground">Sin recibos</p>
-          <p className="text-sm mt-1">Agrega agua, luz, gas u otros servicios</p>
+          <p className="font-medium text-foreground">Aún no hay recibos de servicios</p>
+          <p className="text-sm mt-1">
+            Sube aquí los de agua, luz, gas u otros: quedan guardados y también aparecen en su
+            portal.
+          </p>
           <button
             type="button"
             onClick={() => setShowForm(true)}
@@ -188,14 +191,17 @@ function BillRow({
 
   async function handleDelete() {
     const ok = await confirm({
-      message: "¿Eliminar este recibo? Esta acción no se puede deshacer.",
-      confirmLabel: "Eliminar",
+      title: "¿Eliminar este recibo?",
+      message:
+        "Se borra de este registro y de su portal. No se puede recuperar.",
+      confirmLabel: "Eliminar recibo",
       destructive: true,
     });
     if (!ok) return;
     startTransition(async () => {
-      await deleteBill(tenantId, bill.id);
-      toast("Recibo eliminado", "info");
+      // A refused delete used to announce success all the same.
+      const result = await deleteBill(tenantId, bill.id);
+      toast(result?.error ?? "Recibo eliminado", result?.error ? "error" : "info");
     });
   }
 

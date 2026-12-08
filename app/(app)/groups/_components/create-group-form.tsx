@@ -9,7 +9,14 @@ import { settle } from "./run-action";
 import { CharCounter, FormError } from "./form-bits";
 import { BTN_PRIMARY, FIELD, LABEL } from "./ui";
 
-export default function CreateGroupForm() {
+type Props = {
+  /** Vertical vocabulary: "inquilinos" / "clientes". */
+  customerPlural: string;
+  /** The owner has no group yet: the label says so. */
+  firstGroup: boolean;
+};
+
+export default function CreateGroupForm({ customerPlural, firstGroup }: Props) {
   const router = useRouter();
   const { toast } = useToast();
   const uid = useId();
@@ -21,7 +28,8 @@ export default function CreateGroupForm() {
     async (_prev: string | null, formData: FormData) => {
       const result = await settle(() => createGroup(null, formData));
       if (!result.ok) return result.error;
-      toast("Grupo creado");
+      // The toast lands on the new group's page, so it names the next step.
+      toast(`Grupo creado. Ahora agrega a sus ${customerPlural}.`);
       setName("");
       // The action does not redirect; the next step is adding customers.
       router.push(`/groups/${result.groupId}`);
@@ -34,7 +42,7 @@ export default function CreateGroupForm() {
     <form action={formAction} className="space-y-3">
       <div className="space-y-1">
         <label htmlFor={`${uid}-name`} className={LABEL}>
-          Nombre del nuevo grupo
+          {firstGroup ? "Nombre de tu primer grupo" : "Nombre del nuevo grupo"}
         </label>
         <div className="flex flex-col sm:flex-row gap-2">
           <input
@@ -47,15 +55,20 @@ export default function CreateGroupForm() {
             value={name}
             onChange={(e) => setName(e.target.value)}
             aria-invalid={error ? true : undefined}
-            aria-describedby={`${uid}-count${error ? ` ${uid}-error` : ""}`}
-            placeholder="Departamento A"
+            aria-describedby={`${uid}-hint ${uid}-count${error ? ` ${uid}-error` : ""}`}
+            placeholder="Ej. Departamento A"
             className={`${FIELD} sm:flex-1`}
           />
           <button type="submit" disabled={pending} className={BTN_PRIMARY}>
             {pending ? "Creando…" : "Crear grupo"}
           </button>
         </div>
-        <CharCounter id={`${uid}-count`} value={name} max={GROUP_NAME_MAX} />
+        <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+          <p id={`${uid}-hint`} className="text-xs text-muted-foreground">
+            Tus {customerPlural} verán este nombre en su portal, junto a los avisos.
+          </p>
+          <CharCounter id={`${uid}-count`} value={name} max={GROUP_NAME_MAX} />
+        </div>
       </div>
       <FormError id={`${uid}-error`} message={error} />
     </form>

@@ -225,7 +225,13 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
         >
           Editar
         </Link>
-        <ArchiveButton tenantId={id} />
+        <ArchiveButton
+          tenantId={id}
+          name={tenant.name}
+          customerPlural={copy.customerPlural}
+          hasActiveLink={Boolean(tenant.inviteToken) && !tenant.inviteRevokedAt}
+          groupName={group?.name ?? null}
+        />
       </div>
 
       {/* Invite link */}

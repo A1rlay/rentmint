@@ -27,6 +27,22 @@ export function formatPostedAt(value: Date | string): string {
   return formatInAppTZ(instant, "d MMM yyyy, HH:mm");
 }
 
+/** How long an announcement is marked "Nuevo" in the customer's portal. */
+export const RECENT_DAYS = 7;
+
+/**
+ * True for an announcement published in the last `RECENT_DAYS` days.
+ *
+ * The portal keeps no "seen" state (customers have no account), so "new" can
+ * only mean "recent". It answers the question a returning customer has —
+ * "is there anything here I have not read?" — without pretending to know what
+ * this particular person has read.
+ */
+export function isRecent(createdAt: Date | string, now: Date = new Date()): boolean {
+  const age = now.getTime() - ms(createdAt);
+  return age >= 0 && age < RECENT_DAYS * 24 * 60 * 60 * 1000;
+}
+
 /** Machine-readable value for `<time dateTime>`. */
 export function isoInstant(value: Date | string): string {
   return (value instanceof Date ? value : new Date(value)).toISOString();
@@ -47,7 +63,9 @@ export type CounterState = {
 
 /**
  * State of a character counter. Lengths are UTF-16 units (`String.length`),
- * the same unit the server's limit and the `maxLength` attribute use.
+ * the unit the `maxLength` attribute stops typing at. The server counts code
+ * points, so for a text full of emoji this counter reaches the limit a little
+ * before the server would refuse it — never after.
  */
 export function counterState(value: string, max: number): CounterState {
   const used = value.length;
@@ -56,10 +74,10 @@ export function counterState(value: string, max: number): CounterState {
     remaining <= 0 ? "full" : remaining <= Math.floor(max / 10) ? "near" : "ok";
   const spoken =
     remaining < 0
-      ? `Te pasaste por ${-remaining} ${plural(-remaining, "carácter", "caracteres")}`
+      ? `Sobran ${-remaining} ${plural(-remaining, "carácter", "caracteres")}: acorta el texto`
       : remaining === 0
-        ? "Llegaste al límite de caracteres"
-        : `${remaining} ${plural(remaining, "carácter restante", "caracteres restantes")}`;
+        ? `Llegaste al límite de ${max} caracteres: ya no cabe más texto`
+        : `${plural(remaining, "Queda", "Quedan")} ${remaining} ${plural(remaining, "carácter", "caracteres")} de ${max}`;
   return { used, remaining, level, text: `${used} / ${max}`, spoken };
 }
 

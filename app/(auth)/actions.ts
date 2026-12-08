@@ -21,7 +21,7 @@ export async function signIn(formData: FormData) {
     });
   } catch (e) {
     if (e instanceof APIError) {
-      redirect(`/login?error=${encodeURIComponent("Credenciales incorrectas")}`);
+      redirect(`/login?error=${encodeURIComponent("El correo o la contraseña no coinciden. Revísalos e inténtalo de nuevo.")}`);
     }
     throw e;
   }
@@ -33,13 +33,13 @@ export async function signIn(formData: FormData) {
 }
 
 const SignUpSchema = z.object({
-  name: z.string().trim().min(1, "El nombre es requerido").max(200),
-  email: z.string().trim().toLowerCase().email("Correo electrónico inválido"),
-  password: z.string().min(8, "La contraseña debe tener al menos 8 caracteres"),
+  name: z.string().trim().min(1, "Escribe tu nombre completo.").max(200, "El nombre es demasiado largo: usa hasta 200 caracteres."),
+  email: z.string().trim().toLowerCase().email("Revisa tu correo: debe verse como nombre@correo.com."),
+  password: z.string().min(8, "La contraseña necesita al menos 8 caracteres."),
   businessType: z.enum(BUSINESS_TYPES, {
-    message: "Selecciona el tipo de cuenta",
+    message: "Elige qué tipo de cuenta necesitas.",
   }),
-  businessName: z.string().trim().max(200).optional(),
+  businessName: z.string().trim().max(200, "El nombre del negocio es demasiado largo: usa hasta 200 caracteres.").optional(),
 });
 
 /**
@@ -60,7 +60,7 @@ export async function signUp(formData: FormData) {
   });
 
   if (!parsed.success) {
-    const first = parsed.error.issues[0]?.message ?? "Datos inválidos";
+    const first = parsed.error.issues[0]?.message ?? "Revisa los datos del formulario e inténtalo de nuevo.";
     redirect(`/signup?error=${encodeURIComponent(first)}`);
   }
 
@@ -74,14 +74,14 @@ export async function signUp(formData: FormData) {
       // logged rather than swallowed into a misleading "email taken".
       const code = (e.body as { code?: string } | undefined)?.code;
       const messages: Record<string, string> = {
-        USER_ALREADY_EXISTS: "Ese correo ya está registrado.",
-        PASSWORD_TOO_SHORT: "La contraseña debe tener al menos 8 caracteres.",
-        PASSWORD_TOO_LONG: "La contraseña es demasiado larga.",
-        INVALID_EMAIL: "Correo electrónico inválido.",
+        USER_ALREADY_EXISTS: "Ese correo ya tiene una cuenta. Inicia sesión o usa otro correo.",
+        PASSWORD_TOO_SHORT: "La contraseña necesita al menos 8 caracteres.",
+        PASSWORD_TOO_LONG: "La contraseña es demasiado larga. Usa una más corta.",
+        INVALID_EMAIL: "Revisa tu correo: debe verse como nombre@correo.com.",
       };
       const message =
         (code && messages[code]) ??
-        "No se pudo crear la cuenta. Intenta de nuevo.";
+        "No pudimos crear tu cuenta. Vuelve a intentarlo en un momento.";
       if (code && !messages[code]) {
         console.error("[signUp] unmapped Better-Auth code:", code, e.message);
       }
@@ -104,7 +104,7 @@ export async function signUp(formData: FormData) {
   if (!created) {
     console.error("[signUp] user row missing immediately after signUpEmail", { email });
     redirect(
-      `/signup?error=${encodeURIComponent("No se pudo crear la cuenta. Intenta de nuevo.")}`
+      `/signup?error=${encodeURIComponent("No pudimos crear tu cuenta. Vuelve a intentarlo en un momento.")}`
     );
   }
 

@@ -1,6 +1,6 @@
 import { describeAuditEntry } from "@/lib/timeline";
 import { IconClock } from "@/app/_components/icons";
-import { formatES } from "@/lib/dates";
+import { formatInAppTZ } from "@/lib/dates";
 import type { AuditLog } from "@/lib/db";
 
 export default function TimelineTab({ entries }: { entries: AuditLog[] }) {
@@ -9,12 +9,14 @@ export default function TimelineTab({ entries }: { entries: AuditLog[] }) {
       <div className="text-center py-12 text-muted-foreground">
         <IconClock className="h-8 w-8 mx-auto mb-3" />
         <p className="font-medium text-foreground">Sin actividad registrada todavía</p>
-        <p className="text-sm mt-1">Cada acción sobre este inquilino aparecerá aquí</p>
+        <p className="text-sm mt-1">
+          Aquí queda el registro de cada cambio: pagos, recibos, contrato y enlace del portal.
+        </p>
       </div>
     );
   }
 
-  const items = entries.map(describeAuditEntry);
+  const items = entries.map((entry) => describeAuditEntry(entry));
 
   return (
     <div className="relative pl-6 space-y-4">
@@ -27,7 +29,7 @@ export default function TimelineTab({ entries }: { entries: AuditLog[] }) {
           <div className="app-card p-3">
             <p className="text-sm text-foreground">{item.label}</p>
             <p className="text-xs text-muted-foreground mt-0.5">
-              {item.actor} · {formatES(item.createdAt, "d MMM yyyy, HH:mm")}
+              {item.actor} · {formatInAppTZ(item.createdAt, "d MMM yyyy, HH:mm")}
             </p>
           </div>
         </div>

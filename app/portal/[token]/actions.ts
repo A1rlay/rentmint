@@ -15,7 +15,7 @@ export async function acknowledgePayment(
   formData: FormData
 ): Promise<{ error?: string; ok?: boolean }> {
   const name = ((formData.get("name") as string) || "").trim().slice(0, 200);
-  if (!name) return { error: "Escribe tu nombre para confirmar" };
+  if (!name) return { error: "Escribe tu nombre completo para enviar la confirmación." };
   const comment = ((formData.get("comment") as string) || "").trim().slice(0, 1000) || null;
 
   const hdrs = await headers();
@@ -26,7 +26,7 @@ export async function acknowledgePayment(
     comment,
     ipAddress,
   });
-  if (!updated) return { error: "No se pudo confirmar el pago" };
+  if (!updated) return { error: "No pudimos enviar tu confirmación. Vuelve a intentarlo en un momento." };
 
   const rows = await db
     .select({ id: tenant.id, orgId: tenant.orgId })

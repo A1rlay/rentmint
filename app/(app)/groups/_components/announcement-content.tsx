@@ -11,6 +11,11 @@ type Props = {
   updatedAt: Date;
   /** Heading level under the section heading: 3 in both places it is used. */
   as?: "h3" | "h4";
+  /**
+   * Marks the announcement "Nuevo". Only the customer's portal passes it (see
+   * `isRecent`); the owner wrote these and has nothing to catch up on.
+   */
+  fresh?: boolean;
 };
 
 /**
@@ -33,6 +38,7 @@ export default function AnnouncementContent({
   createdAt,
   updatedAt,
   as: Heading = "h3",
+  fresh = false,
 }: Props) {
   const posted = formatPostedAt(createdAt);
   return (
@@ -53,6 +59,16 @@ export default function AnnouncementContent({
           </Heading>
         )}
         <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+          {/* Both marks are words in a pill, never colour alone. */}
+          {fresh && (
+            <span
+              // "info", not "success": in the portal green already means "paid".
+              data-tone="info"
+              className="inline-flex items-center rounded-full border px-2 py-0.5 font-semibold tone-surface"
+            >
+              Nuevo
+            </span>
+          )}
           {pinned && (
             <span
               data-tone="brand"
@@ -68,7 +84,7 @@ export default function AnnouncementContent({
           </span>
           {isEdited({ createdAt, updatedAt }) && (
             <span>
-              · editado{" "}
+              · editado el{" "}
               <time dateTime={isoInstant(updatedAt)}>{formatPostedAt(updatedAt)}</time>
             </span>
           )}

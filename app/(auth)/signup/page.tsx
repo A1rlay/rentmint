@@ -124,7 +124,9 @@ export default async function SignupPage({ searchParams }: Props) {
               placeholder="Autos del Norte"
             />
             <p className="text-xs text-muted-foreground">
-              Es el nombre que verán tus clientes en sus recibos y en su liga de pagos.
+              Es el nombre que verán tus clientes en sus recibos, en su portal y en los avisos
+              que les publiques. Si lo dejas vacío usamos tu nombre. Escríbelo bien: por ahora no
+              se puede cambiar desde la app.
             </p>
           </div>
 
@@ -167,8 +169,8 @@ export default async function SignupPage({ searchParams }: Props) {
           </button>
 
           <p className="text-xs text-center text-muted-foreground">
-            Revisamos cada cuenta a mano antes de activarla. Te avisamos en cuanto
-            esté lista.
+            Revisamos cada cuenta a mano antes de activarla; normalmente toma unas horas en
+            horario hábil. Mientras tanto podrás entrar y ver en qué va.
           </p>
         </form>
 

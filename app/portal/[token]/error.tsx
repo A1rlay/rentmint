@@ -31,9 +31,9 @@ export default function PortalError({
           onRetry={() => unstable_retry()}
           digest={error.digest}
         >
-          Ocurrió un error de nuestro lado al consultar tus pagos. No significa
-          que no tengas registros. Intenta de nuevo en un momento; si el
-          problema continúa, avisa a quien te compartió este enlace.
+          Tuvimos un problema al cargar tus pagos. No es que falten: lo que
+          ya pagaste sigue registrado. Vuelve a intentarlo en un momento; si
+          sigue igual, avísale a quien te envió este enlace.
         </ErrorState>
       </div>
     </div>

@@ -29,7 +29,7 @@ export default async function ArchivedTenantsPage() {
         <h1 className="app-title text-3xl text-foreground">{copy.customerPlural[0].toUpperCase() + copy.customerPlural.slice(1)} archivados</h1>
         <p className="text-sm text-muted-foreground mt-1">
           {tenants.length === 0
-            ? `No hay ${copy.customerPlural} archivados`
+            ? `Aquí queda quien ya no te paga, con su historial completo`
             : `${tenants.length} ${tenants.length === 1 ? copy.customer : copy.customerPlural} archivado${tenants.length !== 1 ? "s" : ""}`}
         </p>
       </div>
@@ -37,8 +37,12 @@ export default async function ArchivedTenantsPage() {
       {tenants.length === 0 ? (
         <div className="text-center py-20 text-muted-foreground">
           <IconArchive className="h-10 w-10 mx-auto mb-4" />
-          <p className="font-medium text-foreground">Sin archivados</p>
-          <p className="text-sm mt-1">Los {copy.customerPlural} archivados aparecen aquí</p>
+          <p className="font-medium text-foreground">No has archivado a nadie</p>
+          <p className="text-sm mt-1 max-w-md mx-auto">
+            Cuando un {copy.customer} termine de pagar o se vaya, archívalo desde su página: sale
+            de tu inicio y su enlace deja de abrir, pero su historial se conserva y puedes
+            restaurarlo desde aquí.
+          </p>
         </div>
       ) : (
         <div className="space-y-3">
@@ -71,7 +75,7 @@ export default async function ArchivedTenantsPage() {
                 <p className="font-semibold text-foreground truncate">{tenant.name}</p>
                 <p className="text-xs text-muted-foreground truncate">{tenant.address}</p>
                 <p className="text-xs text-muted-foreground">
-                  {formatMXN(tenant.rentAmountCentavos)} / mes · Desde{" "}
+                  {formatMXN(tenant.rentAmountCentavos)} por pago · Desde{" "}
                   {formatES(parseISO(tenant.rentSince), "d MMM yyyy")}
                   {tenant.archivedAt && (
                     <> · Archivado el {formatES(new Date(tenant.archivedAt), "d MMM yyyy")}</>

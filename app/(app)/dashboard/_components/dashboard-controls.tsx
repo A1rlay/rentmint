@@ -79,7 +79,7 @@ export default function DashboardControls() {
       <input
         ref={searchRef}
         type="search"
-        aria-label="Buscar clientes"
+        aria-label="Buscar por nombre o dirección"
         placeholder="Buscar por nombre o dirección…"
         defaultValue={sp.get("q") ?? ""}
         onChange={applySoon}
@@ -107,7 +107,7 @@ export default function DashboardControls() {
           <option value="added">Más recientes</option>
           <option value="due">Próximo vencimiento</option>
           <option value="name">Nombre A–Z</option>
-          <option value="rent">Mayor renta</option>
+          <option value="rent">Mayor monto</option>
         </select>
       </div>
     </form>

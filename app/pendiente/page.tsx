@@ -2,6 +2,7 @@ import { redirect } from "next/navigation";
 import { checkAccess } from "@/lib/session";
 import { signOut } from "@/app/(auth)/actions";
 import Logo from "@/app/_components/logo";
+import { copyFor } from "@/lib/verticals";
 
 export const metadata = { title: "Cuenta en revisión · RentMind" };
 
@@ -21,20 +22,24 @@ export default async function PendingPage() {
     access.reason === "blocked" ? access.org.accessStatus : "pending";
   const note = access.reason === "blocked" ? access.org.accessNote : null;
 
+  // The words for the people who pay follow the business type chosen at
+  // signup, as everywhere else; before there is an organization, "clientes".
+  const vocabulary = copyFor(access.reason === "blocked" ? access.org.businessType : "OTHER");
+
   const copy = {
     pending: {
       title: "Tu cuenta está en revisión",
-      body: "Revisamos cada cuenta a mano antes de activarla. Normalmente toma unas horas en horario hábil.",
+      body: "Tu registro quedó guardado; no necesitas hacer nada más. Revisamos cada cuenta a mano antes de activarla y normalmente toma unas horas en horario hábil. Vuelve a entrar con tu correo y contraseña para ver si ya está lista.",
       tone: "alert-warning",
     },
     rejected: {
       title: "No pudimos activar tu cuenta",
-      body: "Revisamos tu solicitud y no pudimos activarla por ahora. Si crees que es un error, escríbenos y lo revisamos.",
+      body: "Revisamos tu solicitud y no pudimos activarla por ahora. Si abajo hay una nota, ahí está el motivo. Si crees que es un error, escríbenos y lo revisamos.",
       tone: "alert-error",
     },
     suspended: {
       title: "Tu cuenta está suspendida",
-      body: "El acceso a tu panel está pausado. Tus clientes siguen viendo su información y su historial de pagos con normalidad.",
+      body: `El acceso a tu panel está pausado y no se borró nada. Tus ${vocabulary.customerPlural} siguen viendo sus pagos en su portal con normalidad. Si abajo hay una nota, ahí está el motivo.`,
       tone: "alert-error",
     },
     approved: {
@@ -62,7 +67,7 @@ export default async function PendingPage() {
 
         {note && (
           <div className="rounded-lg border border-card-border bg-background px-4 py-3">
-            <p className="text-xs font-medium text-muted-foreground mb-1">Nota</p>
+            <p className="text-xs font-medium text-muted-foreground mb-1">Nota de quien revisó tu cuenta</p>
             <p className="text-sm text-foreground">{note}</p>
           </div>
         )}
@@ -75,7 +80,7 @@ export default async function PendingPage() {
             <ul className="space-y-2 text-sm text-muted-foreground">
               <li className="flex gap-2">
                 <span aria-hidden="true">·</span>
-                <span>La lista de tus clientes actuales, con su teléfono.</span>
+                <span>La lista de tus {vocabulary.customerPlural} actuales, con su teléfono.</span>
               </li>
               <li className="flex gap-2">
                 <span aria-hidden="true">·</span>
@@ -83,11 +88,11 @@ export default async function PendingPage() {
               </li>
               <li className="flex gap-2">
                 <span aria-hidden="true">·</span>
-                <span>Desde qué fecha es cliente y cuántos pagos lleva.</span>
+                <span>Desde qué fecha te paga cada uno y cuántos pagos lleva.</span>
               </li>
             </ul>
             <p className="text-xs text-muted-foreground">
-              Con eso puedes cargar toda tu cartera el primer día.
+              Con eso puedes registrarlos a todos el primer día.
             </p>
           </div>
         )}

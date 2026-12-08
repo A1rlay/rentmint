@@ -69,10 +69,21 @@ export default async function ReportsPage() {
           <IconArrowLeft className="h-4 w-4" />
           Inicio
         </Link>
-        <div className="text-center py-20 text-muted-foreground">
+        <h1 className="app-title text-3xl text-foreground">Reportes</h1>
+        <div className="text-center py-16 text-muted-foreground">
           <IconChart className="h-10 w-10 mx-auto mb-4" />
-          <p className="font-medium text-foreground">Sin datos aún</p>
-          <p className="text-sm mt-1">Agrega {copy.customerPlural} y registra pagos para ver tus reportes</p>
+          <p className="font-medium text-foreground">Aún no hay nada que reportar</p>
+          <p className="text-sm mt-1 max-w-md mx-auto">
+            Aquí verás cuánto cobraste cada mes y qué tan puntual paga cada {copy.customer}. Se
+            llena solo conforme registras pagos; el primer paso es dar de alta a tus{" "}
+            {copy.customerPlural}.
+          </p>
+          <Link
+            href="/tenants/new"
+            className="mt-5 inline-flex items-center justify-center rounded-lg bg-primary text-primary-foreground px-6 py-3 text-sm font-semibold hover:opacity-90 transition-opacity"
+          >
+            {copy.addCustomer}
+          </Link>
         </div>
       </div>
     );
@@ -169,6 +180,14 @@ export default async function ReportsPage() {
       {/* Income timeline */}
       <div className="app-card p-5 space-y-5">
         <h2 className="app-title text-base text-foreground">Ingresos cobrados</h2>
+        {/* Customers exist but nothing has been collected in the window: an
+            empty chart with no words reads as a broken one. */}
+        {monthsWithIncome === 0 && (
+          <p className="text-sm text-muted-foreground">
+            Aún no hay pagos registrados en estos 12 meses. En cuanto registres el primero desde la
+            página de un {copy.customer}, aparecerá aquí.
+          </p>
+        )}
 
         {/* Bar chart */}
         <div>
@@ -282,7 +301,7 @@ export default async function ReportsPage() {
           ))}
           {chartData.some((m) => m.year === todayYear && m.month === todayMonth) && (
             <p className="text-xs text-muted-foreground w-full">
-              * Mes actual en curso (parcial)
+              El mes actual se muestra atenuado porque aún no termina.
             </p>
           )}
         </div>

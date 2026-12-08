@@ -2,14 +2,29 @@
 
 import { useActionState, useId, useRef, useState } from "react";
 import { createAnnouncement, updateAnnouncement } from "@/app/(app)/groups/actions";
-import { ANNOUNCEMENT_BODY_MAX, ANNOUNCEMENT_TITLE_MAX, GROUP_ERRORS } from "@/lib/groups";
+import {
+  ANNOUNCEMENT_BODY_MAX,
+  ANNOUNCEMENT_TITLE_MAX,
+  GROUP_ERRORS,
+  PINNED_MAX,
+} from "@/lib/groups";
 import { useToast } from "@/lib/toast";
 import { settle } from "./run-action";
 import { CharCounter, FormError } from "./form-bits";
 import { BTN_PRIMARY, BTN_SECONDARY, FIELD, LABEL, OPTIONAL } from "./ui";
 
 type Props =
-  | { kind: "create"; groupId: string }
+  | {
+      kind: "create";
+      groupId: string;
+      /** Avisos already pinned in this group (at most PINNED_MAX). */
+      pinnedCount: number;
+      /** Members right now — decides what the "published" message promises. */
+      memberCount: number;
+      /** Vertical vocabulary: "inquilino" / "inquilinos", "cliente" / "clientes". */
+      customer: string;
+      customerPlural: string;
+    }
   | {
       kind: "edit";
       announcementId: string;
@@ -58,7 +73,7 @@ export default function AnnouncementForm(props: Props) {
       if (props.kind === "edit") {
         const result = await settle(() => updateAnnouncement(props.announcementId, null, formData));
         if (!result.ok) return result.error;
-        toast("Aviso actualizado");
+        toast("Cambios guardados. El aviso se muestra como editado.");
         props.onClose();
         return null;
       }
@@ -69,7 +84,13 @@ export default function AnnouncementForm(props: Props) {
       const result = await settle(() => createAnnouncement(props.groupId, null, formData));
       if (!result.ok) return result.error;
       draftId.current = null;
-      toast("Aviso publicado");
+      // "Published" is not "seen": say where it shows up and when, so the
+      // owner does not wait for a delivery that is not going to happen.
+      toast(
+        props.memberCount === 0
+          ? `Aviso publicado. Lo verá cada ${props.customer} que agregues al grupo.`
+          : `Aviso publicado. Tus ${props.customerPlural} lo verán al abrir su enlace del portal.`
+      );
       setTitle("");
       setBody("");
       setPinned(false);
@@ -77,6 +98,11 @@ export default function AnnouncementForm(props: Props) {
     },
     null
   );
+
+  // The limit is known before submitting, so it is shown instead of being
+  // discovered: a refused publish is a worse way to learn a rule.
+  const pinsLeft = props.kind === "create" ? PINNED_MAX - props.pinnedCount : 0;
+  const canPin = pinsLeft > 0;
 
   const titleInvalid = error !== null && TITLE_ERRORS.includes(error);
   const bodyInvalid = error !== null && BODY_ERRORS.includes(error);
@@ -100,7 +126,7 @@ export default function AnnouncementForm(props: Props) {
           }}
           aria-invalid={titleInvalid ? true : undefined}
           aria-describedby={`${uid}-title-count${titleInvalid ? ` ${uid}-error` : ""}`}
-          placeholder="Corte de agua el sábado"
+          placeholder="Ej. Corte de agua el sábado"
           className={FIELD}
         />
         <CharCounter id={`${uid}-title-count`} value={title} max={ANNOUNCEMENT_TITLE_MAX} />
@@ -108,7 +134,7 @@ export default function AnnouncementForm(props: Props) {
 
       <div className="space-y-1">
         <label htmlFor={`${uid}-body`} className={LABEL}>
-          Aviso
+          Texto del aviso
         </label>
         <textarea
           id={`${uid}-body`}
@@ -124,12 +150,14 @@ export default function AnnouncementForm(props: Props) {
           }}
           aria-invalid={bodyInvalid ? true : undefined}
           aria-describedby={`${uid}-body-hint ${uid}-body-count${bodyInvalid ? ` ${uid}-error` : ""}`}
-          placeholder="Escribe aquí lo que quieres avisar…"
+          placeholder="Ej. El sábado 12 no habrá agua de 9 a 14 h por mantenimiento de la cisterna."
           className={`${FIELD} resize-y`}
         />
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
           <p id={`${uid}-body-hint`} className="text-xs text-muted-foreground">
-            Solo texto. Los saltos de línea se respetan.
+            {editing
+              ? "Quien ya lo leyó no recibe aviso del cambio; el aviso mostrará la fecha de edición."
+              : "Lo lee todo el grupo: no escribas aquí adeudos ni datos de una sola persona. Solo texto, sin fotos; los enlaces se muestran como texto."}
           </p>
           <CharCounter id={`${uid}-body-count`} value={body} max={ANNOUNCEMENT_BODY_MAX} />
         </div>
@@ -140,17 +168,25 @@ export default function AnnouncementForm(props: Props) {
           <input
             type="checkbox"
             name="pinned"
-            checked={pinned}
+            checked={pinned && canPin}
+            disabled={!canPin}
+            aria-describedby={`${uid}-pin-hint`}
             onChange={(e) => {
               edited();
               setPinned(e.target.checked);
             }}
-            className="h-5 w-5 accent-[var(--brand-solid)]"
+            className="h-5 w-5 flex-shrink-0 accent-[var(--brand-solid)]"
           />
           <span>
-            Fijar arriba del tablero
-            <span className="block text-xs text-muted-foreground">
-              Los avisos fijados se muestran antes que los demás.
+            Fijar arriba
+            <span id={`${uid}-pin-hint`} className="block text-xs text-muted-foreground">
+              {canPin
+                ? `Se queda al inicio aunque publiques otros después. Puedes fijar hasta ${PINNED_MAX} por grupo${
+                    pinsLeft < PINNED_MAX
+                      ? ` (${pinsLeft === 1 ? "queda 1 lugar" : `quedan ${pinsLeft} lugares`})`
+                      : ""
+                  }.`
+                : `Este grupo ya tiene ${PINNED_MAX} avisos fijados, que es el máximo. Desfija uno de la lista para poder fijar este.`}
             </span>
           </span>
         </label>

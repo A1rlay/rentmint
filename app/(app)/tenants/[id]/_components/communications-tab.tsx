@@ -68,8 +68,11 @@ export default function CommunicationsTab({
       {communications.length === 0 && !showForm ? (
         <div className="text-center py-12 text-muted-foreground">
           <IconChat className="h-8 w-8 mx-auto mb-3" />
-          <p className="font-medium text-foreground">Sin comunicaciones</p>
-          <p className="text-sm mt-1">Registra llamadas, mensajes y visitas</p>
+          <p className="font-medium text-foreground">Aún no hay comunicaciones registradas</p>
+          <p className="text-sm mt-1">
+            Anota aquí llamadas, mensajes y visitas para tener a la mano qué se acordó y cuándo.
+            Solo tú las ves.
+          </p>
           <button
             type="button"
             onClick={() => setShowForm(true)}
@@ -114,8 +117,9 @@ function CommunicationRow({
 
   async function handleDelete() {
     const ok = await confirm({
-      message: "¿Eliminar este registro? Esta acción no se puede deshacer.",
-      confirmLabel: "Eliminar",
+      title: "¿Eliminar este registro?",
+      message: "Se borra de este historial. No se puede recuperar.",
+      confirmLabel: "Eliminar registro",
       destructive: true,
     });
     if (!ok) return;

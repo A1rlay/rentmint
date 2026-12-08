@@ -43,15 +43,16 @@ export default function GlobalError({
       <body
         className={`${marketingFontVars} min-h-full flex flex-col bg-background text-foreground`}
       >
-        <title>Error · RentMind</title>
+        <title>Problema al cargar · RentMind</title>
         <div className="min-h-screen flex items-center justify-center bg-muted px-4 py-10">
           <ErrorState
-            title="Algo salió mal"
+            title="RentMind no pudo abrir esta página"
             onRetry={() => unstable_retry()}
             digest={error.digest}
           >
-            Ocurrió un error inesperado al cargar RentMind. Intenta de nuevo
-            en un momento.
+            Fue un problema de nuestro lado y tu información sigue guardada.
+            Vuelve a intentarlo en un momento; si no se resuelve, cierra esta
+            pestaña y entra de nuevo.
           </ErrorState>
         </div>
       </body>

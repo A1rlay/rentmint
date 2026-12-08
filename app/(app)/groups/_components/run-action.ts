@@ -1,8 +1,16 @@
 import { unstable_rethrow } from "next/navigation";
 import type { ActionResult } from "@/lib/groups";
 
-/** Shown when an action throws (database unreachable, network down). */
-export const GENERIC_ACTION_ERROR = "No se pudo guardar. Intenta de nuevo.";
+/**
+ * Shown when an action throws (database unreachable, network down). It is the
+ * fallback for every group action — publish, rename, archive, pin, delete,
+ * add, remove — so it cannot say "guardar". It answers the owner's next
+ * question ("do I do it again?"): yes — every group action is safe to repeat
+ * (contract §3), and a response lost after the write is the one case where
+ * we cannot honestly say "nothing was saved".
+ */
+export const GENERIC_ACTION_ERROR =
+  "No pudimos completar el cambio. Revisa tu conexión e inténtalo de nuevo; si ya se había aplicado, no se duplica.";
 
 /**
  * Runs a server action and always comes back with an `ActionResult`.

@@ -44,9 +44,10 @@ export default function InviteLink({
   async function handleGenerate() {
     if (isActive) {
       const ok = await confirm({
+        destructive: true,
         title: "¿Generar un enlace nuevo?",
         message: `El enlace actual dejará de funcionar. Si tu ${copy.customer} ya lo tiene guardado, tendrás que enviarle el nuevo.`,
-        confirmLabel: "Generar nuevo",
+        confirmLabel: "Generar enlace nuevo",
       });
       if (!ok) return;
     }
@@ -65,8 +66,8 @@ export default function InviteLink({
   async function handleRevoke() {
     const ok = await confirm({
       title: "¿Revocar el enlace?",
-      message: `Tu ${copy.customer} dejará de ver su información y su historial de pagos. Puedes generar uno nuevo cuando quieras.`,
-      confirmLabel: "Revocar",
+      message: `Tu ${copy.customer} dejará de ver sus pagos, recibos y avisos: el enlace que tiene ya no abrirá. Puedes generar uno nuevo cuando quieras.`,
+      confirmLabel: "Revocar enlace",
       destructive: true,
     });
     if (!ok) return;
@@ -74,7 +75,7 @@ export default function InviteLink({
       const result = await revokeInviteLink(tenantId);
       if (result.ok) {
         setRevoked(new Date());
-        toast("Enlace revocado");
+        toast("Enlace revocado. El anterior ya no abre.", "info");
       } else if (result.error) {
         toast(result.error, "error");
       }
@@ -83,7 +84,12 @@ export default function InviteLink({
 
   function handleCopy() {
     if (!portalUrl) return;
-    navigator.clipboard.writeText(portalUrl).then(() => toast("Enlace copiado"));
+    navigator.clipboard.writeText(portalUrl).then(
+      () => toast("Enlace copiado. Pégalo en WhatsApp para enviárselo."),
+      // Clipboard blocked (permissions, insecure origin): the field is still
+      // there to copy by hand, and saying nothing looked like a dead button.
+      () => toast("No pudimos copiarlo. Mantén presionado el enlace y cópialo a mano.", "error")
+    );
   }
 
   return (
@@ -91,11 +97,11 @@ export default function InviteLink({
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <p className="text-sm font-semibold text-foreground">
-            Enlace para {copy.customer}
+            Enlace del portal para tu {copy.customer}
           </p>
           <p className="text-xs text-muted-foreground mt-0.5">
-            Ve su información sin crear cuenta. No caduca — sigue activo hasta que
-            lo revoques.
+            Con él ve sus pagos, recibos y avisos sin crear cuenta. Envíaselo por WhatsApp. No
+            caduca: sigue activo hasta que lo revoques.
           </p>
         </div>
         <div className="flex items-center gap-2 flex-shrink-0">
@@ -115,7 +121,7 @@ export default function InviteLink({
             disabled={pending}
             className="text-xs border border-card-border rounded-lg px-3 py-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50"
           >
-            {pending ? "…" : isActive ? "Regenerar" : "Generar enlace"}
+            {pending ? "Generando…" : isActive ? "Generar nuevo" : "Generar enlace"}
           </button>
         </div>
       </div>
@@ -125,7 +131,7 @@ export default function InviteLink({
           <input
             readOnly
             value={portalUrl}
-            aria-label="Enlace del cliente"
+            aria-label={`Enlace del portal de tu ${copy.customer}`}
             className="flex-1 rounded-lg border border-card-border bg-muted px-3 py-2 text-xs text-muted-foreground min-w-0 truncate"
           />
           <button
@@ -146,7 +152,7 @@ export default function InviteLink({
             month: "long",
             year: "numeric",
           })}
-          . Genera uno nuevo para restablecer el acceso.
+          . Ya no abre; genera uno nuevo y envíaselo para que vuelva a entrar.
         </p>
       )}
     </div>

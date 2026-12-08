@@ -5,6 +5,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { addTenantsToGroup, removeTenantFromGroup } from "@/app/(app)/groups/actions";
 import { BULK_ASSIGN_MAX, GROUP_ERRORS } from "@/lib/groups";
+import { useConfirm } from "@/lib/confirm";
 import { useToast } from "@/lib/toast";
 import { IconUsers } from "@/app/_components/icons";
 import { plural } from "./board-format";
@@ -12,7 +13,13 @@ import { settle } from "./run-action";
 import { FormError } from "./form-bits";
 import { BTN_PRIMARY, BTN_QUIET_DANGER, BTN_SECONDARY, FIELD, LABEL } from "./ui";
 
-export type MemberRow = { id: string; name: string; address: string | null };
+export type MemberRow = {
+  id: string;
+  name: string;
+  address: string | null;
+  /** Has a portal link that works. Without one they cannot see any aviso. */
+  hasLink: boolean;
+};
 
 export type CandidateRow = {
   id: string;
@@ -72,11 +79,20 @@ export default function GroupMembers({
   const [error, addAction, adding] = useActionState(async () => {
     const result = await settle(() => addTenantsToGroup(groupId, selected));
     if (!result.ok) return result.error;
-    const { added, alreadyMembers } = result;
+    const { added, alreadyMembers, inactive } = result;
+    // `added` is exactly how many more rows the list now shows. Archived
+    // customers are placed in the group but are not members until restored,
+    // so they are reported apart and never counted as added.
+    const archivedNote =
+      inactive > 0
+        ? ` ${inactive} ${plural(inactive, "está archivado y aparecerá", "están archivados y aparecerán")} aquí cuando ${plural(inactive, "lo", "los")} restaures.`
+        : "";
     toast(
       added > 0
-        ? `${added} ${plural(added, `${customer} agregado`, `${customerPlural} agregados`)} a «${groupName}»`
-        : `${alreadyMembers} ya ${plural(alreadyMembers, "estaba", "estaban")} en el grupo`,
+        ? `${added} ${plural(added, `${customer} agregado`, `${customerPlural} agregados`)} a «${groupName}».${archivedNote}`
+        : alreadyMembers > 0
+          ? `${plural(alreadyMembers, "Ya estaba", "Ya estaban")} en el grupo; no cambió nada.${archivedNote}`
+          : `No se agregó a nadie.${archivedNote}`,
       added > 0 ? "success" : "info"
     );
     closePicker();
@@ -94,40 +110,67 @@ export default function GroupMembers({
           <div className="app-card px-4 py-10 text-center text-muted-foreground">
             <IconUsers className="h-8 w-8 mx-auto mb-3" />
             <p className="font-medium text-foreground">Este grupo aún no tiene {customerPlural}</p>
-            <p className="text-sm mt-1">
-              Agrega al menos uno para que alguien vea los avisos en su portal.
-            </p>
+            {candidates.length > 0 ? (
+              <>
+                <p className="text-sm mt-1">
+                  Agrega a quienes deban leer tus avisos. Puedes marcar a varios a la vez.
+                </p>
+                <button
+                  ref={openButton}
+                  type="button"
+                  onClick={() => setOpen(true)}
+                  className={`${BTN_PRIMARY} mt-5`}
+                >
+                  Agregar {customerPlural}
+                </button>
+              </>
+            ) : (
+              // Nobody to add at all: the action that fills this is one step
+              // back, and the way from there into this group is said here so
+              // the owner does not have to come back to finish.
+              <>
+                <p className="text-sm mt-1">
+                  Para llenarlo primero necesitas registrar a tus {customerPlural}. Al registrar a
+                  cada uno podrás elegir «{groupName}» en el campo Grupo del mismo formulario.
+                </p>
+                <Link href="/tenants/new" className={`${BTN_PRIMARY} mt-5`}>
+                  Registrar {customer}
+                </Link>
+              </>
+            )}
           </div>
         )
       ) : (
         <ul className="app-card divide-y divide-card-border">
           {members.map((m) => (
-            <MemberItem key={m.id} groupId={groupId} member={m} />
+            <MemberItem
+              key={m.id}
+              groupId={groupId}
+              groupName={groupName}
+              member={m}
+              customerPlural={customerPlural}
+            />
           ))}
         </ul>
       )}
 
       {!open &&
+        members.length > 0 &&
         (candidates.length > 0 ? (
           <button
             ref={openButton}
             type="button"
             onClick={() => setOpen(true)}
-            className={members.length === 0 ? BTN_PRIMARY : BTN_SECONDARY}
+            className={BTN_SECONDARY}
           >
-            {members.length === 0 ? `Agregar el primer ${customer}` : `Agregar ${customerPlural}`}
+            Agregar {customerPlural}
           </button>
-        ) : members.length === 0 ? (
-          // Nobody to add at all: the action that fills this is one step back.
-          <p className="text-sm text-muted-foreground">
-            Todavía no tienes {customerPlural} registrados.{" "}
-            <Link href="/tenants/new" className="text-primary font-medium underline">
-              Registrar un {customer}
-            </Link>
-          </p>
         ) : (
           <p className="text-sm text-muted-foreground">
-            Todos tus {customerPlural} activos ya están en este grupo.
+            Todos tus {customerPlural} activos ya están en este grupo.{" "}
+            <Link href="/tenants/new" className="text-primary font-medium underline">
+              Registrar otro {customer}
+            </Link>
           </p>
         ))}
 
@@ -138,8 +181,8 @@ export default function GroupMembers({
               Agregar {customerPlural} a «{groupName}»
             </legend>
             <p className="text-sm text-muted-foreground">
-              Cada {customer} pertenece a un solo grupo: si eliges a alguien que ya está en otro,
-              se moverá a este.
+              Cada {customer} puede estar en un solo grupo: si eliges a alguien que ya está en
+              otro, saldrá de ese y dejará de ver sus avisos.
             </p>
 
             {candidates.length > SEARCH_FROM && (
@@ -164,7 +207,8 @@ export default function GroupMembers({
 
             {visible.length === 0 ? (
               <p className="text-sm text-muted-foreground py-2">
-                Ningún {customer} coincide con «{query.trim()}».
+                Ningún {customer} coincide con «{query.trim()}». Borra la búsqueda para ver a
+                todos.
               </p>
             ) : (
               <ul className="max-h-80 overflow-y-auto rounded-lg border border-card-border divide-y divide-card-border">
@@ -190,7 +234,7 @@ export default function GroupMembers({
                           )}
                           {c.currentGroupName && (
                             <span className="block text-xs text-muted-foreground">
-                              Ahora en «{c.currentGroupName}» — se moverá
+                              Está en «{c.currentGroupName}»: al agregarlo saldrá de ese grupo
                             </span>
                           )}
                         </span>
@@ -204,9 +248,12 @@ export default function GroupMembers({
 
           <p className="text-sm text-muted-foreground" aria-live="polite">
             {selected.length === 0
-              ? "Ninguno seleccionado"
-              : `${selected.length} ${plural(selected.length, "seleccionado", "seleccionados")}`}
-            {tooMany && ` — el máximo por vez es ${BULK_ASSIGN_MAX}`}
+              ? "Marca a quién quieres agregar."
+              : `${selected.length} ${plural(selected.length, "seleccionado", "seleccionados")}.`}
+            {tooMany &&
+              ` Se pueden agregar hasta ${BULK_ASSIGN_MAX} a la vez: desmarca ${
+                selected.length - BULK_ASSIGN_MAX
+              } y agrégalos después.`}
           </p>
 
           <FormError message={error} />
@@ -217,7 +264,11 @@ export default function GroupMembers({
               disabled={adding || selected.length === 0 || tooMany}
               className={BTN_PRIMARY}
             >
-              {adding ? "Agregando…" : "Agregar al grupo"}
+              {adding
+                ? "Agregando…"
+                : selected.length > 0 && !tooMany
+                  ? `Agregar ${selected.length} al grupo`
+                  : "Agregar al grupo"}
             </button>
             <button type="button" onClick={closePicker} disabled={adding} className={BTN_SECONDARY}>
               Cancelar
@@ -229,21 +280,51 @@ export default function GroupMembers({
   );
 }
 
-function MemberItem({ groupId, member }: { groupId: string; member: MemberRow }) {
+function MemberItem({
+  groupId,
+  groupName,
+  member,
+  customerPlural,
+}: {
+  groupId: string;
+  groupName: string;
+  member: MemberRow;
+  customerPlural: string;
+}) {
   const router = useRouter();
   const { toast } = useToast();
+  const { confirm } = useConfirm();
   const [pending, startTransition] = useTransition();
 
-  function remove() {
+  // Asked first, although it can be undone by adding them again: the toast is
+  // the only other signal, it lasts seconds, and what it would be reporting —
+  // a person who silently stops seeing avisos — is invisible afterwards.
+  // The await stays outside the transition (see invite-link.tsx for why).
+  async function remove() {
+    const ok = await confirm({
+      title: `¿Quitar a ${member.name} del grupo?`,
+      message: `Dejará de ver los avisos de «${groupName}» en su portal. Sus pagos y su enlace no cambian, y puedes volver a agregarlo cuando quieras con «Agregar ${customerPlural}».`,
+      confirmLabel: "Quitar del grupo",
+      destructive: true,
+    });
+    if (!ok) return;
     startTransition(async () => {
       const result = await settle(() => removeTenantFromGroup(groupId, member.id));
       if (result.ok) {
-        toast(`${member.name} ya no está en el grupo`, "info");
+        toast(`${member.name} salió del grupo y ya no ve sus avisos.`, "info");
+        return;
+      }
+      if (result.error === GROUP_ERRORS.tenantNotInGroup) {
+        // The list on screen was stale; say it with the name, then show what
+        // is true now.
+        toast(
+          `${member.name} ya no estaba en este grupo: se movió a otro. Actualizamos la lista.`,
+          "info"
+        );
+        router.refresh();
         return;
       }
       toast(result.error, "error");
-      // The list on screen was stale; show what is true now.
-      if (result.error === GROUP_ERRORS.tenantNotInGroup) router.refresh();
     });
   }
 
@@ -268,6 +349,29 @@ function MemberItem({ groupId, member }: { groupId: string; member: MemberRow })
         {member.address && (
           <span className="block -mt-2 pb-1 text-xs text-muted-foreground truncate">
             {member.address}
+          </span>
+        )}
+        {/* The dead end between "published" and "seen": without a working
+            link this person reads nothing. Said in words on the row, with the
+            place where it is fixed — the link card lives on their own page. */}
+        {!member.hasLink && (
+          <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pb-1.5 text-xs">
+            <span
+              data-tone="warning"
+              className="inline-flex items-center rounded-full border px-2 py-0.5 font-semibold tone-surface"
+            >
+              Sin enlace del portal
+            </span>
+            <span className="text-muted-foreground">
+              No verá los avisos hasta tenerlo.{" "}
+              <Link
+                href={`/tenants/${member.id}`}
+                aria-label={`Generar el enlace del portal de ${member.name}`}
+                className="text-primary font-medium underline"
+              >
+                Generar enlace
+              </Link>
+            </span>
           </span>
         )}
       </span>

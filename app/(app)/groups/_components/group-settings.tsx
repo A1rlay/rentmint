@@ -16,6 +16,7 @@ type Props = {
   groupId: string;
   name: string;
   memberCount: number;
+  announcementCount: number;
   /** Vertical vocabulary: "inquilino" / "inquilinos", "cliente" / "clientes". */
   customer: string;
   customerPlural: string;
@@ -26,6 +27,7 @@ export default function GroupSettings({
   groupId,
   name,
   memberCount,
+  announcementCount,
   customer,
   customerPlural,
 }: Props) {
@@ -50,7 +52,7 @@ export default function GroupSettings({
     async (_prev: string | null, formData: FormData) => {
       const result = await settle(() => renameGroup(groupId, null, formData));
       if (!result.ok) return result.error;
-      toast("Nombre actualizado");
+      toast("Nombre del grupo actualizado");
       closeRename();
       return null;
     },
@@ -58,16 +60,26 @@ export default function GroupSettings({
   );
 
   async function handleArchive() {
-    const who = `${memberCount} ${plural(memberCount, customer, customerPlural)}`;
+    // Three things happen and none can be taken back from the app, so each
+    // is said with its number: who is cut off, what happens to what was
+    // published, and what "undoing" it would really cost.
+    const who =
+      memberCount === 1 ? `Su único ${customer}` : `Sus ${memberCount} ${customerPlural}`;
+    const people =
+      memberCount > 0
+        ? `${who} ${plural(memberCount, "quedará", "quedarán")} sin grupo y ${plural(memberCount, "dejará", "dejarán")} de ver estos avisos en su portal. `
+        : `Nadie está en este grupo, así que nadie deja de ver nada. `;
+    const board =
+      announcementCount > 0
+        ? `${plural(announcementCount, "Su aviso se guarda", `Sus ${announcementCount} avisos se guardan`)} solo para tu consulta y aquí ya no podrás publicar. `
+        : "Aquí ya no podrás publicar. ";
+    const wayBack =
+      memberCount > 0
+        ? `Un grupo archivado no se puede restaurar: para deshacerlo tendrías que crear otro grupo y volver a agregar a cada ${customer}.`
+        : "Un grupo archivado no se puede restaurar.";
     const ok = await confirm({
-      title: "¿Archivar este grupo?",
-      message:
-        `Se archivará el grupo «${name}». ` +
-        (memberCount > 0
-          ? `${plural(memberCount, "Su", "Sus")} ${who} ${plural(memberCount, "quedará", "quedarán")} sin grupo y ${plural(memberCount, "dejará", "dejarán")} de ver los avisos. `
-          : "") +
-        "Los avisos se conservan como historial, pero ya no podrás publicar en él. " +
-        "Esta acción no se puede deshacer.",
+      title: `¿Archivar «${name}»?`,
+      message: people + board + wayBack,
       confirmLabel: "Archivar grupo",
       destructive: true,
     });
@@ -107,10 +119,15 @@ export default function GroupSettings({
             value={draft}
             onChange={(e) => setDraft(e.target.value)}
             aria-invalid={error ? true : undefined}
-            aria-describedby={`${uid}-count${error ? ` ${uid}-error` : ""}`}
+            aria-describedby={`${uid}-hint ${uid}-count${error ? ` ${uid}-error` : ""}`}
             className={FIELD}
           />
-          <CharCounter id={`${uid}-count`} value={draft} max={GROUP_NAME_MAX} />
+          <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
+            <p id={`${uid}-hint`} className="text-xs text-muted-foreground">
+              Tus {customerPlural} verán el nombre nuevo en su portal.
+            </p>
+            <CharCounter id={`${uid}-count`} value={draft} max={GROUP_NAME_MAX} />
+          </div>
         </div>
         <FormError id={`${uid}-error`} message={error} />
         <div className="flex flex-wrap gap-2">
@@ -137,7 +154,7 @@ export default function GroupSettings({
         disabled={archiving}
         className={BTN_SECONDARY}
       >
-        Renombrar
+        Cambiar nombre
       </button>
       <button type="button" onClick={handleArchive} disabled={archiving} className={BTN_DANGER}>
         <IconArchive className="h-4 w-4" />

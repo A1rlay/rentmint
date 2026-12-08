@@ -44,35 +44,49 @@ export default async function SettingsPage({ searchParams }: Props) {
 
       {/* Feedback */}
       {error && (
-        <div className="rounded-lg border alert-error px-4 py-3 text-sm">{error}</div>
+        <div role="alert" className="rounded-lg border alert-error px-4 py-3 text-sm">
+          {error}
+        </div>
       )}
       {success === "name" && (
-        <div className="rounded-lg border badge-paid px-4 py-3 text-sm">
-          Nombre actualizado correctamente.
+        <div role="status" className="rounded-lg border badge-paid px-4 py-3 text-sm">
+          Nombre actualizado.
         </div>
       )}
       {success === "password" && (
-        <div className="rounded-lg border badge-paid px-4 py-3 text-sm">
-          Contraseña cambiada correctamente.
+        <div role="status" className="rounded-lg border badge-paid px-4 py-3 text-sm">
+          Contraseña cambiada. Se cerró la sesión en tus otros dispositivos.
         </div>
       )}
 
       {/* Update name */}
       <div className={SECTION}>
-        <h2 className="app-title text-base text-foreground">Nombre</h2>
+        <h2 className="app-title text-base text-foreground">Tu nombre</h2>
         <form action={updateName} className="space-y-3">
-          <input
-            name="name"
-            type="text"
-            required
-            defaultValue={user.name}
-            className={INPUT}
-          />
+          <div className="space-y-1">
+            <label htmlFor="settings-name" className="text-sm font-medium text-foreground">
+              Nombre completo
+            </label>
+            <input
+              id="settings-name"
+              name="name"
+              type="text"
+              required
+              autoComplete="name"
+              defaultValue={user.name}
+              aria-describedby="settings-name-hint"
+              className={INPUT}
+            />
+            <p id="settings-name-hint" className="text-xs text-muted-foreground">
+              Es tu nombre personal y aparece en los recibos que imprimes. En su portal, tus{" "}
+              {copy.customerPlural} ven el nombre de tu negocio: «{session.org.name}».
+            </p>
+          </div>
           <button
             type="submit"
             className="rounded-lg bg-primary text-primary-foreground px-5 py-2 text-sm font-semibold hover:opacity-90 transition-opacity"
           >
-            Guardar
+            Guardar nombre
           </button>
         </form>
       </div>
@@ -82,8 +96,11 @@ export default async function SettingsPage({ searchParams }: Props) {
         <h2 className="app-title text-base text-foreground">Cambiar contraseña</h2>
         <form action={changePassword} className="space-y-3">
           <div className="space-y-1">
-            <label className="text-sm font-medium text-foreground">Contraseña actual</label>
+            <label htmlFor="settings-current-password" className="text-sm font-medium text-foreground">
+              Contraseña actual
+            </label>
             <input
+              id="settings-current-password"
               name="currentPassword"
               type="password"
               required
@@ -92,8 +109,11 @@ export default async function SettingsPage({ searchParams }: Props) {
             />
           </div>
           <div className="space-y-1">
-            <label className="text-sm font-medium text-foreground">Nueva contraseña</label>
+            <label htmlFor="settings-new-password" className="text-sm font-medium text-foreground">
+              Nueva contraseña
+            </label>
             <input
+              id="settings-new-password"
               name="newPassword"
               type="password"
               required
@@ -104,15 +124,22 @@ export default async function SettingsPage({ searchParams }: Props) {
             />
           </div>
           <div className="space-y-1">
-            <label className="text-sm font-medium text-foreground">Confirmar nueva contraseña</label>
+            <label htmlFor="settings-confirm-password" className="text-sm font-medium text-foreground">
+              Repite la nueva contraseña
+            </label>
             <input
+              id="settings-confirm-password"
               name="confirmPassword"
               type="password"
               required
+              minLength={8}
               autoComplete="new-password"
               className={INPUT}
             />
           </div>
+          <p className="text-xs text-muted-foreground">
+            Al cambiarla se cierra la sesión en tus otros dispositivos.
+          </p>
           <button
             type="submit"
             className="rounded-lg bg-primary text-primary-foreground px-5 py-2 text-sm font-semibold hover:opacity-90 transition-opacity"
@@ -128,14 +155,16 @@ export default async function SettingsPage({ searchParams }: Props) {
         <h2 className="app-title text-base text-foreground">Apariencia</h2>
         <ThemePicker />
         <p className="text-sm text-muted-foreground">
-          Automático sigue la configuración de tu dispositivo. Se guarda solo en
-          este dispositivo.
+          Automático usa el modo claro u oscuro que tenga tu teléfono o computadora. Tu elección
+          se guarda solo en este navegador: en otro dispositivo tendrás que elegirla de nuevo.
+          También puedes cambiarla con el botón de la barra superior. Los recibos siempre se
+          imprimen en claro.
         </p>
       </div>
 
       {/* Quick links */}
       <div className={SECTION}>
-        <h2 className="app-title text-base text-foreground">Gestión</h2>
+        <h2 className="app-title text-base text-foreground">Tus registros</h2>
         <Link
           href="/tenants/archived"
           className="flex items-center justify-between text-sm text-foreground hover:text-primary transition-colors py-0.5"
@@ -148,7 +177,9 @@ export default async function SettingsPage({ searchParams }: Props) {
       {/* Sign out */}
       <div className={SECTION}>
         <h2 className="app-title text-base text-foreground">Sesión</h2>
-        <p className="text-sm text-muted-foreground">{user.email}</p>
+        <p className="text-sm text-muted-foreground">
+          Entraste como {user.email}. Cerrar sesión no borra nada.
+        </p>
         <form action={signOut}>
           <button
             type="submit"

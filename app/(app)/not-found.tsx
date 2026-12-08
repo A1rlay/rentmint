@@ -10,7 +10,8 @@ export default function AppNotFound() {
     <div className="py-16 text-center space-y-2">
       <h1 className="app-title text-2xl text-foreground">No encontramos esta página</h1>
       <p className="text-sm text-muted-foreground">
-        El registro que buscas no existe o ya no está disponible.
+        Puede que el enlace esté incompleto o que el registro ya no exista. El resto de tu
+        información sigue en su lugar.
       </p>
       <Link
         href="/dashboard"

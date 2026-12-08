@@ -43,7 +43,13 @@ const GLYPHS: Record<ThemePreference, typeof IconSun> = {
 export function ThemeToggle({ className = "" }: { className?: string }) {
   const preference = useThemePreference();
   const next = nextThemePreference(preference);
-  const label = `Tema: ${THEME_LABELS[preference]}. Cambiar a ${THEME_LABELS[next]}.`;
+  // One name, used as accessible name and tooltip alike: what is on now, then
+  // what the button does. "Tema" is the word Settings uses for the same
+  // control, and "automático" is spelled out because it is the one option
+  // whose effect is not visible in its own name.
+  const describe = (p: ThemePreference) =>
+    p === "system" ? "automático (según tu dispositivo)" : THEME_LABELS[p].toLowerCase();
+  const label = `Tema ${describe(preference)}. Cambiar a tema ${describe(next)}.`;
 
   return (
     <button
@@ -71,7 +77,7 @@ export function ThemePicker() {
 
   return (
     <fieldset>
-      <legend className="text-sm font-medium text-foreground mb-2">Tema</legend>
+      <legend className="text-sm font-medium text-foreground mb-2">Tema de la aplicación</legend>
       <div className="theme-picker">
         {THEME_PREFERENCES.map((option) => {
           const Glyph = GLYPHS[option];

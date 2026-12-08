@@ -45,15 +45,21 @@ export function ConfirmProvider({ children }: { children: React.ReactNode }) {
           onClick={() => handle(false)}
         >
           <div
+            role="alertdialog"
+            aria-modal="true"
+            aria-labelledby={pending.options.title ? "confirm-title" : undefined}
+            aria-describedby="confirm-message"
             className="bg-card border border-card-border rounded-2xl p-6 max-w-sm w-full shadow-xl space-y-4"
             onClick={(e) => e.stopPropagation()}
           >
             {pending.options.title && (
-              <h3 className="text-base font-semibold text-foreground">
+              <h3 id="confirm-title" className="text-base font-semibold text-foreground">
                 {pending.options.title}
               </h3>
             )}
-            <p className="text-sm text-muted-foreground">{pending.options.message}</p>
+            <p id="confirm-message" className="text-sm text-muted-foreground">
+              {pending.options.message}
+            </p>
             <div className="flex gap-3 justify-end">
               <button
                 type="button"

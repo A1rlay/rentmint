@@ -144,7 +144,7 @@ export default async function PaymentDetailPage({ params }: Props) {
               <Row label="Referencia" value={payment.paymentReference} />
             )}
             <div className="flex items-center justify-between gap-3">
-              <span className="text-sm text-muted-foreground">Confirmación del inquilino</span>
+              <span className="text-sm text-muted-foreground">Confirmación desde su portal</span>
               {!payment?.acknowledgedAt ? (
                 <span className="text-sm text-foreground">Sin confirmar</span>
               ) : payment.acknowledgmentVerifiedAt ? (

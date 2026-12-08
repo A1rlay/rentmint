@@ -16,8 +16,9 @@ export default function PortalNotFound() {
             Este enlace ya no está activo
           </h1>
           <p className="text-sm text-muted-foreground">
-            Puede que haya sido reemplazado o desactivado. Pide un enlace nuevo
-            a quien te lo compartió.
+            Puede que esté incompleto o que lo hayan cambiado por uno nuevo.
+            Pídele a quien te lo envió que te lo comparta otra vez. Los pagos
+            que ya hiciste siguen registrados.
           </p>
         </div>
       </div>

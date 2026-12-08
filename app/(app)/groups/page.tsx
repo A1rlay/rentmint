@@ -33,24 +33,33 @@ export default async function GroupsPage() {
       <div>
         <h1 className="app-title text-3xl text-foreground">Grupos</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Reúne a tus {copy.customerPlural} por edificio, unidad o ruta y publica avisos que todos
-          los de un grupo ven en su portal.
+          Un grupo junta a los {copy.customerPlural} que tienen algo en común —un edificio, una
+          privada, una sucursal— para avisarles a todos de una sola vez. Lo que publicas en un
+          grupo aparece en el portal de cada uno.
         </p>
       </div>
 
+      {/* First run. Says what goes here and what the three steps to a first
+          aviso are; the action that fills it is the form directly below, so
+          there is no second button competing with it. */}
       {groups.length === 0 && (
-        <div className="text-center pt-6 text-muted-foreground">
+        <div className="pt-4 text-muted-foreground">
           <IconUsers className="h-10 w-10 mx-auto mb-4" />
-          <p className="font-medium text-foreground">Aún no tienes grupos</p>
-          <p className="text-sm mt-1">
-            Crea el primero aquí abajo — por ejemplo «Departamento A» — y después agrega a sus{" "}
-            {copy.customerPlural}.
+          <p className="font-medium text-foreground text-center">Aún no tienes grupos</p>
+          <p className="text-sm mt-1 text-center">
+            Sirve para lo que hoy le escribes a cada {copy.customer} por separado: un corte de
+            agua, un cambio de cuenta para depositar, un día de mantenimiento.
           </p>
+          <ol className="mt-4 mx-auto max-w-sm space-y-1.5 text-sm list-decimal list-inside">
+            <li>Crea el grupo con el nombre con que ya lo conoces.</li>
+            <li>Agrega a sus {copy.customerPlural}.</li>
+            <li>Publica tu primer aviso: lo verán al abrir su enlace del portal.</li>
+          </ol>
         </div>
       )}
 
       <section aria-label="Crear grupo" className="app-card p-4 sm:p-5">
-        <CreateGroupForm />
+        <CreateGroupForm customerPlural={copy.customerPlural} firstGroup={groups.length === 0} />
       </section>
 
       {groups.length > 0 && (
@@ -75,7 +84,8 @@ export default async function GroupsPage() {
             Grupos archivados ({archived.length})
           </summary>
           <p className="text-sm text-muted-foreground mt-2">
-            Solo lectura: conservan sus avisos como historial y no se pueden reactivar.
+            Un grupo archivado ya no se puede usar ni restaurar. Sus avisos se conservan para que
+            los consultes; tus {copy.customerPlural} ya no los ven.
           </p>
           <ul className="mt-3 app-card divide-y divide-card-border">
             {archived.map((g) => (
@@ -129,11 +139,14 @@ function GroupCard({
           {group.name}
         </span>
         <span className="block text-xs text-muted-foreground mt-0.5">
-          {countLabel(group.memberCount, customer, customerPlural, `Sin ${customerPlural}`)}
+          {/* A zero is the next step, so it is worded as one: a group with
+              nobody in it reaches nobody, and that should be visible from the
+              list without opening the group. */}
+          {countLabel(group.memberCount, customer, customerPlural, `Falta agregar ${customerPlural}`)}
           {" · "}
           {/* The contract gives a count, not the date of the latest
               announcement, so the hint is the count. */}
-          {countLabel(group.announcementCount, "aviso", "avisos", "Sin avisos todavía")}
+          {countLabel(group.announcementCount, "aviso", "avisos", "Aún sin avisos")}
         </span>
       </span>
     </Link>

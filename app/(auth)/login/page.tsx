@@ -25,7 +25,7 @@ export default async function LoginPage({ searchParams }: Props) {
         </div>
 
         {error && (
-          <div className="rounded-lg border alert-error px-4 py-3 text-sm">
+          <div role="alert" className="rounded-lg border alert-error px-4 py-3 text-sm">
             {error}
           </div>
         )}
@@ -58,7 +58,6 @@ export default async function LoginPage({ searchParams }: Props) {
               required
               autoComplete="current-password"
               className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm placeholder:text-muted-foreground focus:outline-none focus:ring-2 focus:ring-primary"
-              placeholder="••••••••"
               data-testid="password-input"
             />
           </div>

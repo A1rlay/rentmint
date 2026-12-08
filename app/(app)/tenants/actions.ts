@@ -26,28 +26,28 @@ import {
 const MONEY = /^\d+(\.\d{1,2})?$/;
 
 const TenantSchema = z.object({
-  name: z.string().trim().min(1, "El nombre es requerido").max(200),
+  name: z.string().trim().min(1, "Escribe el nombre completo.").max(200, "El nombre es demasiado largo: usa hasta 200 caracteres."),
   // Required: the reminder flow is WhatsApp-first, and a customer without a
   // phone number cannot be chased at all.
-  phone: z.string().trim().min(8, "El teléfono es requerido").max(30),
+  phone: z.string().trim().min(8, "Escribe un teléfono de al menos 8 dígitos; a ese número se abren los recordatorios por WhatsApp.").max(30, "El teléfono es demasiado largo. Escribe solo el número, con lada."),
   // NOT universally required. An address is the identity of a rental unit and
   // meaningless for a dealership; the caller decides per vertical below.
   address: z.string().trim().max(500).optional(),
-  amountPesos: z.string().regex(MONEY, "Monto inválido"),
-  firstDueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida"),
-  frequency: z.enum(FREQUENCIES, { message: "Frecuencia inválida" }).default("MENSUAL"),
+  amountPesos: z.string().regex(MONEY, "Escribe el monto solo con números, sin comas ni signo de pesos. Por ejemplo: 5000 o 5000.50."),
+  firstDueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Elige la fecha en el calendario del campo."),
+  frequency: z.enum(FREQUENCIES, { message: "Elige cada cuándo paga." }).default("MENSUAL"),
   // Quincenal only. A falls in 1–15, B in 16–31 where 31 means month end.
   anchorDayA: z.coerce.number().int().min(1).max(15).optional(),
   anchorDayB: z.coerce.number().int().min(16).max(31).optional(),
   // Absent => perpetual. Present => fixed term of exactly this many payments.
   paymentCount: z.coerce.number().int().min(1).max(600).optional(),
-  assetValuePesos: z.string().regex(MONEY, "Precio inválido").optional(),
-  downPaymentPesos: z.string().regex(MONEY, "Enganche inválido").optional(),
+  assetValuePesos: z.string().regex(MONEY, "Escribe el precio solo con números, sin comas ni signo de pesos.").optional(),
+  downPaymentPesos: z.string().regex(MONEY, "Escribe el enganche solo con números, sin comas ni signo de pesos.").optional(),
   // Captured and displayed on the contract; never used to compute anything.
-  annualRatePercent: z.string().regex(MONEY, "Tasa inválida").optional(),
+  annualRatePercent: z.string().regex(MONEY, "Escribe la tasa solo con números. Por ejemplo: 24 o 24.5.").optional(),
   titleStatus: z.string().trim().max(200).optional(),
   vehicleDescription: z.string().trim().max(200).optional(),
-  lateFeePercent: z.string().regex(MONEY, "Porcentaje inválido").default("0"),
+  lateFeePercent: z.string().regex(MONEY, "Escribe el recargo solo con números. Por ejemplo: 5 o 2.5.").default("0"),
   lateFeeGraceDays: z.coerce.number().int().min(0).max(31).default(0),
 });
 
@@ -145,12 +145,12 @@ export async function createTenant(
   const photoFile = formData.get("photo") as File | null;
   let photoBuffer: Buffer | null = null;
   if (photoFile && photoFile.size > 0) {
-    if (photoFile.size > 5 * 1024 * 1024) return { error: "La foto no puede exceder 5 MB" };
+    if (photoFile.size > 5 * 1024 * 1024) return { error: "La foto pesa más de 5 MB. Elige una más ligera o tómala de nuevo con menor calidad." };
     const allowedPhotoTypes = ["image/jpeg", "image/png", "image/webp"];
     if (!allowedPhotoTypes.includes(photoFile.type))
-      return { error: "Formato de imagen inválido (JPEG, PNG o WebP)" };
+      return { error: "Ese tipo de archivo no sirve como foto. Usa una imagen JPEG, PNG o WebP." };
     if (!(await checkMagicBytes(photoFile, allowedPhotoTypes)))
-      return { error: "El archivo no es una imagen válida" };
+      return { error: "No pudimos leer esa imagen; puede estar dañada. Prueba con otra foto." };
     photoBuffer = Buffer.from(await photoFile.arrayBuffer());
   }
 
@@ -271,7 +271,7 @@ export async function updateTenant(
   const scoped = dalFor(session);
 
   const existing = await scoped.tenants.get(tenantId);
-  if (!existing) return { error: "Inquilino no encontrado" };
+  if (!existing) return { error: "No encontramos este registro. Puede que se haya archivado; vuelve al inicio y ábrelo de nuevo." };
 
   const raw = readPlanFields(formData);
 
@@ -319,7 +319,7 @@ export async function updateTenant(
       const moved = await scoped.groups.assignTenants(groupWrite.groupId, [tenantId], ctx);
       if (moved.status === "group_not_found") return { error: GROUP_ERRORS.groupNotFound };
       if (moved.status === "group_archived") return { error: GROUP_ERRORS.groupArchived };
-      if (moved.status === "tenant_not_found") return { error: "Inquilino no encontrado" };
+      if (moved.status === "tenant_not_found") return { error: "No encontramos este registro. Puede que se haya archivado; vuelve al inicio y ábrelo de nuevo." };
       if (moved.changed > 0) {
         groupMoved = { from: moved.previousGroupIds, to: groupWrite.groupId };
       }
@@ -336,12 +336,12 @@ export async function updateTenant(
 
   const photoFile = formData.get("photo") as File | null;
   if (photoFile && photoFile.size > 0) {
-    if (photoFile.size > 5 * 1024 * 1024) return { error: "La foto no puede exceder 5 MB" };
+    if (photoFile.size > 5 * 1024 * 1024) return { error: "La foto pesa más de 5 MB. Elige una más ligera o tómala de nuevo con menor calidad." };
     const allowedPhotoTypes = ["image/jpeg", "image/png", "image/webp"];
     if (!allowedPhotoTypes.includes(photoFile.type))
-      return { error: "Formato de imagen inválido (JPEG, PNG o WebP)" };
+      return { error: "Ese tipo de archivo no sirve como foto. Usa una imagen JPEG, PNG o WebP." };
     if (!(await checkMagicBytes(photoFile, allowedPhotoTypes)))
-      return { error: "El archivo no es una imagen válida" };
+      return { error: "No pudimos leer esa imagen; puede estar dañada. Prueba con otra foto." };
 
     const photoBuffer = Buffer.from(await photoFile.arrayBuffer());
     photoChange = {
@@ -427,7 +427,7 @@ export async function archiveTenant(tenantId: string): Promise<{ ok: boolean; er
   // away. Surfacing the `error` (e.g. via the existing toast helper) is a
   // small follow-up outside this pass's file scope.
   const ok = await scoped.tenants.archive(tenantId);
-  if (!ok) return { ok: false, error: "Inquilino no encontrado" };
+  if (!ok) return { ok: false, error: "No encontramos este registro. Puede que se haya archivado; vuelve al inicio y ábrelo de nuevo." };
 
   await recordAudit({
     orgId: session.orgId,
@@ -468,15 +468,15 @@ export async function markPaymentPaid(
   formData: FormData
 ): Promise<{ ok: boolean; error?: string }> {
   if (!Number.isInteger(year) || year < 2000 || year > 2100)
-    return { ok: false, error: "Período inválido" };
+    return { ok: false, error: "No reconocimos el mes de este pago. Actualiza la página e inténtalo de nuevo." };
   if (!Number.isInteger(month) || month < 1 || month > 12)
-    return { ok: false, error: "Período inválido" };
+    return { ok: false, error: "No reconocimos el mes de este pago. Actualiza la página e inténtalo de nuevo." };
 
   const session = await requireApprovedSession();
   const scoped = dalFor(session);
 
   const t = await scoped.tenants.get(tenantId);
-  if (!t) return { ok: false, error: "Inquilino no encontrado" };
+  if (!t) return { ok: false, error: "No encontramos este registro. Puede que se haya archivado; vuelve al inicio y ábrelo de nuevo." };
 
   const existingPayment = await scoped.payments.get(tenantId, year, month);
 
@@ -546,7 +546,7 @@ export async function markPaymentPaid(
     if (changesMoney) {
       return {
         ok: false,
-        error: `Este período ya tiene el recibo ${existingPayment.receiptNumber}. Para cambiar el monto hay que cancelar y reexpedir el recibo.`,
+        error: `Este mes ya tiene el recibo ${existingPayment.receiptNumber}, así que el monto ya no se puede cambiar: el recibo dejaría de coincidir con el pago. Por ahora RentMind no permite cancelar un recibo emitido.`,
       };
     }
   }
@@ -591,7 +591,7 @@ export async function unmarkPayment(
   const scoped = dalFor(session);
 
   const t = await scoped.tenants.get(tenantId);
-  if (!t) return { ok: false, error: "Inquilino no encontrado" };
+  if (!t) return { ok: false, error: "No encontramos este registro. Puede que se haya archivado; vuelve al inicio y ábrelo de nuevo." };
 
   const existingPayment = await scoped.payments.get(tenantId, year, month);
 
@@ -603,7 +603,7 @@ export async function unmarkPayment(
   if (existingPayment?.receiptNumber) {
     return {
       ok: false,
-      error: `Este período ya tiene el recibo ${existingPayment.receiptNumber} y no se puede desmarcar. Para corregirlo hay que cancelar y reexpedir el recibo.`,
+      error: `Este mes ya tiene el recibo ${existingPayment.receiptNumber}, así que el pago no se puede revertir: el recibo quedaría sin un pago que lo respalde. Por ahora RentMind no permite cancelar un recibo emitido.`,
     };
   }
 
@@ -635,7 +635,7 @@ export async function verifyPaymentAcknowledgment(
   const scoped = dalFor(session);
 
   const updated = await scoped.payments.verifyAcknowledgment(tenantId, year, month);
-  if (!updated) return { ok: false, error: "Nada que verificar" };
+  if (!updated) return { ok: false, error: "No hay una confirmación pendiente en este pago; puede que ya la hayas revisado. Actualiza la página." };
 
   await recordAudit({
     orgId: session.orgId,
@@ -661,7 +661,7 @@ export async function rejectPaymentAcknowledgment(
 
   const existing = await scoped.payments.get(tenantId, year, month);
   const updated = await scoped.payments.rejectAcknowledgment(tenantId, year, month);
-  if (!updated) return { ok: false, error: "Pago no encontrado" };
+  if (!updated) return { ok: false, error: "No encontramos este pago. Actualiza la página e inténtalo de nuevo." };
 
   await recordAudit({
     orgId: session.orgId,
@@ -684,7 +684,7 @@ export async function generateInviteLink(
   const scoped = dalFor(session);
 
   const t = await scoped.tenants.get(tenantId);
-  if (!t) return { error: "Cliente no encontrado" };
+  if (!t) return { error: "No encontramos este registro. Puede que se haya archivado; vuelve al inicio y ábrelo de nuevo." };
 
   // nanoid(32) over its 64-char alphabet is ~190 bits — the URL is the
   // credential, so the token must not be guessable.
@@ -695,7 +695,7 @@ export async function generateInviteLink(
     inviteToken: token,
     inviteRevokedAt: null,
   });
-  if (!ok) return { error: "No se pudo generar el enlace" };
+  if (!ok) return { error: "No pudimos generar el enlace. Vuelve a intentarlo en un momento." };
 
   // This is the one action that mints a bearer credential; it was previously
   // the only mutating action with no audit trail at all.
@@ -725,13 +725,13 @@ export async function revokeInviteLink(
   const scoped = dalFor(session);
 
   const t = await scoped.tenants.get(tenantId);
-  if (!t) return { ok: false, error: "Cliente no encontrado" };
+  if (!t) return { ok: false, error: "No encontramos este registro. Puede que se haya archivado; vuelve al inicio y ábrelo de nuevo." };
   if (!t.inviteToken || t.inviteRevokedAt) {
-    return { ok: false, error: "Este cliente no tiene un enlace activo" };
+    return { ok: false, error: "No hay un enlace activo que revocar. Actualiza la página para ver su estado." };
   }
 
   const ok = await scoped.tenants.update(tenantId, { inviteRevokedAt: new Date() });
-  if (!ok) return { ok: false, error: "No se pudo revocar el enlace" };
+  if (!ok) return { ok: false, error: "No pudimos revocar el enlace, así que sigue funcionando. Vuelve a intentarlo en un momento." };
 
   await recordAudit({
     orgId: session.orgId,
@@ -759,8 +759,8 @@ export async function getWhatsAppReminderUrl(
   const scoped = dalFor(session);
 
   const t = await scoped.tenants.get(tenantId);
-  if (!t) return { error: "Inquilino no encontrado" };
-  if (!t.phone) return { error: "El inquilino no tiene número de teléfono registrado" };
+  if (!t) return { error: "No encontramos este registro. Puede que se haya archivado; vuelve al inicio y ábrelo de nuevo." };
+  if (!t.phone) return { error: "Falta su teléfono. Agrégalo en Editar para poder enviarle recordatorios por WhatsApp." };
 
   // Derive the app's public URL from the incoming request headers so the
   // portal link is always absolute, regardless of whether NEXT_PUBLIC_APP_URL is set.
@@ -783,7 +783,7 @@ export async function getWhatsAppReminderUrl(
       ? `\n\nVe tu historial de pagos: ${appUrl}/portal/${t.inviteToken}`
       : "";
 
-  const message = `Hola ${t.name},\n\nEste es un recordatorio de que tu renta de ${total} vence el ${dueDateLabel}.\n\nCualquier duda estoy a tus órdenes.${portalLine}`;
+  const message = `Hola ${t.name},\n\nEste es un recordatorio de que tu pago de ${total} vence el ${dueDateLabel}.\n\nCualquier duda estoy a tus órdenes.${portalLine}`;
   const phone = t.phone.replace(/\D/g, "");
 
   return { url: `https://wa.me/${phone}?text=${encodeURIComponent(message)}` };
@@ -791,8 +791,8 @@ export async function getWhatsAppReminderUrl(
 
 const AbonoSchema = z.object({
   paymentId: z.string().uuid("Pago inválido"),
-  amountPesos: z.string().regex(MONEY, "Monto inválido"),
-  receivedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Fecha inválida"),
+  amountPesos: z.string().regex(MONEY, "Escribe el monto solo con números, sin comas ni signo de pesos. Por ejemplo: 5000 o 5000.50."),
+  receivedDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Elige la fecha en el calendario del campo."),
   method: z.string().max(30).optional(),
   reference: z.string().max(200).optional(),
   note: z.string().max(1000).optional(),
@@ -828,27 +828,27 @@ export async function recordAbono(
   const d = parsed.data;
 
   const t = await scoped.tenants.get(tenantId);
-  if (!t) return { ok: false, error: "Cliente no encontrado" };
+  if (!t) return { ok: false, error: "No encontramos este registro. Puede que se haya archivado; vuelve al inicio y ábrelo de nuevo." };
 
   const amountCentavos = parsePesosToCentavos(d.amountPesos);
   if (amountCentavos <= 0) {
-    return { ok: false, error: "El abono debe ser mayor a cero." };
+    return { ok: false, error: "Escribe un abono mayor a cero." };
   }
 
   // Same protection as markPaymentPaid: once a folio has been issued the
   // amounts behind it are documentary evidence the customer holds on paper.
   const existing = await scoped.payments.getById(d.paymentId);
-  if (!existing) return { ok: false, error: "Pago no encontrado" };
+  if (!existing) return { ok: false, error: "No encontramos este pago. Actualiza la página e inténtalo de nuevo." };
   // `getById` scopes by organization only. The obligation must also belong to
   // the customer this abono is filed under, or the ledger row is written with
   // one customer's id against another customer's obligation.
   if (existing.tenantId !== tenantId) {
-    return { ok: false, error: "Este pago no corresponde a este cliente." };
+    return { ok: false, error: "Este pago pertenece a otra persona. Actualiza la página e inténtalo de nuevo." };
   }
   if (existing.receiptNumber) {
     return {
       ok: false,
-      error: `Este pago ya tiene el recibo ${existing.receiptNumber}. Para cambiarlo hay que cancelar y reexpedir el recibo.`,
+      error: `Este pago ya tiene el recibo ${existing.receiptNumber}, así que ya no admite abonos ni cambios. Por ahora RentMind no permite cancelar un recibo emitido.`,
     };
   }
 
@@ -866,7 +866,7 @@ export async function recordAbono(
     note: d.note ?? null,
     createdBy: session.user.id,
   });
-  if (!updated) return { ok: false, error: "No se pudo registrar el abono" };
+  if (!updated) return { ok: false, error: "No pudimos registrar el abono. Actualiza la página e inténtalo de nuevo." };
 
   await recordAudit({
     orgId: session.orgId,

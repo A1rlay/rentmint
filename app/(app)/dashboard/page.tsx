@@ -166,7 +166,7 @@ export default async function DashboardPage({ searchParams }: Props) {
           <h1 className="app-title text-3xl text-foreground">{copy.listTitle}</h1>
           <p className="text-sm text-muted-foreground mt-1">
             {allTenants.length === 0
-              ? `No tienes ${copy.customerPlural} registrados`
+              ? `Aquí verás a cada ${copy.customer} con su próximo pago`
               : `${allTenants.length} ${allTenants.length === 1 ? copy.customer : copy.customerPlural}`}
           </p>
         </div>
@@ -250,6 +250,13 @@ export default async function DashboardPage({ searchParams }: Props) {
           />
           <p className="text-lg font-medium text-foreground">{copy.emptyTitle}</p>
           <p className="text-sm mt-1">{copy.emptyHint}</p>
+          {/* What the first one gives back, so "Agregar" is not a leap of
+              faith: the plan, the status at a glance, and the customer's link. */}
+          <p className="text-sm mt-3 max-w-md mx-auto">
+            Con su nombre, su teléfono y cuánto paga, RentMind arma su calendario de pagos, te
+            muestra quién va al corriente y quién no, y genera un enlace para que cada{" "}
+            {copy.customer} consulte lo que debe.
+          </p>
           <Link
             href="/tenants/new"
             className="mt-5 inline-flex items-center justify-center rounded-lg bg-primary text-primary-foreground px-6 py-3 text-sm font-semibold hover:opacity-90 transition-opacity"
@@ -260,8 +267,20 @@ export default async function DashboardPage({ searchParams }: Props) {
       ) : tenants.length === 0 ? (
         <div className="text-center py-16 text-muted-foreground">
           <IconSearch className="h-8 w-8 mx-auto mb-3" />
-          <p className="font-medium text-foreground">Sin resultados</p>
-          <p className="text-sm mt-1">Prueba con otros filtros</p>
+          <p className="font-medium text-foreground">
+            {q ? `Nadie coincide con «${q}»` : "Nadie coincide con este filtro"}
+          </p>
+          <p className="text-sm mt-1">
+            {q
+              ? "Revisa cómo está escrito o busca por otra parte del nombre o la dirección."
+              : "Eso suele ser buena noticia. Para ver a todos, quita el filtro."}
+          </p>
+          <Link
+            href="/dashboard"
+            className="mt-4 inline-flex items-center justify-center min-h-11 rounded-lg border border-card-border px-4 text-sm font-medium text-foreground hover:bg-muted transition-colors"
+          >
+            Ver a todos
+          </Link>
         </div>
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">

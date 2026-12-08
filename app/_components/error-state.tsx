@@ -37,7 +37,7 @@ export default function ErrorState({
         <h1 className="text-base font-semibold">{title}</h1>
         <p className="text-sm">
           {children ??
-            "Ocurrió un error al consultar la información. No significa que no haya registros: es una falla al cargarlos."}
+            "Tu información sigue guardada: lo que falló fue cargarla, no es que falten registros. Suele resolverse solo; vuelve a intentarlo en un momento."}
         </p>
       </div>
       <div className="flex flex-wrap items-center gap-3">
@@ -51,7 +51,9 @@ export default function ErrorState({
         {secondary}
       </div>
       {digest && (
-        <p className="text-xs tnum opacity-80">Código de error: {digest}</p>
+        <p className="text-xs tnum opacity-80">
+          Si lo reportas, incluye este código: {digest}
+        </p>
       )}
     </div>
   );

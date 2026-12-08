@@ -18,6 +18,11 @@ type Props = {
   pinned: boolean;
   /** Archived group: history only. Deleting is still allowed (contract §3.10). */
   readOnly: boolean;
+  /** How many members see this aviso in their portal right now. */
+  memberCount: number;
+  /** Vertical vocabulary: "inquilino" / "inquilinos", "cliente" / "clientes". */
+  customer: string;
+  customerPlural: string;
   /** The server-rendered <AnnouncementContent>. */
   children: React.ReactNode;
 };
@@ -40,6 +45,9 @@ export default function AnnouncementItem({
   body,
   pinned,
   readOnly,
+  memberCount,
+  customer,
+  customerPlural,
   children,
 }: Props) {
   const { toast } = useToast();
@@ -58,14 +66,31 @@ export default function AnnouncementItem({
     startTransition(async () => {
       const result = await settle(() => setAnnouncementPinned(id, !pinned));
       if (!result.ok) toast(result.error, "error");
-      else toast(pinned ? "Aviso desfijado" : "Aviso fijado", "info");
+      else {
+        toast(
+          pinned
+            ? "Aviso desfijado: vuelve a su lugar por fecha."
+            : "Aviso fijado: ahora aparece primero.",
+          "info"
+        );
+      }
     });
   }
 
   async function handleDelete() {
+    // Who loses sight of it, counted. In an archived group nobody sees the
+    // avisos any more, so the only thing removed is the owner's own record.
+    const reach =
+      readOnly || memberCount === 0
+        ? "Se quitará de este grupo; ahora mismo nadie lo ve en su portal."
+        : `Se quitará de este grupo y del portal de ${
+            memberCount === 1 ? `su único ${customer}` : `sus ${memberCount} ${customerPlural}`
+          }.`;
     const ok = await confirm({
       title: "¿Eliminar este aviso?",
-      message: `«${name}» desaparecerá del tablero y del portal de todos los integrantes del grupo. Esta acción no se puede deshacer.`,
+      message: `«${name}». ${reach} Un aviso eliminado no se puede recuperar${
+        readOnly ? "." : "; si solo quieres corregirlo, usa Editar."
+      }`,
       confirmLabel: "Eliminar aviso",
       destructive: true,
     });
@@ -75,7 +100,7 @@ export default function AnnouncementItem({
       // "Not found" here means it was already deleted (a second click, or
       // another tab). The owner wanted it gone and it is gone.
       if (result.ok || result.error === GROUP_ERRORS.announcementNotFound) {
-        toast("Aviso eliminado", "info");
+        toast("Aviso eliminado. Ya no aparece en ningún portal.", "info");
       } else {
         toast(result.error, "error");
       }

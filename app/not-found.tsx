@@ -16,7 +16,8 @@ export default function NotFound() {
             No encontramos esta página
           </h1>
           <p className="text-sm text-muted-foreground">
-            La dirección no existe o ya no está disponible.
+            Revisa que la dirección esté completa. Si te compartieron un
+            enlace, pide que te lo envíen de nuevo.
           </p>
         </div>
         <Link

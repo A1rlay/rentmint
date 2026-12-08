@@ -827,3 +827,157 @@ line in the portal's `PortalAnnouncements`; `board()` + `hasMore` on `/groups/[i
 **Next:** frontend to confirm the two form edits in a browser (double-click Publicar;
 stale tenant form) and to use `inactive` in the bulk-add toast; someone with production
 access runs the ctype query before 0013 is applied.
+
+### customer-success — Copy, states and the path to a first aviso — 2026-12-08
+**Activation event (groups):** *the owner publishes the first aviso in a group that has at
+least one member whose portal link is active.* Observable today as the first
+`announcement.created` audit row for a group whose member list holds an active tenant with
+`inviteToken` set and `inviteRevokedAt` null. "Created a group" is not it (a group with
+nobody in it reaches nobody); "the customer read it" would be better and cannot be observed
+— there is no read state, by decision.
+
+**Journey to it, with the weak points found and what was done:**
+
+| # | Step | Weak point | Done |
+|---|---|---|---|
+| 1 | Sees "Grupos" in the nav | The word alone says nothing | `/groups` intro now says what a group is for, in the owner's terms |
+| 2 | `/groups`, zero groups | Empty state named the feature, not the payoff or the path | Says what it replaces (writing to each one separately) and the three steps; the form below it is the single action |
+| 3 | Names the group | Nothing said the customers will see this name | Hint under the field (create and rename) |
+| 4 | Lands on the new group | Page led with the compose form and a warning; the only useful next step (people) was at the bottom | With zero members the members section comes first; the toast names the next step |
+| 5 | Adds members | Owner with no customers hit a one-line dead end; "Agregar el primer cliente" implied one at a time | One block with a "Registrar" button that also says the new-customer form has a Grupo field; the submit button counts the selection; archived customers reported apart |
+| 6 | Writes the aviso | The 3-pin rule was learnt by a refused publish; nothing warned that the whole group reads it | Pin checkbox shows places left and disables itself at the limit with the reason; hint says not to write one person's debts |
+| 7 | Publishes | **The dead end.** "Aviso publicado" read as "delivered". Nothing is sent, and a member without a portal link sees nothing — invisible to the owner | Section text and toast say where and when it is seen and that there is no notification; each member without an active link is marked on their row with a link to the page where it is generated; a warning above the form when nobody (or only some) can see it |
+| 8 | Customer opens the link | "Avisos" + a group name: who is speaking? what is new? A new aviso under three old pinned ones was folded away | "Avisos de {business}", "Para todos en {group}", a "Nuevo" mark for the last 7 days with a count, and recent ones are never folded |
+
+Step 7 → 8 still depends on the owner telling people to open their link. That is a product
+need (below), not something copy closes.
+
+**Did:** Rewrote the copy and states of Grupos, Avisos (owner and portal), Apariencia and
+the header switch, and every loading / error / not-found screen; then the same pass over
+dashboard, customer pages and form, reports, settings, auth, `/pendiente`, archived
+customers, timeline labels, and the message strings of every `actions.ts`. 57 files, no
+query, schema, validation rule, limit, result shape or exported name changed; no test file
+added; nothing committed.
+
+**Decisions:**
+- **Server messages never name the people who pay.** `GROUP_ERRORS`, the tenant actions and
+  the timeline labels cannot know whether the account says "inquilinos" or "clientes", so
+  they say "persona", "este registro", or nothing ("Alta registrada"). Screens that have
+  `copyFor()` — and the name — say it themselves. Rejected: passing the vocabulary into
+  actions and `describeAuditEntry` (logic in files where only strings were in scope, and
+  the export route would still not pass it). Cost accepted: a few messages are slightly
+  less specific than they could be.
+- **Removing a customer from a group now asks first.** Rejected: no dialog plus an undo
+  (the toast is a string that disappears in seconds, and an undo would be new
+  infrastructure). Cost accepted: one more tap on a reversible action.
+- **Portal, group with no avisos: one quiet line, not a block and not nothing.** Rejected:
+  the megaphone block (pushes the history down for a customer who can do nothing) and
+  rendering nothing (the PRD requires an empty state; the line also teaches where avisos
+  will appear). Cost accepted: one line of noise for customers of owners who never post.
+- **Portal load failure of avisos is warning-toned, not danger.** Rejected: red directly
+  under the payment status, where it reads as a payment problem. Cost accepted: it is less
+  loud; it still says in words that it failed, and keeps `role="alert"`.
+- **"Nuevo" means published in the last 7 days** (`isRecent`, `RECENT_DAYS`). Rejected:
+  nothing (the brief asks what is new) and a per-customer seen state (out of scope). Cost
+  accepted: a customer who read it yesterday still sees "Nuevo"; up to 6 avisos can be open
+  instead of 3 when several are recent.
+- **Receipt-locked payments: the message no longer points to "cancelar y reexpedir el
+  recibo".** That action does not exist. It now says why it is refused and that receipts
+  cannot be cancelled yet; the confirm dialog says so *before* the owner confirms.
+  Rejected: keeping a recovery step nobody can take. Cost accepted: the message admits a
+  gap.
+- **Signup no longer promises "te avisamos"** and tells the owner to write the business
+  name carefully. Nothing in the code sends a message on approval, and the name cannot be
+  edited afterwards. Cost accepted: two honest but less comfortable sentences.
+- **Groups `error.tsx` uses the shared `ErrorState`.** Rejected: its own card (two looks
+  and two wordings for the same event). Cost accepted: none found.
+- **Small edits in `lib/toast.tsx` and `lib/confirm.tsx`** (not on my in-list, not on the
+  out-list): error toasts stay 9 s instead of 3.5 s because they now carry a recovery
+  step; toasts have `role`, the close button a name; the dialog is an `alertdialog` with
+  its title and message associated. Revert if these files have another owner.
+
+**Glossary (use these; do not introduce synonyms):**
+
+| Term | Means | Not |
+|---|---|---|
+| grupo | the set of customers | lista, segmento |
+| aviso | one announcement; "Avisos" is the section | anuncio, mensaje, publicación, tablero |
+| publicar / editar / eliminar | the three things done to an aviso | enviar (nothing is sent), borrar |
+| fijar / desfijar / Fijado | pin | anclar, destacar |
+| archivar / restaurar | customers can be restored; a group cannot, and every screen says so | desactivar, reactivar |
+| {inquilinos \| clientes} del grupo | members, always through `copyFor()` | integrantes, miembros |
+| enlace del portal | the customer's link | liga, link, invitación |
+| portal | what the customer sees | panel (that is the owner's) |
+| tema (Automático / Claro / Oscuro) | the control; "Apariencia" is only the Settings heading | modo |
+| revertir | undo a recorded payment | desmarcar |
+| persona / este registro | the customer, in text that cannot know the vertical | cliente, inquilino (hard-coded) |
+
+Tone: tú, sentence case, no exclamation marks, what happened → that nothing was lost (when
+true) → the step out. Instants through `formatInAppTZ`.
+
+**Artifacts:** `lib/groups.ts` (values of `GROUP_ERRORS`, with the writing rules as a
+comment), `lib/timeline.ts`, everything under `app/(app)/groups/`, `app/portal/[token]/**`,
+`app/_components/error-state.tsx`, `theme-toggle.tsx`, the error / not-found / loading
+files, `settings`, `dashboard`, `reports`, `tenants/**` components and the five
+`actions.ts`, `(auth)`, `pendiente`, `lib/toast.tsx`, `lib/confirm.tsx`.
+New exports: `isRecent`, `RECENT_DAYS` (`board-format.ts`); optional `fresh` on
+`AnnouncementContent`. New props: `MemberRow.hasLink`; `AnnouncementForm` (create):
+`pinnedCount`, `memberCount`, `customer`, `customerPlural`; `AnnouncementItem`:
+`memberCount`, `customer`, `customerPlural`; `GroupSettings.announcementCount`;
+`CreateGroupForm`: `customerPlural`, `firstGroup`; `ArchiveButton`: `name`,
+`customerPlural`, `hasActiveLink`, `groupName`; `PaymentDetailList.ownerName`.
+
+**Provides / Requires:**
+- Provides: one vocabulary and one error voice to copy from.
+- **Requires — contract owner:** `docs/build/contracts/groups-forum.md` §3, §5 and §6 quote
+  the old error strings and the old portal texts. The keys are unchanged; the values in
+  `lib/groups.ts` are now the truth. I did not edit the contract (out of my scope).
+- Requires — owner of the export routes and `lib/receipt-pdf.tsx`: they still print
+  "Inquilino" / "Expediente de inquilino" for every business type.
+
+**Verified by execution:** `npx tsc --noEmit` clean; `npx eslint` 0 errors, the same 2
+`<img>` warnings; `npx vitest run` 135/135 (including the timeline test); `next build`
+with dummy env passed inline completes and lists every route. Grepped for each old message:
+no comparison against a literal anywhere; the one e2e spec does not touch changed text.
+
+**Risks:**
+- **Nothing was rendered.** Every length, wrap and order was judged from code. The longer
+  texts most likely to misbehave at 360 px: the archive-group dialog, the compose hint, the
+  member row with the "Sin enlace del portal" mark, the Settings name hint.
+- The "sin enlace" mark is computed from `tenants.list()` on the same page; it trusts that
+  an active link is `inviteToken` present and `inviteRevokedAt` null, which is what
+  `getPortalByToken` checks today.
+- Reordering the group page when it has no members means the page changes shape after the
+  first member is added. Intended, unobserved.
+- `splitBoard` in `board-format.ts` is now unused.
+- "Cerrar la sesión en tus otros dispositivos" (Settings) is read from
+  `revokeOtherSessions: true`, not observed.
+
+**Named but not implemented** (needs, not solutions):
+- An owner who publishes an aviso has no way to know whether anyone saw it, and no way from
+  the group to tell its members to go and look.
+- An owner who archives the wrong group has no way back; membership is gone.
+- An owner who marks the wrong month as paid after its receipt was opened has no way back
+  at all — and opening a receipt is what issues it.
+- An owner told "escríbenos" on `/pendiente` (and when rejected or suspended) is given no
+  way to write: no address, number or link exists anywhere in the app.
+- An owner waiting for approval is never told when it happens.
+- An owner who forgets their password has no way in.
+- An owner who mistyped their business name at signup cannot change what customers see.
+- A signup or settings form refused by the server comes back empty.
+- A customer whose owner archived them after they finished paying loses access to their
+  own history, although the code comment on `archive()` says that must not happen.
+- A customer of a car dealer reads "Renta mensual" in the Contrato card and always sees an
+  empty "Recibos de servicios" card.
+- The WhatsApp reminder leaves the portal link out unless `inviteExpiresAt` is in the
+  future, while links are described everywhere as not expiring.
+- An owner with weekly or fortnightly plans sees no income in Reportes (it reads monthly
+  rows only).
+- An owner with more than 200 avisos in a group cannot reach the older ones.
+- The character counter counts differently from the server for emoji-heavy text.
+- The confirm dialog does not trap or restore focus, and does not close on Escape.
+- An error shown as a toast still disappears on its own.
+
+**Next:** someone with a database and a browser walks the eight steps above at 360 px in
+both themes; the contract owner updates the quoted strings; the product owner decides on
+the first four needs, which are the ones that strand people.

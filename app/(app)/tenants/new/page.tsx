@@ -13,7 +13,7 @@ export default async function NewTenantPage() {
       <div>
         <h1 className="app-title text-3xl text-foreground">Nuevo {copy.customer}</h1>
         <p className="text-sm text-muted-foreground mt-1">
-          Completa la información del nuevo {copy.customer}
+          Con estos datos se arma su plan de pagos. Antes de guardar verás abajo cómo queda.
         </p>
       </div>
       <TenantForm action={createTenant} copy={copy} groups={groups} />

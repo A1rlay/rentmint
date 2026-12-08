@@ -8,7 +8,7 @@ import { APIError } from "better-auth";
 export async function updateName(formData: FormData) {
   const name = (formData.get("name") as string)?.trim();
   if (!name) {
-    redirect(`/settings?error=${encodeURIComponent("El nombre no puede estar vacío")}`);
+    redirect(`/settings?error=${encodeURIComponent("Escribe tu nombre antes de guardar.")}`);
   }
 
   try {
@@ -16,7 +16,7 @@ export async function updateName(formData: FormData) {
     await auth.api.updateUser({ body: { name }, headers: hdrs });
   } catch (e) {
     if (e instanceof APIError) {
-      redirect(`/settings?error=${encodeURIComponent("No se pudo actualizar el nombre")}`);
+      redirect(`/settings?error=${encodeURIComponent("No pudimos guardar tu nombre. Vuelve a intentarlo en un momento.")}`);
     }
     throw e;
   }
@@ -30,10 +30,10 @@ export async function changePassword(formData: FormData) {
   const confirmPassword = formData.get("confirmPassword") as string;
 
   if (newPassword !== confirmPassword) {
-    redirect(`/settings?error=${encodeURIComponent("Las contraseñas nuevas no coinciden")}`);
+    redirect(`/settings?error=${encodeURIComponent("Las dos contraseñas nuevas no son iguales. Escríbelas otra vez.")}`);
   }
   if (newPassword.length < 8) {
-    redirect(`/settings?error=${encodeURIComponent("La contraseña debe tener al menos 8 caracteres")}`);
+    redirect(`/settings?error=${encodeURIComponent("La contraseña nueva necesita al menos 8 caracteres.")}`);
   }
 
   try {
@@ -44,7 +44,7 @@ export async function changePassword(formData: FormData) {
     });
   } catch (e) {
     if (e instanceof APIError) {
-      redirect(`/settings?error=${encodeURIComponent("Contraseña actual incorrecta")}`);
+      redirect(`/settings?error=${encodeURIComponent("No pudimos cambiar la contraseña. Revisa que la contraseña actual esté bien escrita e inténtalo de nuevo.")}`);
     }
     throw e;
   }

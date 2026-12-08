@@ -21,7 +21,10 @@ export default function ReminderButton({
       if (result.url) {
         window.open(result.url, "_blank", "noopener,noreferrer");
       } else {
-        toast(result.error ?? "Error al generar el recordatorio", "error");
+        toast(
+          result.error ?? "No pudimos preparar el recordatorio. Vuelve a intentarlo en un momento.",
+          "error"
+        );
       }
     });
   }
@@ -31,11 +34,15 @@ export default function ReminderButton({
       <button
         type="button"
         disabled
-        title="Agrega un número de teléfono al inquilino para enviar recordatorios"
+        title="Falta su teléfono. Agrégalo en Editar para poder enviarle recordatorios por WhatsApp."
         className="inline-flex items-center gap-1.5 text-sm border border-card-border rounded-lg px-3 py-2 text-muted-foreground opacity-50 cursor-not-allowed"
       >
         <IconSend className="h-4 w-4" />
         Recordatorio
+        <span className="sr-only">
+          {" "}
+          (no disponible: falta su teléfono; agrégalo en Editar)
+        </span>
       </button>
     );
   }
@@ -45,7 +52,7 @@ export default function ReminderButton({
       type="button"
       onClick={handleClick}
       disabled={pending}
-      title="Enviar recordatorio de pago por WhatsApp"
+      title="Abre WhatsApp con un recordatorio de pago ya escrito; tú decides si lo envías"
       className="inline-flex items-center gap-1.5 text-sm border border-card-border rounded-lg px-3 py-2 text-foreground hover:bg-muted transition-colors disabled:opacity-50"
     >
       <IconSend className="h-4 w-4" />

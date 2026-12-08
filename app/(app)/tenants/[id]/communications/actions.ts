@@ -21,13 +21,13 @@ export async function createCommunication(
   const scoped = dalFor(session);
 
   const t = await scoped.tenants.get(tenantId);
-  if (!t) return { error: "Inquilino no encontrado" };
+  if (!t) return { error: "No encontramos este registro. Puede que se haya archivado; vuelve al inicio y ábrelo de nuevo." };
 
   const type = (formData.get("type") as string) || "";
-  if (!VALID_TYPES.has(type)) return { error: "Tipo inválido" };
+  if (!VALID_TYPES.has(type)) return { error: "Elige el tipo de comunicación." };
 
   const summary = ((formData.get("summary") as string) || "").trim().slice(0, 2000);
-  if (!summary) return { error: "La descripción es requerida" };
+  if (!summary) return { error: "Escribe qué se habló o acordó." };
 
   const dateRaw = (formData.get("occurredAt") as string)?.trim();
   const occurredAt =
@@ -36,18 +36,18 @@ export async function createCommunication(
       : new Date();
 
   // Validate the attachment BEFORE writing anything. These checks used to
-  // run after the insert, so "El archivo no puede exceder 10 MB" came back
+  // run after the insert, so "El archivo pesa más de 10 MB. Elige uno más ligero." came back
   // with the communication already saved, and the owner's retry saved it a
   // second time.
   const file = formData.get("attachment") as File | null;
   const hasAttachment = !!file && file.size > 0;
   if (hasAttachment) {
-    if (file.size > 10 * 1024 * 1024) return { error: "El archivo no puede exceder 10 MB" };
+    if (file.size > 10 * 1024 * 1024) return { error: "El archivo pesa más de 10 MB. Elige uno más ligero." };
     if (!ALLOWED_ATTACHMENT_TYPES.includes(file.type)) {
-      return { error: "Formato inválido (PDF, JPEG, PNG o WebP)" };
+      return { error: "Ese tipo de archivo no se puede adjuntar. Usa un PDF o una imagen JPEG, PNG o WebP." };
     }
     if (!(await checkMagicBytes(file, ALLOWED_ATTACHMENT_TYPES))) {
-      return { error: "El archivo no es válido" };
+      return { error: "No pudimos leer ese archivo; puede estar dañado. Prueba con otro." };
     }
   }
 
@@ -95,7 +95,7 @@ export async function deleteCommunication(
   const scoped = dalFor(session);
 
   const existing = await scoped.communications.get(id);
-  if (!existing) return { error: "Registro no encontrado" };
+  if (!existing) return { error: "No encontramos este registro; puede que ya se haya eliminado. Actualiza la página." };
 
   await scoped.communications.delete(id);
   await recordAudit({

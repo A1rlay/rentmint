@@ -27,8 +27,10 @@ export default function AcknowledgmentReview({
 
   async function handleReject() {
     const ok = await confirm({
-      message: "¿Rechazar esta confirmación? El inquilino podrá enviarla de nuevo.",
-      confirmLabel: "Rechazar",
+      title: "¿Rechazar esta confirmación?",
+      message:
+        "Se descarta el aviso de que ya pagó; el pago que tú registraste no cambia. Podrá enviar otra confirmación desde su portal.",
+      confirmLabel: "Rechazar confirmación",
       destructive: true,
     });
     if (!ok) return;

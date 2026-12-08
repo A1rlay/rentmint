@@ -170,7 +170,11 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
         <div className="space-y-1">
           <label htmlFor="phone" className={LABEL}>Teléfono / WhatsApp</label>
           <input id="phone" name="phone" type="tel" required
+            aria-describedby="phone-hint"
             defaultValue={defaultValues?.phone ?? ""} className={FIELD} placeholder="55 1234 5678" />
+          <p id="phone-hint" className="text-xs text-muted-foreground">
+            A este número se abren los recordatorios de pago por WhatsApp.
+          </p>
         </div>
 
         {/* What they are paying for: an address, a vehicle, or a lot. */}
@@ -215,7 +219,8 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
               ))}
             </select>
             <p id="groupId-hint" className="text-xs text-muted-foreground">
-              Verá en su portal los avisos que publiques para ese grupo.
+              Verá en su portal los avisos que publiques para ese grupo. Puede estar en un solo
+              grupo a la vez; si eliges otro, deja de ver los del anterior.
             </p>
           </div>
         )}
@@ -254,7 +259,7 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
               Cobro mensual.{" "}
               <button type="button" onClick={() => setShowFrequency(true)}
                 className="text-primary font-medium hover:underline">
-                cambiar
+                Cambiar frecuencia
               </button>
             </p>
           </>
@@ -284,8 +289,12 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
               {copy.intake.paymentAmountLabel} (MXN)
             </label>
             <input id="amountPesos" name="amountPesos" type="text" inputMode="decimal" required
+              aria-describedby="amountPesos-hint"
               value={amount} onChange={(e) => setAmount(e.target.value)}
               className={FIELD} placeholder="5000.00" />
+            <p id="amountPesos-hint" className="text-xs text-muted-foreground">
+              Solo números, sin comas ni signo de pesos.
+            </p>
           </div>
 
           <div className="space-y-1">
@@ -319,7 +328,7 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
           {isFinancing && (
             <div className="space-y-1">
               <label htmlFor="assetValuePesos" className={LABEL}>
-                Precio {copy.intake.kind === "financiamiento" ? "de la unidad" : ""}{" "}
+                Precio total{" "}
                 <span className="text-muted-foreground font-normal">(opcional)</span>
               </label>
               <input id="assetValuePesos" name="assetValuePesos" type="text" inputMode="decimal"
@@ -380,7 +389,7 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
       <div className="flex items-center gap-3 pt-2">
         <button type="submit" disabled={pending}
           className="rounded-lg bg-primary text-primary-foreground px-5 py-2.5 text-sm font-semibold hover:opacity-90 transition-opacity disabled:opacity-50">
-          {pending ? "Guardando…" : "Guardar"}
+          {pending ? "Guardando…" : defaultValues ? "Guardar cambios" : `Guardar ${copy.customer}`}
         </button>
       </div>
     </form>

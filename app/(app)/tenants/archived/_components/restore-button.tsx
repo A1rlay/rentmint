@@ -11,7 +11,13 @@ export default function RestoreButton({ tenantId, name }: { tenantId: string; na
   function handleClick() {
     startTransition(async () => {
       const result = await restoreTenantAction(tenantId);
-      if (result.ok) toast(`${name} restaurado al panel principal`);
+      if (result.ok) {
+        toast(`${name} volvió a tu inicio. Su enlace del portal funciona de nuevo si no lo habías revocado.`);
+      } else {
+        // Without this a refused restore looked exactly like a button that
+        // does nothing.
+        toast("No pudimos restaurarlo. Actualiza la página e inténtalo de nuevo.", "error");
+      }
     });
   }
 

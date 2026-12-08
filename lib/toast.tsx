@@ -22,7 +22,10 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   const toast = useCallback((message: string, type: ToastType = "success") => {
     const id = ++_counter;
     setToasts((prev) => [...prev, { id, message, type }]);
-    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), 3500);
+    // An error says what happened and how to recover — more words than a
+    // "saved", and the one message that must not vanish half-read.
+    const lifetime = type === "error" ? 9000 : 4500;
+    setTimeout(() => setToasts((prev) => prev.filter((t) => t.id !== id)), lifetime);
   }, []);
 
   const remove = useCallback((id: number) => {
@@ -43,12 +46,14 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
           {toasts.map((t) => (
             <div
               key={t.id}
+              role={t.type === "error" ? "alert" : "status"}
               className={`${bgMap[t.type]} text-white rounded-xl px-4 py-3 text-sm font-medium shadow-xl max-w-xs flex items-center gap-3 pointer-events-auto toast-enter`}
             >
               <span className="flex-1">{t.message}</span>
               <button
                 type="button"
                 onClick={() => remove(t.id)}
+                aria-label="Cerrar mensaje"
                 className="text-white/70 hover:text-white text-lg leading-none flex-shrink-0"
               >
                 ×

@@ -5,16 +5,38 @@ import { archiveTenant } from "@/app/(app)/tenants/actions";
 import { useConfirm } from "@/lib/confirm";
 import { useToast } from "@/lib/toast";
 
-export default function ArchiveButton({ tenantId }: { tenantId: string }) {
+export default function ArchiveButton({
+  tenantId,
+  name,
+  customerPlural,
+  hasActiveLink,
+  groupName,
+}: {
+  tenantId: string;
+  name: string;
+  /** Vertical vocabulary: "inquilinos" / "clientes". */
+  customerPlural: string;
+  /** Their portal link works today — archiving turns it off. */
+  hasActiveLink: boolean;
+  /** The group they are in, if any — archived customers stop counting in it. */
+  groupName: string | null;
+}) {
   const [pending, startTransition] = useTransition();
   const { confirm } = useConfirm();
   const { toast } = useToast();
 
   async function handleClick() {
     const ok = await confirm({
-      title: "¿Archivar inquilino?",
+      title: `¿Archivar a ${name}?`,
+      // Everything that stops, then what is kept and the way back. Unlike a
+      // group, an archived customer can be restored — and the dialog says where.
       message:
-        "El inquilino dejará de aparecer en el panel principal. Su historial de pagos se conserva.",
+        "Dejará de aparecer en tu inicio y en tus reportes" +
+        (hasActiveLink ? ", y su enlace del portal dejará de abrir" : "") +
+        (groupName ? `. Tampoco contará en el grupo «${groupName}»` : "") +
+        `. Su historial de pagos se conserva y puedes restaurarlo cuando quieras desde Cuenta → ${
+          customerPlural[0].toUpperCase() + customerPlural.slice(1)
+        } archivados.`,
       confirmLabel: "Archivar",
       destructive: true,
     });
@@ -24,7 +46,12 @@ export default function ArchiveButton({ tenantId }: { tenantId: string }) {
       // Next's router) — this only returns on failure, e.g. an already-
       // archived tenant or a stale id from a race with another tab.
       const result = await archiveTenant(tenantId);
-      if (!result.ok) toast(result.error ?? "No se pudo archivar el inquilino");
+      if (!result.ok) {
+        toast(
+          result.error ?? "No pudimos archivarlo. Actualiza la página e inténtalo de nuevo.",
+          "error"
+        );
+      }
     });
   }
 

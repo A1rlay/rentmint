@@ -33,24 +33,41 @@ export const PINNED_MAX = 3;
 // Every string an action in app/(app)/groups/actions.ts can return, in one
 // place, so the contract document and the code cannot drift apart.
 
+//
+// How these are written (keep it when adding one):
+//   - what happened, in plain words, then the step that gets the owner out;
+//   - no blame, no "inválido" on its own, no exclamation marks;
+//   - no word for the people who pay. An account calls them "inquilinos" or
+//     "clientes" depending on its business type (lib/verticals.ts) and this
+//     table cannot know which, so the messages say "persona" / "a quien
+//     elegiste". Screens that know the word (and the name) say it themselves.
+//   - the KEYS are compared against in the UI. Change values, never keys.
+
 export const GROUP_ERRORS = {
-  nameRequired: "El nombre del grupo es requerido",
-  nameTooLong: `El nombre del grupo no puede tener más de ${GROUP_NAME_MAX} caracteres`,
-  nameTaken: "Ya existe un grupo con ese nombre",
-  groupNotFound: "Grupo no encontrado",
-  groupArchived: "Este grupo está archivado",
-  groupInvalid: "Grupo inválido",
-  tenantNotFound: "Cliente no encontrado",
-  tenantInvalid: "Cliente inválido",
-  tenantsRequired: "Selecciona al menos un cliente",
-  tenantsTooMany: `No se pueden agregar más de ${BULK_ASSIGN_MAX} clientes a la vez`,
-  tenantNotInGroup: "El cliente ya no pertenece a este grupo",
-  bodyRequired: "Escribe el aviso",
-  bodyTooLong: `El aviso no puede tener más de ${ANNOUNCEMENT_BODY_MAX} caracteres`,
-  titleTooLong: `El título no puede tener más de ${ANNOUNCEMENT_TITLE_MAX} caracteres`,
-  pinLimit: `Solo puedes fijar ${PINNED_MAX} avisos por grupo. Desfija uno primero.`,
-  announcementNotFound: "Aviso no encontrado",
-  announcementInvalid: "Aviso inválido",
+  nameRequired: "Escribe un nombre para el grupo.",
+  nameTooLong: `El nombre del grupo admite hasta ${GROUP_NAME_MAX} caracteres. Acórtalo un poco.`,
+  nameTaken: "Ya tienes un grupo con ese nombre. Usa otro nombre o abre el grupo que ya existe.",
+  groupNotFound:
+    "No encontramos este grupo; puede que se haya archivado. Actualiza la página para ver tus grupos actuales.",
+  groupArchived:
+    "Este grupo está archivado y ya no admite cambios. Elige otro grupo o crea uno nuevo.",
+  groupInvalid: "No pudimos identificar el grupo. Actualiza la página e inténtalo de nuevo.",
+  tenantNotFound:
+    "No encontramos a una de las personas que elegiste, así que no se hizo ningún cambio. Actualiza la página e inténtalo de nuevo.",
+  tenantInvalid:
+    "No pudimos identificar a quién elegiste. Actualiza la página e inténtalo de nuevo.",
+  tenantsRequired: "Elige al menos a una persona para agregarla al grupo.",
+  tenantsTooMany: `Puedes agregar hasta ${BULK_ASSIGN_MAX} personas a la vez. Agrega las primeras ${BULK_ASSIGN_MAX} y repite con el resto.`,
+  tenantNotInGroup:
+    "Esta persona ya no está en este grupo: se movió a otro. Actualiza la página para ver la lista al día.",
+  bodyRequired: "El aviso está vacío. Escribe el texto que quieres que lean.",
+  bodyTooLong: `El aviso admite hasta ${ANNOUNCEMENT_BODY_MAX} caracteres. Acórtalo o divídelo en dos avisos.`,
+  titleTooLong: `El título admite hasta ${ANNOUNCEMENT_TITLE_MAX} caracteres. Acórtalo y deja el detalle para el texto del aviso.`,
+  pinLimit: `Este grupo ya tiene ${PINNED_MAX} avisos fijados, que es el máximo. Desfija uno para poder fijar otro.`,
+  announcementNotFound:
+    "No encontramos este aviso; puede que ya se haya eliminado. Actualiza la página para ver los avisos actuales.",
+  announcementInvalid:
+    "No pudimos procesar este aviso. Copia tu texto, actualiza la página e inténtalo de nuevo.",
 } as const;
 
 // ─── Action results ────────────────────────────────────────────────────────
@@ -266,7 +283,7 @@ export const TenantIdListSchema = z
 
 /** The first issue's message — the shape every action in this app returns. */
 export function firstError(error: z.ZodError): string {
-  return error.issues[0]?.message ?? "Datos inválidos";
+  return error.issues[0]?.message ?? "Revisa los datos e inténtalo de nuevo.";
 }
 
 // ─── The tenant form's optional `groupId` field ────────────────────────────

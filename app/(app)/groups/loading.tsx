@@ -6,7 +6,7 @@
 export default function GroupsLoading() {
   return (
     <div role="status" aria-live="polite" className="space-y-6 max-w-3xl mx-auto">
-      <span className="sr-only">Cargando grupos…</span>
+      <span className="sr-only">Cargando tus grupos…</span>
       <div aria-hidden="true" className="space-y-6">
         <div className="skeleton h-5 w-20" />
         <div className="space-y-2">
