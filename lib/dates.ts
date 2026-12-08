@@ -9,7 +9,7 @@ import {
   isEqual,
 } from "date-fns";
 import { es } from "date-fns/locale";
-import { toZonedTime, fromZonedTime } from "date-fns-tz";
+import { toZonedTime, fromZonedTime, formatInTimeZone } from "date-fns-tz";
 
 // Ciudad Juárez observes Mountain Time (US DST rules), unlike the rest
 // of the country — this is intentional, not a typo of Mexico_City.
@@ -18,6 +18,31 @@ export const TIMEZONE = "America/Ciudad_Juarez";
 /** Today's date as a YYYY-MM-DD string in the app's configured timezone */
 export function todayMX(): string {
   return format(toZonedTime(new Date(), TIMEZONE), "yyyy-MM-dd");
+}
+
+/**
+ * Format an INSTANT (a `paid_at`, an `acknowledged_at`, "now") as the wall
+ * clock in the app's time zone, with Spanish month names.
+ *
+ * `format` / `formatES` print in the time zone of the machine running the
+ * code. On a UTC server that turns a payment the owner dated 5 March (stored
+ * as local noon) into "19:00", and one taken at 18:30 on 31 December into
+ * "1 de enero" of the following year — on a receipt the customer keeps.
+ * Anything printed from a timestamp goes through here instead.
+ *
+ * NOT for date-only strings ("2026-03-05"): those have no instant; parse them
+ * with `parseISO` and use `formatES`, as before.
+ */
+export function formatInAppTZ(date: Date, formatStr: string): string {
+  return formatInTimeZone(date, TIMEZONE, formatStr, { locale: es });
+}
+
+/**
+ * The calendar year of an instant in the app's time zone — the year a receipt
+ * folio issued at that instant belongs to (RM-<year>-000042).
+ */
+export function yearInAppTZ(date: Date): number {
+  return Number(formatInTimeZone(date, TIMEZONE, "yyyy"));
 }
 
 /** Parse a YYYY-MM-DD date string into a local Date (no time component) */

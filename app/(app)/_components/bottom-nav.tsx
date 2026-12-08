@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useScrollVisibility } from "@/lib/use-scroll-visibility";
-import { IconHome, IconPlus, IconChart, IconUser } from "@/app/_components/icons";
+import { IconHome, IconPlus, IconChart, IconUser, IconUsers } from "@/app/_components/icons";
 
 type NavItem = {
   href: string;
@@ -19,8 +19,15 @@ type NavItem = {
   primary?: boolean;
 };
 
+/**
+ * Five items, with the primary action in the middle where a thumb rests.
+ * Each <li> is `flex-1`, so on the narrowest phone still in use (320px) a
+ * target is 64×56px — above the 44px floor. Five is the ceiling: a sixth
+ * destination has to go somewhere else, not here.
+ */
 const NAV_ITEMS: readonly NavItem[] = [
   { href: "/dashboard",   label: "Inicio",   Icon: IconHome,  exact: true },
+  { href: "/groups",      label: "Grupos",   Icon: IconUsers, exact: false },
   { href: "/tenants/new", label: "Agregar",  Icon: IconPlus,  exact: true, primary: true },
   { href: "/reports",     label: "Reportes", Icon: IconChart, exact: false },
   { href: "/settings",    label: "Cuenta",   Icon: IconUser,  exact: false },

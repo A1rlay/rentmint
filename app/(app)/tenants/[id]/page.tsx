@@ -16,7 +16,7 @@ import TimelineTab from "./_components/timeline-tab";
 import ArchiveButton from "./_components/archive-button";
 import InviteLink from "./_components/invite-link";
 import ReminderButton from "./_components/reminder-button";
-import { IconDownload } from "@/app/_components/icons";
+import { IconDownload, IconUsers } from "@/app/_components/icons";
 import {
   allPeriodsFrom,
   formatMXN,
@@ -38,7 +38,13 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
   const copy = copyFor(session.org.businessType);
   const scoped = dalFor(session);
 
-  const [tenant, payments, bills, billTypes, leases, tenantDocuments, communications, timeline] =
+  // Each DAL call is one HTTPS round trip to the database (the timeline is
+  // five), so a tab fetches only what it renders. Always needed: the customer,
+  // the obligations (header balance + Pagos tab) and the two lists whose
+  // lengths feed the count badges on the tab strip.
+  const needsDocuments =
+    tab === "recibos" || tab === "contrato" || tab === "comunicaciones";
+  const [tenant, payments, bills, communications, billTypes, leases, tenantDocuments, timeline, liveGroups] =
     await Promise.all([
       scoped.tenants.get(id),
       // Every obligation, not just the monthly ones: a fixed-term plan's rows
@@ -46,27 +52,20 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
       // month-keyed map below simply skips rows without a period.
       scoped.payments.allForTenant(id),
       scoped.bills.forTenant(id),
-      scoped.billTypes.list(),
-      scoped.leases.forTenant(id),
-      scoped.documents.forTenant(id),
       scoped.communications.forTenant(id),
-      scoped.timeline(id),
+      tab === "recibos" ? scoped.billTypes.list() : [],
+      tab === "contrato" ? scoped.leases.forTenant(id) : [],
+      // Metadata only — the DAL projects away the bytea column.
+      needsDocuments ? scoped.documents.forTenant(id) : [],
+      tab === "cronologia" ? scoped.timeline(id) : [],
+      // For the group badge in the header. In parallel with the rest, so it
+      // adds a query but no waiting; archived groups are absent, so a stale
+      // group id simply shows no badge.
+      scoped.groups.list(),
     ]);
   const LEASE_CATEGORIES = new Set([
     "lease", "amendment", "inventory", "move_in_inspection", "move_out_inspection",
   ]);
-  /**
-   * `documents.forTenant` is a bare `SELECT *`, so each row carries the file's
-   * bytes in `content`. Passing those rows to a client component serialises
-   * every attachment — a signed contract may be 15 MB — into this page's RSC
-   * payload, which the browser then downloads whether or not anyone opens a
-   * file. React was already warning about it ("Only plain objects can be
-   * passed to Client Components … Uint8Array"). Narrow to metadata here; the
-   * bytes stay on the server and travel only via /api/documents/[id].
-   *
-   * The real fix is a projection in the DAL so the bytes are never read at
-   * all — see the handoff note; that file is not mine to change.
-   */
   const leaseDocuments: LeaseDocument[] = tenantDocuments
     .filter((d) => LEASE_CATEGORIES.has(d.category))
     .map(({ id, category, filename, mimeType }) => ({ id, category, filename, mimeType }));
@@ -83,6 +82,7 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
   const documentsById = new Map(tenantDocuments.map((d) => [d.id, d]));
 
   if (!tenant) notFound();
+  const group = liveGroups.find((g) => g.id === tenant.groupId) ?? null;
 
   const paymentMap = new Map<string, RentPayment>();
   for (const p of payments) {
@@ -147,6 +147,16 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
           <div>
             <h1 className="app-title text-2xl sm:text-3xl text-foreground">{tenant.name}</h1>
             <p className="text-sm text-muted-foreground">{tenant.address}</p>
+            {group && (
+              <Link
+                href={`/groups/${group.id}`}
+                className="mt-1 -ml-1 px-1 mr-3 inline-flex items-center gap-1.5 rounded-lg text-sm text-primary hover:underline"
+              >
+                <IconUsers className="h-4 w-4" />
+                <span className="sr-only">Grupo: </span>
+                {group.name}
+              </Link>
+            )}
             {tenant.phone && (
               <a
                 href={`tel:${tenant.phone}`}

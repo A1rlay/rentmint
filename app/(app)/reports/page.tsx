@@ -19,8 +19,10 @@ const MONTH_SHORT = [
  * Categorical series colours for the income chart.
  *
  * Anchored on the brand navy and walked around the wheel at roughly even
- * spacing, at a saturation and lightness that holds up on the warm paper
- * ground in light mode and on the ink ground in dark. The default Tailwind
+ * spacing. The values are tokens (--chart-1…10 in app/globals.css) because no
+ * single hex holds up on both grounds: the navy that reads on warm paper is
+ * 1.6:1 against the dark surface, so each palette supplies its own ramp, and
+ * the light ramp is exactly the colours that used to be written here. The default Tailwind
  * ramp (#3b82f6 et al.) reads as a different product from the rest of the app.
  *
  * Deliberately NOT the semantic red/amber/green: those mean overdue, at-risk
@@ -28,16 +30,16 @@ const MONTH_SHORT = [
  * would look delinquent.
  */
 const TENANT_COLORS = [
-  "#2E3F85", // brand navy
-  "#0E7490", // teal
-  "#7A3B8F", // plum
-  "#B4761A", // ochre
-  "#2F6B4F", // pine
-  "#9F1239", // wine
-  "#4155A3", // brand mid
-  "#4C6B8A", // slate blue
-  "#8A5A05", // bronze
-  "#5B4B8A", // iris
+  "var(--chart-1)", // brand navy
+  "var(--chart-2)", // teal
+  "var(--chart-3)", // plum
+  "var(--chart-4)", // ochre
+  "var(--chart-5)", // pine
+  "var(--chart-6)", // wine
+  "var(--chart-7)", // brand mid
+  "var(--chart-8)", // slate blue
+  "var(--chart-9)", // bronze
+  "var(--chart-10)", // iris
 ];
 
 const CHART_HEIGHT = 160;
@@ -111,7 +113,7 @@ export default async function ReportsPage() {
           tenantId: tenant.id,
           name: tenant.name,
           amountCentavos: p.paidAmountCentavos,
-          color: tenantColor.get(tenant.id) ?? "#2E3F85",
+          color: tenantColor.get(tenant.id) ?? "var(--chart-1)",
         },
       ];
     });

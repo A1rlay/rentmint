@@ -1,3 +1,7 @@
+// Build-time guard: importing this module from a Client Component is a build
+// error instead of a leak. Next resolves `server-only` itself — no package is
+// installed (node_modules/next/dist/docs/01-app/02-guides/data-security.md).
+import "server-only";
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
 import * as schema from "./schema";

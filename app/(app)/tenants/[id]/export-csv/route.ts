@@ -1,7 +1,8 @@
 import { NextResponse } from "next/server";
 import { getApprovedSession } from "@/lib/session";
 import { dalFor } from "@/lib/dal";
-import { format } from "@/lib/dates";
+import { formatInAppTZ } from "@/lib/dates";
+import { toCsv } from "@/lib/csv";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -10,11 +11,6 @@ const HEADERS = [
   "Fecha de pago", "Recargo por mora (MXN)", "Método de pago", "Referencia",
   "Número de recibo", "Confirmado por inquilino", "Nota",
 ];
-
-function csvEscape(value: string): string {
-  if (/[",\n]/.test(value)) return `"${value.replace(/"/g, '""')}"`;
-  return value;
-}
 
 export async function GET(_req: Request, { params }: Params) {
   const { id } = await params;
@@ -39,22 +35,28 @@ export async function GET(_req: Request, { params }: Params) {
       p.dueDate,
       (p.expectedAmountCentavos / 100).toFixed(2),
       p.paidAmountCentavos != null ? (p.paidAmountCentavos / 100).toFixed(2) : "",
-      p.paidAt ? format(new Date(p.paidAt), "yyyy-MM-dd HH:mm") : "",
+      p.paidAt ? formatInAppTZ(new Date(p.paidAt), "yyyy-MM-dd HH:mm") : "",
       p.lateFeeAmountCentavos ? (p.lateFeeAmountCentavos / 100).toFixed(2) : "",
       p.paymentMethod ?? "",
       p.paymentReference ?? "",
       p.receiptNumber ?? "",
-      p.acknowledgedAt ? `${p.acknowledgedByName} (${format(new Date(p.acknowledgedAt), "yyyy-MM-dd")})` : "",
+      p.acknowledgedAt ? `${p.acknowledgedByName} (${formatInAppTZ(new Date(p.acknowledgedAt), "yyyy-MM-dd")})` : "",
       p.note ?? "",
     ]);
 
-  const csv = [HEADERS, ...rows].map((r) => r.map(csvEscape).join(",")).join("\r\n");
+  // `toCsv` neutralises spreadsheet formulas as well as quoting: the
+  // "Confirmado por" name is typed by an unauthenticated portal visitor.
+  const csv = toCsv([HEADERS, ...rows]);
   const bom = "﻿"; // Excel-friendly UTF-8 BOM
 
   return new NextResponse(bom + csv, {
     headers: {
       "Content-Type": "text/csv; charset=utf-8",
       "Content-Disposition": `attachment; filename="pagos-${tenant.name.replace(/[^\w.-]+/g, "_")}.csv"`,
+      // Personal financial data behind a session or a bearer token: never
+      // stored by a browser or a proxy, so signing out (or revoking the
+      // portal link) leaves no copy that can be re-opened from cache.
+      "Cache-Control": "private, no-store",
     },
   });
 }

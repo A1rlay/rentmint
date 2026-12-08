@@ -19,6 +19,12 @@ type Props = {
   /** Vertical vocabulary, resolved on the server and passed down — this is a
    *  client component and cannot read the session itself. */
   copy: VerticalCopy;
+  /**
+   * The owner's live groups. When there are none the "Grupo" field is not
+   * rendered at all — and a form without the field leaves the customer's
+   * group untouched on save (contract §4).
+   */
+  groups?: { id: string; name: string }[];
 };
 
 const FIELD =
@@ -31,8 +37,15 @@ const ANCHOR_PRESETS = [
   { a: 15, b: 31, label: "Los días 15 y último" },
 ] as const;
 
-export default function TenantForm({ action, defaultValues, copy }: Props) {
+export default function TenantForm({ action, defaultValues, copy, groups = [] }: Props) {
   const [state, formAction, pending] = useActionState(action, {});
+  // Controlled, so a refused save does not snap the choice back. A group id
+  // that is not among the options (its group was archived) reads as "none".
+  const [groupId, setGroupId] = useState(
+    defaultValues?.groupId && groups.some((g) => g.id === defaultValues.groupId)
+      ? defaultValues.groupId
+      : ""
+  );
   const kind = copy.intake.kind;
   const isFinancing = kind === "financiamiento";
 
@@ -173,6 +186,39 @@ export default function TenantForm({ action, defaultValues, copy }: Props) {
             defaultValue={defaultValues?.address ?? ""} className={FIELD}
             placeholder={copy.intake.subjectPlaceholder} />
         </div>
+
+        {groups.length > 0 && (
+          <div className="sm:col-span-2 space-y-1">
+            <label htmlFor="groupId" className={LABEL}>
+              Grupo <span className="text-muted-foreground font-normal">(opcional)</span>
+            </label>
+            {/* The value this selector was RENDERED with. The server changes the
+                group only when the submitted value differs from it, so saving a
+                form opened before the customer was moved elsewhere does not move
+                them back. Derived from props, never from state: it must not
+                follow the selector. */}
+            <input
+              type="hidden"
+              name="groupIdRendered"
+              value={
+                defaultValues?.groupId && groups.some((g) => g.id === defaultValues.groupId)
+                  ? defaultValues.groupId
+                  : ""
+              }
+            />
+            <select id="groupId" name="groupId" className={FIELD}
+              value={groupId} onChange={(e) => setGroupId(e.target.value)}
+              aria-describedby="groupId-hint">
+              <option value="">Sin grupo</option>
+              {groups.map((g) => (
+                <option key={g.id} value={g.id}>{g.name}</option>
+              ))}
+            </select>
+            <p id="groupId-hint" className="text-xs text-muted-foreground">
+              Verá en su portal los avisos que publiques para ese grupo.
+            </p>
+          </div>
+        )}
 
         {copy.intake.asksTitleStatus && (
           <div className="sm:col-span-2 space-y-1">

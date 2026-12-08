@@ -19,7 +19,12 @@ export async function GET(req: NextRequest, { params }: Params) {
     headers: {
       "Content-Type": doc.mimeType,
       "Content-Disposition": `inline; filename="${encodeURIComponent(doc.filename)}"`,
-      "Cache-Control": "private, max-age=3600",
+      // A portal token is a bearer credential the owner can revoke. With a
+      // cacheable response, a revoked link kept serving the file from that
+      // browser's cache for up to an hour — so a token-authorised response is
+      // never stored. The owner's own session-authorised view keeps its
+      // one-hour private cache (signing out is not revocation of a link).
+      "Cache-Control": session ? "private, max-age=3600" : "private, no-store",
     },
   });
 }

@@ -5,20 +5,22 @@ import { getPortalByToken } from "@/lib/dal";
 import {
   allPeriodsFrom,
   dueDateFor,
-  collectionColor,
   wasOnTime,
   computeLateFee,
-  isLateFeeDue,
   formatMXN,
   formatES,
   parseISO,
   todayMX,
 } from "@/lib/dates";
+import { nextCollection } from "@/lib/collection";
 import type { RentPayment } from "@/lib/db";
 import PaymentDetailList from "./_components/payment-detail-list";
 import type { PaymentDetailItem } from "./_components/payment-detail-list";
 import DocumentViewButton from "./_components/document-view-button";
-import { IconDocument, IconReceipt } from "@/app/_components/icons";
+import { IconDocument, IconMegaphone, IconReceipt } from "@/app/_components/icons";
+import type { PortalData } from "@/lib/dal";
+import AnnouncementContent from "@/app/(app)/groups/_components/announcement-content";
+import { splitBoard } from "@/app/(app)/groups/_components/board-format";
 
 const LEASE_CATEGORY_LABELS: Record<string, string> = {
   lease: "Contrato firmado",
@@ -90,23 +92,18 @@ export default async function PortalPage({ params }: Props) {
 
   const paymentMap = new Map<string, RentPayment>();
   for (const p of payments) {
+    if (p.periodYear === null || p.periodMonth === null) continue;
     paymentMap.set(`${p.periodYear}-${p.periodMonth}`, p);
   }
 
   const periods = allPeriodsFrom(tenant.rentSince);
   const today = todayMX();
 
-  // Find next unpaid period for the status card
-  let nextDueDate: string | null = null;
-  for (const { year, month } of periods) {
-    const key = `${year}-${month}`;
-    if (!paymentMap.get(key)?.paidAt) {
-      nextDueDate = dueDateFor(tenant.rentSince, year, month);
-      break;
-    }
-  }
-
-  const color = nextDueDate ? collectionColor(nextDueDate) : "green";
+  // One answer shared with the owner's dashboard (lib/collection.ts), so a
+  // weekly or quincenal plan is judged by its own due dates, not by months.
+  const next = nextCollection(tenant, payments, today);
+  const nextDueDate = next.upToDate ? null : next.dueDate;
+  const color = next.upToDate ? "green" : next.color;
   const portalCards = {
     green: { bg: "portal-card-green", text: "portal-text-green", badge: "badge-paid" },
     yellow: { bg: "portal-card-yellow", text: "portal-text-yellow", badge: "badge-warning" },
@@ -210,7 +207,7 @@ export default async function PortalPage({ params }: Props) {
               {color === "red" ? "!" : color === "yellow" ? "~" : "✓"}
             </div>
           </div>
-          <div className="mt-3 pt-3 border-t border-black/5 flex gap-6 text-sm">
+          <div className="mt-3 pt-3 border-t border-tone-line flex gap-6 text-sm">
             {/* A financed customer is not a tenant: the vocabulary follows the
                 agreement rather than the product's rental origins. */}
             <div>
@@ -233,6 +230,17 @@ export default async function PortalPage({ params }: Props) {
             )}
           </div>
         </div>
+
+        {/* Avisos. Directly under the payment status — the reason the link was
+            opened stays first on a phone — and above the long history, where
+            an announcement would never be seen. Renders nothing for a customer
+            without a group. */}
+        <PortalAnnouncements
+          group={data.group}
+          announcements={data.announcements}
+          hasMore={data.announcementsHasMore}
+          failed={data.announcementsFailed}
+        />
 
         {/* Plan de pagos — fixed-term agreements only. */}
         {plan && (
@@ -676,5 +684,99 @@ export default async function PortalPage({ params }: Props) {
         </p>
       </div>
     </div>
+  );
+}
+
+/** Announcements shown before the customer has to ask for the rest. */
+const PORTAL_AVISOS_VISIBLE = 3;
+
+/**
+ * The customer's view of their group's board. Four states, decided by the
+ * three portal fields and nothing else (contract §6):
+ *
+ *   no group                → nothing at all (not an empty state)
+ *   group, load failed      → an error message — never "no hay avisos"
+ *   group, loaded, none     → empty state
+ *   group, loaded, some     → the list, in the order given (pinned first)
+ *
+ * Read-only: there is no reply and no "seen" state. Only the first few are
+ * open; the rest sit behind a native <details>, as the payment history does,
+ * so a busy board cannot push the payments off the screen.
+ */
+function PortalAnnouncements({
+  group,
+  announcements,
+  hasMore,
+  failed,
+}: {
+  group: PortalData["group"];
+  announcements: PortalData["announcements"];
+  hasMore: boolean;
+  failed: boolean;
+}) {
+  if (!group) return null;
+
+  const { shown, rest } = splitBoard(announcements, PORTAL_AVISOS_VISIBLE);
+  const renderItem = (a: PortalData["announcements"][number]) => {
+    const headingId = `aviso-${a.id}`;
+    return (
+      <li key={a.id} className="py-4 first:pt-0 last:pb-0">
+        <article aria-labelledby={headingId} className="space-y-2">
+          <AnnouncementContent
+            headingId={headingId}
+            title={a.title}
+            body={a.body}
+            pinned={a.pinned}
+            createdAt={a.createdAt}
+            updatedAt={a.updatedAt}
+          />
+        </article>
+      </li>
+    );
+  };
+
+  return (
+    <section aria-labelledby="avisos" className="app-card p-5 space-y-4">
+      <div>
+        <h2 id="avisos" className="app-title text-base text-foreground">
+          Avisos
+        </h2>
+        <p className="text-xs text-muted-foreground mt-0.5 [overflow-wrap:anywhere]">
+          {group.name}
+        </p>
+      </div>
+
+      {failed ? (
+        <p role="alert" data-tone="danger" className="rounded-lg border px-4 py-3 text-sm tone-surface">
+          No pudimos cargar los avisos. Vuelve a intentarlo más tarde. El resto de tu información
+          está completa.
+        </p>
+      ) : announcements.length === 0 ? (
+        <div className="text-center py-6 text-muted-foreground">
+          <IconMegaphone className="h-8 w-8 mx-auto mb-2" />
+          <p className="text-sm">Todavía no hay avisos.</p>
+          <p className="text-xs mt-1">Cuando el propietario publique uno, aparecerá aquí.</p>
+        </div>
+      ) : (
+        <>
+          <ul className="divide-y divide-card-border">{shown.map(renderItem)}</ul>
+          {rest.length > 0 && (
+            <details className="border-t border-card-border pt-2">
+              <summary className="cursor-pointer text-sm font-medium text-primary">
+                {rest.length === 1
+                  ? "Ver 1 aviso más"
+                  : `Ver ${rest.length} avisos más`}
+              </summary>
+              <ul className="divide-y divide-card-border mt-4">{rest.map(renderItem)}</ul>
+            </details>
+          )}
+          {hasMore && (
+            <p className="text-xs text-muted-foreground">
+              Hay avisos más antiguos que no se muestran aquí.
+            </p>
+          )}
+        </>
+      )}
+    </section>
   );
 }

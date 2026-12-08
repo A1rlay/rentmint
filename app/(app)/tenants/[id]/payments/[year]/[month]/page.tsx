@@ -12,6 +12,7 @@ import {
   formatMXN,
   parseISO,
   formatES,
+  formatInAppTZ,
 } from "@/lib/dates";
 
 type Props = {
@@ -131,7 +132,7 @@ export default async function PaymentDetailPage({ params }: Props) {
             <Row label="Monto cobrado" value={formatMXN(payment!.paidAmountCentavos ?? 0)} strong />
             <Row
               label="Fecha de pago"
-              value={formatES(new Date(payment!.paidAt!), "d 'de' MMMM yyyy, HH:mm")}
+              value={formatInAppTZ(new Date(payment!.paidAt!), "d 'de' MMMM yyyy, HH:mm")}
             />
             {payment?.paymentMethod && (
               <Row
@@ -149,7 +150,7 @@ export default async function PaymentDetailPage({ params }: Props) {
               ) : payment.acknowledgmentVerifiedAt ? (
                 <span className="text-sm text-foreground text-right">
                   ✓ Verificado — {payment.acknowledgedByName} ·{" "}
-                  {formatES(new Date(payment.acknowledgedAt), "d MMM yyyy")}
+                  {formatInAppTZ(new Date(payment.acknowledgedAt), "d MMM yyyy")}
                 </span>
               ) : (
                 <div className="flex flex-col items-end gap-1.5">

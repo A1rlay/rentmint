@@ -5,7 +5,7 @@ import { getApprovedSession } from "@/lib/session";
 import { dalFor } from "@/lib/dal";
 import { ReceiptDocument } from "@/lib/receipt-pdf";
 import { describeAuditEntry } from "@/lib/timeline";
-import { dueDateFor, wasOnTime, formatMXN, formatES, formatPhone, format } from "@/lib/dates";
+import { dueDateFor, wasOnTime, formatMXN, formatES, formatInAppTZ, formatPhone, format } from "@/lib/dates";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -66,9 +66,9 @@ export async function GET(_req: Request, { params }: Params) {
 
   const summaryLines = [
     `Expediente de inquilino — ${tenant.name}`,
-    `Generado el ${format(new Date(), "d 'de' MMMM yyyy, HH:mm")}`,
+    `Generado el ${formatInAppTZ(new Date(), "d 'de' MMMM yyyy, HH:mm")}`,
     "",
-    `Dirección: ${tenant.address}`,
+    tenant.address ? `Dirección: ${tenant.address}` : null,
     tenant.phone ? `Teléfono: ${formatPhone(tenant.phone)}` : null,
     `Propietario: ${session.org.name} (${session.user.email})`,
     `Inquilino desde: ${formatES(new Date(tenant.rentSince), "d MMM yyyy")}`,
@@ -198,6 +198,10 @@ export async function GET(_req: Request, { params }: Params) {
     headers: {
       "Content-Type": "application/zip",
       "Content-Disposition": `attachment; filename="expediente-${safeName(tenant.name)}.zip"`,
+      // Personal financial data behind a session or a bearer token: never
+      // stored by a browser or a proxy, so signing out (or revoking the
+      // portal link) leaves no copy that can be re-opened from cache.
+      "Cache-Control": "private, no-store",
     },
   });
 }

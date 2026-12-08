@@ -9,7 +9,8 @@ import { requireApprovedSession } from "@/lib/session";
 import { FREQUENCIES, buildSchedule } from "@/lib/schedule";
 import { dalFor } from "@/lib/dal";
 import { checkMagicBytes } from "@/lib/uploads";
-import { recordAudit } from "@/lib/audit";
+import { recordAudit, auditContext } from "@/lib/audit";
+import { GROUP_ERRORS, parseGroupField, isGroupArchivedViolation } from "@/lib/groups";
 import { fromZonedTime } from "date-fns-tz";
 import {
   dueDateFor,
@@ -91,6 +92,35 @@ function validatePlan(d: z.infer<typeof TenantSchema>): string | null {
   return null;
 }
 
+/**
+ * Resolves the form's optional `groupId` field against this organization's
+ * LIVE groups. The id comes from the client, so it is looked up through the
+ * org-scoped DAL before it is written anywhere — and behind that, the
+ * composite foreign key refuses another organization's group regardless.
+ *
+ *   field absent        → `change: false` (leave the customer's group alone)
+ *   field present, ""   → `change: true`, no group
+ *   field present, uuid → `change: true`, that group
+ */
+async function resolveGroupField(
+  scoped: ReturnType<typeof dalFor>,
+  raw: FormDataEntryValue | null
+): Promise<
+  | { error: string }
+  | { change: false }
+  | { change: true; groupId: string | null; groupName: string | null }
+> {
+  const intent = parseGroupField(raw);
+  if (intent.kind === "absent") return { change: false };
+  if (intent.kind === "invalid") return { error: GROUP_ERRORS.groupInvalid };
+  if (intent.kind === "clear") return { change: true, groupId: null, groupName: null };
+
+  const group = await scoped.groups.get(intent.groupId);
+  if (!group) return { error: GROUP_ERRORS.groupNotFound };
+  if (group.archivedAt) return { error: GROUP_ERRORS.groupArchived };
+  return { change: true, groupId: group.id, groupName: group.name };
+}
+
 export async function createTenant(
   _prev: unknown,
   formData: FormData
@@ -108,6 +138,10 @@ export async function createTenant(
   const planError = validatePlan(d);
   if (planError) return { error: planError };
 
+  const groupField = await resolveGroupField(scoped, formData.get("groupId"));
+  if ("error" in groupField) return { error: groupField.error };
+  const newGroupId = groupField.change ? groupField.groupId : null;
+
   const photoFile = formData.get("photo") as File | null;
   let photoBuffer: Buffer | null = null;
   if (photoFile && photoFile.size > 0) {
@@ -120,7 +154,17 @@ export async function createTenant(
     photoBuffer = Buffer.from(await photoFile.arrayBuffer());
   }
 
-  const tenant = await scoped.tenants.createWithPhoto(
+  // Born in a group: the `tenant.group_changed` audit row goes in the same
+  // batch as the insert (see createWithPhoto), so it cannot be lost after the
+  // customer exists.
+  const groupAudit =
+    groupField.change && groupField.groupId && groupField.groupName !== null
+      ? { ctx: await auditContext(session), groupName: groupField.groupName }
+      : null;
+
+  let tenant: Awaited<ReturnType<typeof scoped.tenants.createWithPhoto>>;
+  try {
+    tenant = await scoped.tenants.createWithPhoto(
     {
       name: d.name,
       address: d.address ?? null,
@@ -148,6 +192,7 @@ export async function createTenant(
       vehicleDescription: d.vehicleDescription ?? null,
       lateFeePercent: d.lateFeePercent,
       lateFeeGraceDays: d.lateFeeGraceDays,
+      groupId: newGroupId,
     },
     photoFile && photoBuffer
       ? {
@@ -157,8 +202,16 @@ export async function createTenant(
           content: photoBuffer,
           uploadedBy: session.user.id,
         }
-      : null
-  );
+      : null,
+    groupAudit
+    );
+  } catch (e) {
+    // The group was live when it was looked up above and archived before the
+    // insert landed. The database trigger refused the row (RMG01), so no
+    // customer was created; say why in the user's language.
+    if (isGroupArchivedViolation(e)) return { error: GROUP_ERRORS.groupArchived };
+    throw e;
+  }
 
   // A fixed-term agreement gets every obligation written at creation, so the
   // customer's "pago 12 de 36" is a fact in the database rather than something
@@ -196,8 +249,14 @@ export async function createTenant(
       frequency: d.frequency,
       paymentCount: d.paymentCount ?? null,
       installmentsGenerated: generated,
+      groupId: newGroupId,
     },
   });
+
+  if (groupField.change && groupField.groupId) {
+    revalidatePath("/groups");
+    revalidatePath(`/groups/${groupField.groupId}`);
+  }
 
   revalidatePath("/dashboard");
   redirect(`/tenants/${tenant.id}`);
@@ -220,6 +279,55 @@ export async function updateTenant(
   if (!parsed.success) return { error: parsed.error.issues[0].message };
 
   const d = parsed.data;
+
+  // ── Group ────────────────────────────────────────────────────────────────
+  // `groupId` absent → untouched. This is what keeps a form that does not
+  // render the group selector from ungrouping the customer on every save.
+  //
+  // `groupIdRendered` is the value the selector had when the form was
+  // rendered. When it is sent, the group changes only if the owner actually
+  // CHANGED the selector (submitted ≠ rendered). Comparing against the
+  // database instead would turn "I edited the phone number on a form I
+  // opened before someone moved this customer" into "move them back".
+  // When it is not sent (a form that predates it), the comparison is against
+  // the current row, as before.
+  const submittedGroup = parseGroupField(formData.get("groupId"));
+  const renderedGroup = parseGroupField(formData.get("groupIdRendered"));
+  if (submittedGroup.kind === "invalid" || renderedGroup.kind === "invalid") {
+    return { error: GROUP_ERRORS.groupInvalid };
+  }
+  let groupWrite: { groupId: string | null } | null = null;
+  if (submittedGroup.kind !== "absent") {
+    const target = submittedGroup.kind === "set" ? submittedGroup.groupId : null;
+    const baseline =
+      renderedGroup.kind === "absent"
+        ? existing.groupId
+        : renderedGroup.kind === "set"
+          ? renderedGroup.groupId
+          : null;
+    if (target !== baseline) groupWrite = { groupId: target };
+  }
+
+  // Applied BEFORE the rest of the edit, through the same audited, guarded
+  // statement the group page uses: it checks the group is this
+  // organization's and live, moves the customer and writes the audit row
+  // together. If it is refused, nothing at all has been saved yet.
+  let groupMoved: { from: string[]; to: string | null } | null = null;
+  if (groupWrite) {
+    const ctx = await auditContext(session);
+    if (groupWrite.groupId) {
+      const moved = await scoped.groups.assignTenants(groupWrite.groupId, [tenantId], ctx);
+      if (moved.status === "group_not_found") return { error: GROUP_ERRORS.groupNotFound };
+      if (moved.status === "group_archived") return { error: GROUP_ERRORS.groupArchived };
+      if (moved.status === "tenant_not_found") return { error: "Inquilino no encontrado" };
+      if (moved.changed > 0) {
+        groupMoved = { from: moved.previousGroupIds, to: groupWrite.groupId };
+      }
+    } else {
+      const removed = await scoped.groups.unassignTenants([tenantId], ctx);
+      if (removed.changed > 0) groupMoved = { from: removed.previousGroupIds, to: null };
+    }
+  }
 
   let photoChange: {
     newPhoto: { filename: string; mimeType: string; sizeBytes: number; content: Buffer; uploadedBy: string };
@@ -288,6 +396,13 @@ export async function updateTenant(
       lateFeeGraceDays: d.lateFeeGraceDays,
     },
   });
+
+  if (groupMoved) {
+    revalidatePath("/groups");
+    for (const id of groupMoved.from) revalidatePath(`/groups/${id}`);
+    if (groupMoved.to) revalidatePath(`/groups/${groupMoved.to}`);
+    revalidatePath("/portal/[token]", "page");
+  }
 
   revalidatePath(`/tenants/${tenantId}`);
   revalidatePath("/dashboard");
@@ -479,6 +594,19 @@ export async function unmarkPayment(
   if (!t) return { ok: false, error: "Inquilino no encontrado" };
 
   const existingPayment = await scoped.payments.get(tenantId, year, month);
+
+  // A period with a folio cannot be un-marked. `unmark` nulls the paid amount
+  // but the folio stays, and `markPaymentPaid` then refuses to re-record it
+  // (the new total never equals the now-null paid amount) — the period would
+  // be stuck unpaid with a receipt the customer holds. Same rule, and the same
+  // remedy, as the folio guard in `markPaymentPaid`.
+  if (existingPayment?.receiptNumber) {
+    return {
+      ok: false,
+      error: `Este período ya tiene el recibo ${existingPayment.receiptNumber} y no se puede desmarcar. Para corregirlo hay que cancelar y reexpedir el recibo.`,
+    };
+  }
+
   await scoped.payments.unmark(tenantId, year, month);
 
   if (existingPayment) {
@@ -711,6 +839,12 @@ export async function recordAbono(
   // amounts behind it are documentary evidence the customer holds on paper.
   const existing = await scoped.payments.getById(d.paymentId);
   if (!existing) return { ok: false, error: "Pago no encontrado" };
+  // `getById` scopes by organization only. The obligation must also belong to
+  // the customer this abono is filed under, or the ledger row is written with
+  // one customer's id against another customer's obligation.
+  if (existing.tenantId !== tenantId) {
+    return { ok: false, error: "Este pago no corresponde a este cliente." };
+  }
   if (existing.receiptNumber) {
     return {
       ok: false,

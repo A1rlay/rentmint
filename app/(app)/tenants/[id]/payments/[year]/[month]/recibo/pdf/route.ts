@@ -92,6 +92,10 @@ export async function GET(req: NextRequest, { params }: Params) {
     headers: {
       "Content-Type": "application/pdf",
       "Content-Disposition": `inline; filename="${receiptNumber}.pdf"`,
+      // Personal financial data behind a session or a bearer token: never
+      // stored by a browser or a proxy, so signing out (or revoking the
+      // portal link) leaves no copy that can be re-opened from cache.
+      "Cache-Control": "private, no-store",
     },
   });
 }

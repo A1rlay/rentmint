@@ -8,7 +8,7 @@ import { db, auditLog } from "@/lib/db";
 
 type ActorType = "owner" | "tenant" | "system";
 
-export async function recordAudit(params: {
+export type AuditParams = {
   orgId: string;
   actorType: ActorType;
   actorId?: string;
@@ -17,7 +17,32 @@ export async function recordAudit(params: {
   entityId: string;
   previous?: unknown;
   next?: unknown;
-}): Promise<void> {
+};
+
+/**
+ * Who is acting and from where — everything an audit row needs that the data
+ * layer cannot know. Group and announcement writes take one of these and put
+ * their audit rows in the SAME transaction as the write (see lib/dal.ts), so
+ * there is no "write committed, audit lost" window for them.
+ */
+export type AuditContext = {
+  actorId: string;
+  ipAddress: string | null;
+  userAgent: string | null;
+};
+
+export async function auditContext(session: {
+  user: { id: string };
+}): Promise<AuditContext> {
+  const hdrs = await headers();
+  return {
+    actorId: session.user.id,
+    ipAddress: hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() || null,
+    userAgent: hdrs.get("user-agent") || null,
+  };
+}
+
+export async function recordAudit(params: AuditParams): Promise<void> {
   const hdrs = await headers();
   const ipAddress = hdrs.get("x-forwarded-for")?.split(",")[0]?.trim() || null;
   const userAgent = hdrs.get("user-agent") || null;

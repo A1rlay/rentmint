@@ -12,6 +12,9 @@ import {
   uniqueIndex,
   index,
   customType,
+  unique,
+  check,
+  foreignKey,
 } from "drizzle-orm/pg-core";
 
 const bytea = customType<{ data: Buffer }>({
@@ -152,6 +155,59 @@ export const verification = pgTable("verification", {
 
 // ─── Application tables ────────────────────────────────────────────────────
 
+// ─── Groups (0013) ─────────────────────────────────────────────────────────
+// An owner's own partition of their customers — "Departamento A", "Lote 4".
+// A tenant belongs to AT MOST one (nullable `tenant.group_id`).
+//
+// Tenancy is enforced by the database, not only by the DAL: the UNIQUE
+// (id, org_id) below exists solely so that children can reference the PAIR.
+// `tenant (group_id, org_id)` and `announcement (group_id, org_id)` are
+// composite foreign keys, so a row of organization A physically cannot point
+// at a group of organization B — whatever code, console session or future
+// importer wrote it.
+//
+// Groups are archived (`archived_at`), never deleted. Length bounds here are
+// duplicated in lib/groups.ts (Zod); change both or the CHECK will surface as
+// a 500 instead of a Spanish message.
+
+// NOTE: migration 0013 also installs TRIGGERS on `tenant` and `announcement`
+// that this file cannot express (no tenant or post in an archived group, at
+// most 3 pinned announcements per group, immutable announcement ownership
+// columns, no hard delete). They exist only in
+// drizzle/migrations/0013_groups_and_announcements.sql — see
+// docs/build/data/schema-groups.md, "Triggers". A database built from this
+// file alone (drizzle-kit push) does not have them.
+export const tenantGroup = pgTable(
+  "tenant_group",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: text("org_id")
+      .notNull()
+      .references(() => organization.id, { onDelete: "cascade" }),
+    name: text("name").notNull(),
+    archivedAt: timestamp("archived_at"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+  },
+  (t) => [
+    // The target of both composite FKs. Redundant as a uniqueness guarantee
+    // (id is already the PK) — it is here to be referenced.
+    unique("tenant_group_id_org_unique").on(t.id, t.orgId),
+    // Case-INSENSITIVE, and only among live groups: "Depto A" and "depto a"
+    // are the same group to a person, and an archived name is free to reuse.
+    // Accent-sensitive ("Área" ≠ "Area") — see docs/build/data/schema-groups.md.
+    // Doubles as the index behind `tenant_group.org_id`'s FK for live rows.
+    uniqueIndex("tenant_group_org_name_unique")
+      .on(t.orgId, sql`lower(${t.name})`)
+      .where(sql`${t.archivedAt} IS NULL`),
+    index("tenant_group_org_idx").on(t.orgId),
+    check(
+      "tenant_group_name_check",
+      sql`char_length(btrim(${t.name}, E' \t\n\r')) >= 1 AND char_length(${t.name}) <= 80`
+    ),
+  ]
+);
+
 export const tenant = pgTable(
   "tenant",
   {
@@ -237,12 +293,87 @@ export const tenant = pgTable(
     // DEPRECATED. Kept so historical values survive; no code writes it and
     // no code reads it for authorization. Revocation is the only gate.
     inviteExpiresAt: timestamp("invite_expires_at"),
+    /**
+     * The group this customer belongs to, or null (0013). At most one.
+     * The foreign key is the PAIR (group_id, org_id) — see `tenantGroup`.
+     */
+    groupId: uuid("group_id"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
   (t) => [
     index("tenant_org_active_idx").on(t.orgId, t.active),
     index("tenant_org_id_idx").on(t.orgId, t.id),
+    // NO ACTION rather than RESTRICT: deleting an organization cascades to
+    // both its groups and its tenants in one statement, and NO ACTION is
+    // checked at the end of that statement (when both are gone) where
+    // RESTRICT would fail mid-cascade. MATCH SIMPLE: a null group_id is not
+    // checked, which is what "no group" means.
+    foreignKey({
+      name: "tenant_group_id_org_id_tenant_group_fk",
+      columns: [t.groupId, t.orgId],
+      foreignColumns: [tenantGroup.id, tenantGroup.orgId],
+    }),
+    // Backs the FK and "members of this group". Partial: most tenants of
+    // most organizations have no group, and those rows need no entry.
+    index("tenant_group_member_idx")
+      .on(t.groupId, t.orgId)
+      .where(sql`${t.groupId} IS NOT NULL`),
+  ]
+);
+
+// ─── Announcements (0013) ──────────────────────────────────────────────────
+// A one-way board per group: the owner posts, the group's tenants read it in
+// their portal. Soft-deleted only (`deleted_at`) — no code path issues a
+// DELETE against this table. `body` and `title` are PLAIN TEXT and must be
+// rendered as text.
+
+export const announcement = pgTable(
+  "announcement",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    // Denormalized like every other child table, and half of the composite FK.
+    orgId: text("org_id").notNull(),
+    groupId: uuid("group_id").notNull(),
+    title: text("title"),
+    body: text("body").notNull(),
+    pinned: boolean("pinned").notNull().default(false),
+    // user.id of the author. Text, no FK — same convention as
+    // document.uploaded_by / payment_transaction.created_by.
+    createdBy: text("created_by").notNull(),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    // Moves only when title/body are edited — NOT on pin/unpin or delete — so
+    // `updatedAt > createdAt` means "edited" to a reader.
+    updatedAt: timestamp("updated_at").notNull().defaultNow(),
+    deletedAt: timestamp("deleted_at"),
+  },
+  (t) => [
+    // RESTRICT: announcement history outlives everything; a group that has
+    // ever been posted in cannot be hard-deleted.
+    foreignKey({
+      name: "announcement_group_id_org_id_tenant_group_fk",
+      columns: [t.groupId, t.orgId],
+      foreignColumns: [tenantGroup.id, tenantGroup.orgId],
+    }).onDelete("restrict"),
+    // One index for both jobs: its (group_id, org_id) prefix backs the FK,
+    // and the tail is the board's sort order (pinned first, newest first).
+    index("announcement_group_board_idx").on(
+      t.groupId,
+      t.orgId,
+      // nullsFirst() is Postgres's own default for DESC; spelled out because
+      // drizzle otherwise emits NULLS LAST, which would not match the board's
+      // plain `ORDER BY pinned DESC, created_at DESC` and so could not serve it.
+      t.pinned.desc().nullsFirst(),
+      t.createdAt.desc().nullsFirst()
+    ),
+    check(
+      "announcement_body_check",
+      sql`char_length(btrim(${t.body}, E' \t\n\r')) >= 1 AND char_length(${t.body}) <= 4000`
+    ),
+    check(
+      "announcement_title_check",
+      sql`${t.title} IS NULL OR (char_length(btrim(${t.title}, E' \t\n\r')) >= 1 AND char_length(${t.title}) <= 120)`
+    ),
   ]
 );
 
@@ -491,6 +622,10 @@ export type Organization = typeof organization.$inferSelect;
 export type NewOrganization = typeof organization.$inferInsert;
 export type User = typeof user.$inferSelect;
 export type Tenant = typeof tenant.$inferSelect;
+export type TenantGroup = typeof tenantGroup.$inferSelect;
+export type NewTenantGroup = typeof tenantGroup.$inferInsert;
+export type Announcement = typeof announcement.$inferSelect;
+export type NewAnnouncement = typeof announcement.$inferInsert;
 export type RentPayment = typeof rentPayment.$inferSelect;
 export type BillType = typeof billType.$inferSelect;
 export type Bill = typeof bill.$inferSelect;

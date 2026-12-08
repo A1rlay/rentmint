@@ -35,15 +35,13 @@ export async function createCommunication(
       ? fromZonedTime(`${dateRaw}T12:00:00`, TIMEZONE)
       : new Date();
 
-  const created = await scoped.communications.create({
-    tenantId,
-    type,
-    occurredAt,
-    summary,
-  });
-
+  // Validate the attachment BEFORE writing anything. These checks used to
+  // run after the insert, so "El archivo no puede exceder 10 MB" came back
+  // with the communication already saved, and the owner's retry saved it a
+  // second time.
   const file = formData.get("attachment") as File | null;
-  if (file && file.size > 0) {
+  const hasAttachment = !!file && file.size > 0;
+  if (hasAttachment) {
     if (file.size > 10 * 1024 * 1024) return { error: "El archivo no puede exceder 10 MB" };
     if (!ALLOWED_ATTACHMENT_TYPES.includes(file.type)) {
       return { error: "Formato inválido (PDF, JPEG, PNG o WebP)" };
@@ -51,6 +49,16 @@ export async function createCommunication(
     if (!(await checkMagicBytes(file, ALLOWED_ATTACHMENT_TYPES))) {
       return { error: "El archivo no es válido" };
     }
+  }
+
+  const created = await scoped.communications.create({
+    tenantId,
+    type,
+    occurredAt,
+    summary,
+  });
+
+  if (hasAttachment) {
     const buffer = Buffer.from(await file.arrayBuffer());
     await scoped.documents.create({
       tenantId,

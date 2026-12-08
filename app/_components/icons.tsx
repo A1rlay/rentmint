@@ -81,6 +81,39 @@ export function IconUser(props: IconProps) {
   );
 }
 
+/** Two people — a group of customers. */
+export function IconUsers(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="9" cy="8.4" r="3.2" />
+      <path d="M2.8 19.6a6.2 6.2 0 0 1 12.4 0" />
+      <path d="M15.6 5.5a3.2 3.2 0 0 1 0 5.9" />
+      <path d="M17.6 14.3a6.2 6.2 0 0 1 3.6 5.3" />
+    </Icon>
+  );
+}
+
+/** A megaphone — the announcement board. */
+export function IconMegaphone(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M4 10.2v3.6a1 1 0 0 0 1 1h2.6l7.4 3.8V5.4L7.6 9.2H5a1 1 0 0 0-1 1Z" />
+      <path d="M8 15v3.4a1.2 1.2 0 0 0 2.4 0v-2.2" />
+      <path d="M18.2 9.4a3.6 3.6 0 0 1 0 5.2" />
+    </Icon>
+  );
+}
+
+/** A pushpin — a pinned announcement. Always paired with the word "Fijado". */
+export function IconPin(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M9 3.8h6l-.8 5.4 3 3.2v1.4H6.8v-1.4l3-3.2L9 3.8Z" />
+      <path d="M12 13.8v6.4" />
+    </Icon>
+  );
+}
+
 /* ── Vertical marks, for empty states ────────────────────────────────────── */
 
 export function IconCar(props: IconProps) {
@@ -250,6 +283,35 @@ export function IconArrowLeft(props: IconProps) {
     <Icon {...props}>
       <path d="M19 12H5" />
       <path d="m10.4 6.6-5.4 5.4 5.4 5.4" />
+    </Icon>
+  );
+}
+
+/* ── Theme ───────────────────────────────────────────────────────────────── */
+
+export function IconSun(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <circle cx="12" cy="12" r="3.8" />
+      <path d="M12 3.4v1.8M12 18.8v1.8M3.4 12h1.8M18.8 12h1.8M5.9 5.9l1.3 1.3M16.8 16.8l1.3 1.3M18.1 5.9l-1.3 1.3M7.2 16.8l-1.3 1.3" />
+    </Icon>
+  );
+}
+
+export function IconMoon(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <path d="M19.6 14.2A8 8 0 0 1 9.8 4.4a8 8 0 1 0 9.8 9.8Z" />
+    </Icon>
+  );
+}
+
+/** A screen: "follow this device". */
+export function IconMonitor(props: IconProps) {
+  return (
+    <Icon {...props}>
+      <rect x="3.6" y="4.6" width="16.8" height="11.4" rx="1.6" />
+      <path d="M9 19.6h6M12 16v3.6" />
     </Icon>
   );
 }

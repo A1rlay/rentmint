@@ -20,7 +20,8 @@ export async function checkMagicBytes(
   file: File,
   allowed: string[]
 ): Promise<boolean> {
-  const buf = await file.arrayBuffer();
-  const bytes = new Uint8Array(buf.slice(0, 12));
+  // Only the first 12 bytes are inspected, so only those are read: the
+  // callers read the whole file again right after, and a lease scan is 15 MB.
+  const bytes = new Uint8Array(await file.slice(0, 12).arrayBuffer());
   return allowed.some((mime) => MAGIC[mime]?.(bytes) ?? false);
 }

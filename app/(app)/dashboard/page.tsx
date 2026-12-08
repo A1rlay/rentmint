@@ -4,17 +4,8 @@ import { Suspense } from "react";
 import { requireApprovedSession } from "@/lib/session";
 import { copyFor } from "@/lib/verticals";
 import { dalFor } from "@/lib/dal";
-import {
-  dueDateFor,
-  collectionColor,
-  allPeriodsFrom,
-  formatMXN,
-  todayMX,
-  parseISO,
-  differenceInCalendarDays,
-  wasOnTime,
-  formatES,
-} from "@/lib/dates";
+import { formatMXN, todayMX, parseISO, wasOnTime, formatES } from "@/lib/dates";
+import { nextCollection } from "@/lib/collection";
 import DashboardControls from "./_components/dashboard-controls";
 import { IconSearch, VerticalMark } from "@/app/_components/icons";
 
@@ -22,46 +13,6 @@ const MONTH_NAMES_FULL = [
   "Enero","Febrero","Marzo","Abril","Mayo","Junio",
   "Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre",
 ];
-
-type CollectionInfo = {
-  dueDate: string;
-  daysUntil: number;
-  color: "green" | "yellow" | "red";
-  label: string;
-};
-
-function getNextCollectionInfo(
-  tenant: { rentSince: string },
-  payments: Map<string, boolean>
-): CollectionInfo {
-  const today = todayMX();
-  const todayDate = parseISO(today);
-  const periods = allPeriodsFrom(tenant.rentSince);
-
-  for (const { year, month } of periods) {
-    const key = `${year}-${month}`;
-    if (!payments.get(key)) {
-      const dueDate = dueDateFor(tenant.rentSince, year, month);
-      return {
-        dueDate,
-        daysUntil: differenceInCalendarDays(parseISO(dueDate), todayDate),
-        color: collectionColor(dueDate),
-        label: formatES(parseISO(dueDate), "d MMM yyyy"),
-      };
-    }
-  }
-
-  const now = parseISO(today);
-  const nextYear = now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear();
-  const nextMonth = now.getMonth() === 11 ? 1 : now.getMonth() + 2;
-  const dueDate = dueDateFor(tenant.rentSince, nextYear, nextMonth);
-  return {
-    dueDate,
-    daysUntil: differenceInCalendarDays(parseISO(dueDate), now),
-    color: collectionColor(dueDate),
-    label: formatES(parseISO(dueDate), "d MMM yyyy"),
-  };
-}
 
 const colorClasses: Record<string, string> = {
   green: "badge-paid",
@@ -93,21 +44,24 @@ export default async function DashboardPage({ searchParams }: Props) {
   // customer with 22 of 36 payments settled reads as "0 de 36".
   const paymentsByTenant = await Promise.all(
     allTenants.map((t) =>
-      scoped.payments.allForTenant(t.id).then((payments) => {
-        const map = new Map<string, boolean>();
-        for (const p of payments) {
-          if (p.paidAt && p.periodYear !== null && p.periodMonth !== null) {
-            map.set(`${p.periodYear}-${p.periodMonth}`, true);
-          }
-        }
-        return { tenantId: t.id, map, payments };
-      })
+      scoped.payments
+        .allForTenant(t.id)
+        .then((payments) => ({ tenantId: t.id, payments }))
     )
   );
-  const paymentsMap = new Map(paymentsByTenant.map((p) => [p.tenantId, p.map]));
 
   // ── Summary computations ──────────────────────────────────────────────────
   const today = todayMX();
+  // One answer per customer for "what is due next, and is it late", shared
+  // with the portal (lib/collection.ts). It reads a fixed-term plan from its
+  // own obligations, so a weekly or quincenal customer who is current no
+  // longer shows as "Vencido".
+  const collectionInfoMap = new Map(
+    paymentsByTenant.map(({ tenantId, payments }) => [
+      tenantId,
+      nextCollection(allTenants.find((x) => x.id === tenantId)!, payments, today),
+    ])
+  );
   const [todayYear, todayMonth] = today.split("-").map(Number);
   let collectedThisMonth = 0;
   let overdueCount = 0;
@@ -116,7 +70,7 @@ export default async function DashboardPage({ searchParams }: Props) {
   // for a weekly plan that under-reports the month by a factor of four.
   let totalExpected = 0;
 
-  for (const { tenantId, map, payments } of paymentsByTenant) {
+  for (const { tenantId, payments } of paymentsByTenant) {
     const t = allTenants.find((x) => x.id === tenantId)!;
     // Every obligation whose due date falls in the current calendar month,
     // regardless of cadence — a weekly plan has four or five of them.
@@ -136,8 +90,7 @@ export default async function DashboardPage({ searchParams }: Props) {
     if (!t.paymentCount && dueThisMonth.length === 0) {
       totalExpected += t.rentAmountCentavos;
     }
-    const info = getNextCollectionInfo(t, map);
-    if (info.color === "red") overdueCount++;
+    if (collectionInfoMap.get(tenantId)!.color === "red") overdueCount++;
   }
 
   // ── On-time payment rate per tenant ───────────────────────────────────────
@@ -172,10 +125,6 @@ export default async function DashboardPage({ searchParams }: Props) {
     );
   }
 
-  const collectionInfoMap = new Map(
-    allTenants.map((t) => [t.id, getNextCollectionInfo(t, paymentsMap.get(t.id) ?? new Map())])
-  );
-
   let tenants = allTenants;
   if (q) {
     const lower = q.toLowerCase();
@@ -188,10 +137,7 @@ export default async function DashboardPage({ searchParams }: Props) {
   if (filter === "overdue") {
     tenants = tenants.filter((t) => collectionInfoMap.get(t.id)?.color === "red");
   } else if (filter === "unpaid") {
-    tenants = tenants.filter((t) => {
-      const key = `${todayYear}-${todayMonth}`;
-      return !paymentsMap.get(t.id)?.get(key);
-    });
+    tenants = tenants.filter((t) => collectionInfoMap.get(t.id)?.unpaidThisMonth);
   }
 
   tenants = [...tenants];
@@ -320,9 +266,8 @@ export default async function DashboardPage({ searchParams }: Props) {
       ) : (
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {tenants.map((tenant) => {
-            const pMap = paymentsMap.get(tenant.id) ?? new Map();
-            const collection =
-              collectionInfoMap.get(tenant.id) ?? getNextCollectionInfo(tenant, pMap);
+            // Always present: the map is built from the same `allTenants`.
+            const collection = collectionInfoMap.get(tenant.id)!;
             const onTimeRate = onTimeRateMap.get(tenant.id) ?? null;
 
             return (
@@ -424,7 +369,11 @@ export default async function DashboardPage({ searchParams }: Props) {
                         colorClasses[collection.color]
                       }`}
                     >
-                      {collection.color === "red" ? "Vencido" : collection.label}
+                      {collection.color === "red"
+                        ? "Vencido"
+                        : collection.dueDate
+                        ? formatES(parseISO(collection.dueDate), "d MMM yyyy")
+                        : "Liquidado"}
                     </span>
                   </div>
                 </div>

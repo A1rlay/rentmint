@@ -15,8 +15,12 @@ export default async function EditTenantPage({ params }: Props) {
   const copy = copyFor(session.org.businessType);
   const scoped = dalFor(session);
 
-  const tenant = await scoped.tenants.get(id);
+  const [tenant, liveGroups] = await Promise.all([
+    scoped.tenants.get(id),
+    scoped.groups.list(),
+  ]);
   if (!tenant) notFound();
+  const groups = liveGroups.map(({ id, name }) => ({ id, name }));
 
   const boundAction = updateTenant.bind(null, id);
 
@@ -26,7 +30,7 @@ export default async function EditTenantPage({ params }: Props) {
         <h1 className="app-title text-3xl text-foreground">Editar {copy.customer}</h1>
         <p className="text-sm text-muted-foreground mt-1">{tenant.name}</p>
       </div>
-      <TenantForm action={boundAction} defaultValues={tenant} copy={copy} />
+      <TenantForm action={boundAction} defaultValues={tenant} copy={copy} groups={groups} />
     </div>
   );
 }

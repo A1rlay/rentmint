@@ -1,5 +1,6 @@
 import Link from "next/link";
 import { IconArrowLeft } from "@/app/_components/icons";
+import { ThemePicker } from "@/app/_components/theme-toggle";
 import { requireApprovedSession } from "@/lib/session";
 import { copyFor } from "@/lib/verticals";
 import { signOut } from "@/app/(auth)/actions";
@@ -119,6 +120,17 @@ export default async function SettingsPage({ searchParams }: Props) {
             Cambiar contraseña
           </button>
         </form>
+      </div>
+
+      {/* Appearance — a device setting, not an account one: it is stored in
+          this browser, so it needs no form and no server action. */}
+      <div className={SECTION}>
+        <h2 className="app-title text-base text-foreground">Apariencia</h2>
+        <ThemePicker />
+        <p className="text-sm text-muted-foreground">
+          Automático sigue la configuración de tu dispositivo. Se guarda solo en
+          este dispositivo.
+        </p>
       </div>
 
       {/* Quick links */}

@@ -4,14 +4,6 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
-        // The portal token lives in the URL path, so it IS the credential.
-        // The global policy below already strips path and query cross-origin,
-        // but no-referrer removes the Referer header entirely — defence in
-        // depth for a link that gets forwarded through WhatsApp groups.
-        source: "/portal/:path*",
-        headers: [{ key: "Referrer-Policy", value: "no-referrer" }],
-      },
-      {
         source: "/(.*)",
         headers: [
           { key: "X-Content-Type-Options", value: "nosniff" },
@@ -21,6 +13,23 @@ const nextConfig: NextConfig = {
             key: "Permissions-Policy",
             value: "camera=(), microphone=(), geolocation=()",
           },
+        ],
+      },
+      {
+        // The portal token lives in the URL path, so it IS the credential.
+        // MUST come after the catch-all: both set Referrer-Policy and Next
+        // applies the last matching entry, so listed first this was overridden.
+        // The global policy above already strips path and query cross-origin,
+        // but no-referrer removes the Referer header entirely — defence in
+        // depth for a link that gets forwarded through WhatsApp groups.
+        source: "/portal/:path*",
+        headers: [
+          { key: "Referrer-Policy", value: "no-referrer" },
+          // A portal URL is a credential and its page is one person's
+          // payment history: keep it out of search indexes even if the link
+          // is ever posted somewhere crawlable. Sent as a header so it also
+          // covers the not-found and error responses under this path.
+          { key: "X-Robots-Tag", value: "noindex, nofollow" },
         ],
       },
     ];

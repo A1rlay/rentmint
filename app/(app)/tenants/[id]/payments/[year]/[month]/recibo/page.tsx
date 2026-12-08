@@ -11,6 +11,7 @@ import {
   formatMXN,
   formatPhone,
   formatES,
+  formatInAppTZ,
   parseISO,
 } from "@/lib/dates";
 
@@ -80,6 +81,7 @@ export default async function ReciboPage({ params }: Props) {
       {/* Receipt */}
       <div
         id="recibo"
+        data-theme="light"
         className="max-w-md mx-auto bg-white text-slate-900 border border-card-border rounded-2xl p-8 space-y-6 print:border-0 print:rounded-none print:shadow-none print:max-w-none print:p-6"
       >
         {/* Header */}
@@ -126,7 +128,7 @@ export default async function ReciboPage({ params }: Props) {
           />
           <Row
             label="Fecha de pago"
-            value={formatES(new Date(payment.paidAt!), "d 'de' MMMM yyyy, HH:mm")}
+            value={formatInAppTZ(new Date(payment.paidAt!), "d 'de' MMMM yyyy, HH:mm")}
           />
           <Row
             label="Estado"
@@ -170,7 +172,7 @@ export default async function ReciboPage({ params }: Props) {
           <p>Este recibo fue generado automáticamente por RentMind.</p>
           <p>
             Emitido el{" "}
-            {formatES(new Date(), "d 'de' MMMM yyyy")}
+            {formatInAppTZ(new Date(), "d 'de' MMMM yyyy")}
           </p>
         </div>
       </div>

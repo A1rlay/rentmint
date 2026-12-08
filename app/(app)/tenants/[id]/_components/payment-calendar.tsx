@@ -211,7 +211,11 @@ function CalendarCell({
     });
     if (!ok) return;
     startTransition(async () => {
-      await unmarkPayment(tenantId, period.year, period.month);
+      const res = await unmarkPayment(tenantId, period.year, period.month);
+      if (!res.ok) {
+        toast(res.error ?? "No se pudo revertir el pago", "error");
+        return;
+      }
       toast(`Pago de ${monthLabel} revertido`, "info");
     });
   }
@@ -245,7 +249,7 @@ function CalendarCell({
           )}
         </Link>
 
-        <div className="border-t border-black/5 px-2 py-1.5">
+        <div className="border-t border-tone-line px-2 py-1.5">
           {!isPaid ? (
             <button
               type="button"

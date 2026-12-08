@@ -3,13 +3,23 @@
 /* ═══════════════════════════════════════════════════════════════════════════
    RentMind design system — "Tinta sobre papel"
 
-   ONE palette, deliberately. The product asks small-business owners to trust
-   it with their customers' payment records, and a single calm, consistent
-   surface reads as more dependable than a themeable one. It also removes a
-   whole class of hydration bugs: the old pre-paint theme script stamped
-   attributes React then disagreed with.
+   TWO palettes, one system. The light palette ("paper") is the default and
+   the reference; the dark palette ("night ledger") is the same ledger with the
+   lamp turned down. Dark mode was removed once (977f832) because the old
+   toggle read the DOM in a useState initializer and stamped markup React then
+   disagreed with. It is back on different footing:
 
-   Layer order: primitives → semantic → @theme map → tones → utilities → base
+     · the theme is ONE attribute on <html> — data-theme="light" | "dark",
+       absent = follow the system — written before first paint by the inline
+       script in app/layout.tsx (see app/_components/theme.ts);
+     · dark is an override of the SEMANTIC and TONE tokens only (§2). No
+       component carries a `dark:` class, and none may reference a primitive;
+     · every piece of theme-dependent UI (logo, toggle icon, selected option)
+       is chosen by CSS from that attribute, so the markup React renders is
+       identical in every theme and there is nothing to mismatch.
+
+   Layer order: primitives → semantic bundles → theme selection → @theme map →
+                tones → utilities → base
    Rule: components never reference a primitive (--brand-600). Only semantics
    (--brand-solid) and tones (--tone-fg).
    ═══════════════════════════════════════════════════════════════════════════ */
@@ -46,9 +56,17 @@
   --paper-900:#1A1A18;
 }
 
-/* ── 2. Semantic tokens — LIGHT (the default) ────────────────────────────── */
+/* ── 2. Semantic tokens ──────────────────────────────────────────────────── */
+/* Each palette is declared ONCE, as a bundle, and applied by the selectors in
+   §3. A palette has to be reachable from four places (the default, an
+   explicit choice, the system preference, and a pinned subtree / print), and
+   four hand-copied blocks drift. `@apply` expands the bundle at build time,
+   so the emitted CSS is plain custom properties with no runtime cost.
 
-:root {
+   Adding a token: add it to BOTH bundles. A token missing from `tokens-dark`
+   silently keeps its light value on a dark surface. */
+
+@utility tokens-light {
   --bg:            var(--paper-100);
   --bg-elevated:   var(--paper-50);
   --surface:       var(--paper-0);
@@ -72,6 +90,11 @@
   --brand-tint-line:  var(--brand-200);
   --brand-on-solid:   #FFFFFF;
 
+  /* Text that means "destructive". In light it is the danger SOLID, exactly
+     what `text-destructive` always resolved to; dark needs a lighter ink
+     than a fill that still has to carry white text. */
+  --danger-text: #C62F27;
+
   --ring:        var(--brand-600);
   --ring-offset: var(--bg);
 
@@ -85,6 +108,11 @@
   --t-danger-fg: #A81F1A; --t-danger-bg: #FBE8E6; --t-danger-line: #F0BDB8; --t-danger-solid: #C62F27;
   --t-critical-fg:#8A123A;--t-critical-bg:#F8E3EB;--t-critical-line:#E7BACB;--t-critical-solid:#9F1239;
 
+  /* Categorical series for charts (reports). NOT the semantic red/amber/green:
+     a customer tinted red by list position would look delinquent. */
+  --chart-1:#2E3F85; --chart-2:#0E7490; --chart-3:#7A3B8F; --chart-4:#B4761A; --chart-5:#2F6B4F;
+  --chart-6:#9F1239; --chart-7:#4155A3; --chart-8:#4C6B8A; --chart-9:#8A5A05; --chart-10:#5B4B8A;
+
   /* Elevation — warm-tinted, subtle */
   --elev-1: 0 1px 2px rgb(26 26 24 / .05);
   --elev-2: 0 1px 3px rgb(26 26 24 / .07), 0 4px 12px -4px rgb(26 26 24 / .06);
@@ -92,12 +120,142 @@
   --elev-4: 0 24px 56px -12px rgb(26 26 24 / .20);
   --inner-hi: inset 0 0 0 0 transparent;   /* light theme: no inner highlight */
 
-  /* Motion */
+  /* Which logo file is on screen. A token, not a selector, so the mark follows
+     the palette everywhere the palette goes — pinned subtrees and print too. */
+  --logo-on-light: block;
+  --logo-on-dark:  none;
+}
+
+/* DARK — "night ledger". Warm near-black rather than blue-black or pure
+   #000: the same low-chroma paper hue, so the two themes read as one product.
+   Surfaces get LIGHTER as they rise (a shadow cannot be seen on black, so
+   lightness carries elevation).
+
+   The solids are the constrained part. `--fg-on-solid` stays white — dozens
+   of buttons hard-code `text-white` on `bg-primary` — so every solid must
+   hold white text at 4.5:1 AND stand 3:1 off the dark surfaces as a fill.
+   That is a narrow lightness band, and it is why text never uses a solid in
+   dark: `text-primary`, `text-brand` and `text-destructive` are routed to
+   --brand-text / --danger-text in the theme map (§4).
+
+   Every pair below is measured, not eyeballed: see the contrast table in
+   docs/build/HANDOFFS.md (frontend — dark mode). */
+
+@utility tokens-dark {
+  --bg:            #121210;
+  --bg-elevated:   #171715;
+  --surface:       #1C1C19;
+  --surface-2:     #262622;
+  --surface-3:     #31312C;
+  --surface-inset: #151513;
+
+  --fg:            #F2F0EA;
+  --fg-secondary:  #D3D0C7;
+  --fg-muted:      #A8A59B;
+  --fg-on-solid:   #FFFFFF;
+
+  --line:          #2F2F2A;
+  --line-strong:   #47473F;
+  --line-input:    #868379;
+
+  --brand-solid:      #5669C3;
+  --brand-solid-hover:#5C6FCA;
+  --brand-text:       #AEBBF2;
+  --brand-tint:       #181E3A;
+  --brand-tint-line:  #3A4788;
+  --brand-on-solid:   #FFFFFF;
+
+  --danger-text: #F79C95;
+
+  --ring:        #93A5F0;
+  --ring-offset: var(--bg);
+
+  --t-neutral-fg:#C9C6BC; --t-neutral-bg:#262622; --t-neutral-line:#3F3F38; --t-neutral-solid:#76766D;
+  --t-brand-fg:  #AEBBF2; --t-brand-bg:  #181E3A; --t-brand-line:  #3A4788; --t-brand-solid:  #5669C3;
+  --t-info-fg:   #7FD0E3; --t-info-bg:   #0E2A32; --t-info-line:   #1F5261; --t-info-solid:   #0F809D;
+  --t-success-fg:#7FD6A6; --t-success-bg:#112B1E; --t-success-line:#23553B; --t-success-solid:#238550;
+  --t-warning-fg:#EBC464; --t-warning-bg:#30250B; --t-warning-line:#5F4A14; --t-warning-solid:#9B6C08;
+  --t-caution-fg:#F5A777; --t-caution-bg:#33190B; --t-caution-line:#6A3516; --t-caution-solid:#C3520F;
+  --t-danger-fg: #F79C95; --t-danger-bg: #351513; --t-danger-line: #6E2A26; --t-danger-solid: #D1413A;
+  --t-critical-fg:#F291B4;--t-critical-bg:#33111F;--t-critical-line:#6B2440;--t-critical-solid:#D4386A;
+
+  --chart-1:#7C8FE0; --chart-2:#2FA3BF; --chart-3:#B274C9; --chart-4:#D69A3A; --chart-5:#4FA47C;
+  --chart-6:#DE5C84; --chart-7:#A9B8F0; --chart-8:#7FA1C4; --chart-9:#C28A2C; --chart-10:#9482CC;
+
+  /* Black, and much more of it: a 5% shadow is invisible on a dark ground. */
+  --elev-1: 0 1px 2px rgb(0 0 0 / .40);
+  --elev-2: 0 1px 3px rgb(0 0 0 / .45), 0 4px 12px -4px rgb(0 0 0 / .40);
+  --elev-3: 0 8px 24px -6px rgb(0 0 0 / .55), 0 2px 6px -2px rgb(0 0 0 / .40);
+  --elev-4: 0 24px 56px -12px rgb(0 0 0 / .65);
+  --inner-hi: inset 0 1px 0 0 rgb(255 255 255 / .05);
+
+  --logo-on-light: none;
+  --logo-on-dark:  block;
+}
+
+/* Motion is theme-independent. */
+:root {
   --dur-1: 120ms;
   --dur-2: 180ms;
   --dur-3: 240ms;
   --ease-out: cubic-bezier(.2, .8, .2, 1);
   --ease-in-out: cubic-bezier(.4, 0, .2, 1);
+}
+
+/* ── 3. Theme selection ──────────────────────────────────────────────────── */
+/* The whole switch. Order matters: later rules win ties.
+
+     <html>                      → system: light, or dark under the media query
+     <html data-theme="light">   → light, whatever the system says
+     <html data-theme="dark">    → dark, whatever the system says
+
+   `color-scheme` travels with each state so native controls, scrollbars, the
+   date picker and autofill follow the palette instead of fighting it.
+
+   `[data-theme]` also works on ANY element, as a pinned island: the receipt
+   preview carries data-theme="light" because it is a picture of a sheet of
+   paper. */
+
+:root,
+[data-theme="light"] {
+  @apply tokens-light;
+  color-scheme: light;
+}
+
+[data-theme="dark"] {
+  @apply tokens-dark;
+  color-scheme: dark;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme]) {
+    @apply tokens-dark;
+    color-scheme: dark;
+  }
+}
+
+/* The public landing page is PINNED LIGHT. It is a designed artefact with its
+   own stylesheet (app/landing.css), light product screenshots and an ink band
+   composed against paper; nobody has art-directed it for dark and it could not
+   be reviewed in a browser when dark mode was restored. `.mk` is its root
+   class, so the pin follows client-side navigation with no script: leave the
+   page and the rule stops matching. Delete this rule to let it follow the
+   theme. (/login, /signup and /pendiente are plain app surfaces and DO follow
+   the theme.) */
+:root:has(.mk) {
+  @apply tokens-light;
+  color-scheme: light;
+}
+
+/* Paper is white. A receipt printed from a dark screen must not come out as
+   a black page (or, with "background graphics" off, as pale text on white). */
+@media print {
+  :root:not([data-theme]),
+  :root[data-theme],
+  [data-theme="dark"] {
+    @apply tokens-light;
+    color-scheme: light;
+  }
 }
 
 /* ── 4. Tailwind theme map ───────────────────────────────────────────────── */
@@ -132,6 +290,16 @@
   --color-tone-solid: var(--tone-solid);
 
   --color-ring: var(--ring);
+
+  /* Property-scoped overrides. A solid is a FILL: in dark it is tuned to carry
+     white text, which makes it too dim to BE text. These route the text (and
+     focus-ring) uses of the legacy names to the ink tokens while `bg-primary`,
+     `border-primary` and `bg-destructive` keep resolving to the solid. In light
+     every pair below is the same colour, so nothing moves. */
+  --text-color-primary:     var(--brand-text);
+  --text-color-brand:       var(--brand-text);
+  --text-color-destructive: var(--danger-text);
+  --ring-color-primary:     var(--ring);
 
   /* ── LEGACY ALIASES — keep every existing component compiling. ──
      Delete a line only once `rg` shows zero uses of that utility. */
@@ -243,8 +411,6 @@
 
 /* ── 7. Base ─────────────────────────────────────────────────────────────── */
 
-html { color-scheme: light; }
-
 body {
   background-color: var(--bg);
   color: var(--fg);
@@ -270,8 +436,8 @@ body {
    pale blue that is invisible against paper — dragging over text looked like
    nothing happened. Solid navy on white is 9.70:1. */
 ::selection {
-  background-color: var(--brand-600);
-  color: #FFFFFF;
+  background-color: var(--brand-solid);
+  color: var(--brand-on-solid);
 }
 
 /* Inputs get the 3:1 border by default so no component has to remember. */
@@ -321,7 +487,83 @@ body {
   .app-shell-main { padding-bottom: 2rem; }
 }
 
-/* Logo theme swap — kept from the current file. */
+/* ── Theme-dependent chrome ──────────────────────────────────────────────── */
+/* Everything here is selected by CSS from the palette or from the attribute
+   on <html>, never by React state. That is the whole hydration strategy: the
+   server and the client render the same markup in every theme, and the
+   pre-paint script has already set the attribute by the time any of it is
+   painted. */
+
+/* The logo ships as two files (navy ink for paper, white line for night).
+   Both <img> are in the markup with identical boxes; the palette's
+   --logo-on-* tokens decide which one is displayed, so there is no swap after
+   load and no layout shift. See app/_components/logo.tsx. */
+.logo-on-light { display: var(--logo-on-light, block); }
+.logo-on-dark  { display: var(--logo-on-dark, none); }
+
+/* The header toggle renders all three glyphs; exactly one is shown. Keyed on
+   the PREFERENCE (system / light / dark), not on the resolved palette — the
+   control reports what the user chose. */
+.theme-glyph { display: none; }
+:root:not([data-theme]) .theme-glyph[data-for="system"],
+:root[data-theme="light"] .theme-glyph[data-for="light"],
+:root[data-theme="dark"] .theme-glyph[data-for="dark"] { display: block; }
+
+/* The Settings picker: three native radios, visually a segmented control.
+   The selected look is drawn from the attribute for the same reason — before
+   hydration the radios' `checked` is still the server default, and painting
+   from :checked would flash "Automático" at a user who chose "Oscuro". */
+.theme-picker {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface-2);
+  border-radius: var(--radius-lg);
+}
+.theme-option {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.25rem;
+  min-block-size: 44px;
+  padding: 0.5rem 0.5rem;
+  border-radius: calc(var(--radius-lg) - 4px);
+  border: 1px solid transparent;
+  font-size: 0.875rem;
+  font-weight: 500;
+  color: var(--fg-muted);
+  cursor: pointer;
+  transition: background var(--dur-1) var(--ease-out),
+              color var(--dur-1) var(--ease-out),
+              box-shadow var(--dur-1) var(--ease-out);
+}
+.theme-option:hover { color: var(--fg); }
+.theme-option > input {
+  position: absolute;
+  inset: 0;
+  inline-size: 100%;
+  block-size: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.theme-option:has(> input:focus-visible) {
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+:root:not([data-theme]) .theme-option[data-for="system"],
+:root[data-theme="light"] .theme-option[data-for="light"],
+:root[data-theme="dark"] .theme-option[data-for="dark"] {
+  background: var(--surface);
+  border-color: var(--line-input);
+  color: var(--brand-text);
+  font-weight: 600;
+  box-shadow: var(--elev-1);
+}
+
 /* ── 8. DEPRECATED — compatibility shims. Delete per §8 migration order. ─── */
 /* Each maps an old hand-rolled class onto the tone layer so existing screens
    pick up the new palette with zero edits. Do not add to this block. */

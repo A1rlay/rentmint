@@ -110,6 +110,47 @@ export function describeAuditEntry(entry: AuditLog): TimelineEntry {
       break;
     }
 
+    // ── Groups and announcements ───────────────────────────────────────────
+    case "group.created":
+      icon = "👥"; label = "Grupo creado"; break;
+    case "group.updated":
+      icon = "✏️"; label = "Nombre del grupo actualizado"; break;
+    case "group.archived":
+      icon = "📦"; label = "Grupo archivado"; break;
+    case "tenant.group_changed": {
+      // The only one of these that lands on a customer's own timeline
+      // (entityId is the tenant). `groupName` is the owner's own label for
+      // the group, snapshotted at the time, so a later rename or archive
+      // does not rewrite history.
+      const groupName = next?.groupName;
+      const previousName = prev?.groupName;
+      icon = "👥";
+      if (typeof groupName === "string" && groupName !== "") {
+        label = `Agregado al grupo «${groupName}»`;
+      } else if (typeof previousName === "string" && previousName !== "") {
+        label = `Quitado del grupo «${previousName}»`;
+      } else if (next && next.groupId === null) {
+        label = "Quitado de su grupo";
+      } else {
+        label = "Cambio de grupo";
+      }
+      break;
+    }
+    case "announcement.created":
+      icon = "📣"; label = "Aviso publicado"; break;
+    case "announcement.updated": {
+      // Pin and unpin are recorded as updates carrying only `pinned`.
+      const pinned = next?.pinned;
+      const contentChanged = next !== null && ("body" in next || "title" in next);
+      icon = "📣";
+      if (!contentChanged && pinned === true) label = "Aviso fijado";
+      else if (!contentChanged && pinned === false) label = "Aviso desfijado";
+      else label = "Aviso editado";
+      break;
+    }
+    case "announcement.deleted":
+      icon = "🗑️"; label = "Aviso eliminado"; break;
+
     // ── Account lifecycle ──────────────────────────────────────────────────
     case "organization.created":
       icon = "🏢"; label = "Cuenta creada"; break;

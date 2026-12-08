@@ -1,3 +1,8 @@
+// Build-time guard: importing this module from a Client Component is a build
+// error instead of a leak. Next resolves `server-only` itself — no package is
+// installed (node_modules/next/dist/docs/01-app/02-guides/data-security.md).
+import "server-only";
+import { cache } from "react";
 import { headers } from "next/headers";
 import { eq } from "drizzle-orm";
 import { auth } from "@/lib/auth";
@@ -28,20 +33,24 @@ export type ApprovedSession = AuthSession & {
   isOperator: boolean;
 };
 
-/** Returns the current session or null if unauthenticated. */
-export async function getSession(): Promise<AuthSession | null> {
+/**
+ * Returns the current session or null if unauthenticated.
+ *
+ * Wrapped in React `cache()`: the layout, the page and any nested server
+ * component that ask during ONE server render share a single lookup. The
+ * memo lives in the render's own request scope and dies with it — it is not
+ * a cross-request cache. Outside a render (a server action body, a route
+ * handler) React has no request scope and `cache()` simply calls through,
+ * so those callers hit the database every time exactly as before; a server
+ * action that changes the session and then re-renders gets a fresh read in
+ * the re-render.
+ */
+export const getSession = cache(async (): Promise<AuthSession | null> => {
   const hdrs = await headers();
   const result = await auth.api.getSession({ headers: hdrs });
   if (!result) return null;
   return result as AuthSession;
-}
-
-/** Returns the current session or redirects to /login. */
-export async function requireSession(): Promise<AuthSession> {
-  const s = await getSession();
-  if (!s) redirect("/login");
-  return s;
-}
+});
 
 export type AccessCheck =
   | { ok: true; session: ApprovedSession }
@@ -58,8 +67,13 @@ export type AccessCheck =
  * cookie cache is off by default, so `getSession` is already hitting the
  * database — this adds one indexed lookup, not a round trip that wasn't
  * happening.
+ *
+ * `cache()` here dedupes within a single render only (see `getSession`):
+ * the status is still read from the database on every request, so a
+ * suspension takes effect on the very next request. Do NOT replace this
+ * with Better-Auth's cookie cache.
  */
-export async function checkAccess(): Promise<AccessCheck> {
+export const checkAccess = cache(async (): Promise<AccessCheck> => {
   const s = await getSession();
   if (!s) return { ok: false, reason: "unauthenticated" };
 
@@ -88,7 +102,7 @@ export async function checkAccess(): Promise<AccessCheck> {
       isOperator: row.isOperator,
     } as ApprovedSession,
   };
-}
+});
 
 /**
  * The gate. Every authenticated surface goes through this — pages, server
