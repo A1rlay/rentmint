@@ -1,10 +1,14 @@
 # RentMind
 
+[![CI](https://github.com/A1rlay/rentmint/actions/workflows/ci.yml/badge.svg)](https://github.com/A1rlay/rentmint/actions/workflows/ci.yml)
+
 Web app for small owners who collect recurring payments: rent, car financing or land lots.
 It tracks who owes what, sends each customer a private portal link, and issues PDF receipts.
 The interface is in Spanish (es-MX).
 
 **Live:** [rentmint.vercel.app](https://rentmint.vercel.app)
+
+![RentMind home page: a dashboard card with payments collected and due, and a customer's private balance page](docs/images/home.webp)
 
 ## What it does
 
@@ -34,10 +38,10 @@ Create `.env.local`:
 | `NEXT_PUBLIC_APP_URL` | Public URL, for example `http://localhost:3000` |
 
 ```bash
-npm install
-npm run db:migrate
-npm run dev
-npm test
+yarn install
+yarn db:migrate
+yarn dev
+yarn test
 ```
 
 Design notes are in [`docs/build`](docs/build).
