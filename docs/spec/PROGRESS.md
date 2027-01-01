@@ -17,3 +17,5 @@
 - [ ] T-016 The customer's page
 - [ ] T-017 Reports
 - [ ] T-018 Account, sign-in and the first customer
+- [ ] T-019 The public page
+- [ ] T-020 Remove what the new screens replaced
