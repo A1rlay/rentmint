@@ -14,3 +14,6 @@
 - [ ] T-013 Cobranza, the first screen
 - [ ] T-014 The directory of customers
 - [ ] T-015 The customer page
+- [ ] T-016 The customer's page
+- [ ] T-017 Reports
+- [ ] T-018 Account, sign-in and the first customer
