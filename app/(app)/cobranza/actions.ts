@@ -1,9 +1,9 @@
 "use server";
 
 import { revalidatePath } from "next/cache";
-import { headers } from "next/headers";
 import { z } from "zod";
 import { fromZonedTime } from "date-fns-tz";
+import { appUrl } from "@/lib/app-url";
 import { requireApprovedSession } from "@/lib/session";
 import { dalFor } from "@/lib/dal";
 import { recordAudit } from "@/lib/audit";
@@ -67,17 +67,6 @@ const REGISTER_ERRORS: Record<"already-settled" | "too-much" | "not-found" | "ch
   "not-found": NOT_FOUND_PERSON,
   changed: "Este pago cambió mientras lo registrabas. Actualiza la página.",
 };
-
-/**
- * The origin the customer-facing links are built on: the same derivation as
- * getWhatsAppReminderUrl in app/(app)/tenants/actions.ts.
- */
-async function appUrl(): Promise<string> {
-  const hdrs = await headers();
-  const host = hdrs.get("x-forwarded-host") ?? hdrs.get("host") ?? "";
-  const proto = hdrs.get("x-forwarded-proto") ?? (host.startsWith("localhost") ? "http" : "https");
-  return process.env.NEXT_PUBLIC_APP_URL ?? `${proto}://${host}`;
-}
 
 function revalidateOwnerViews(tenantId: string) {
   revalidatePath("/dashboard");

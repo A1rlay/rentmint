@@ -77,7 +77,7 @@ describe("describeAuditEntry", () => {
   });
 
   it("translates the actor rather than printing the enum", () => {
-    expect(describeAuditEntry(entry("tenant.created")).actor).toBe("Propietario");
+    expect(describeAuditEntry(entry("tenant.created")).actor).toBe("Tú");
   });
 
   it("gives every entry a non-empty icon", () => {

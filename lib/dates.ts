@@ -140,15 +140,23 @@ export function formatMXN(centavos: number): string {
 
 /**
  * Format a stored phone number for display, grouping digits for
- * readability without altering how it's saved. Groups in chunks of 3
- * from the left, with the final chunk taking 4 digits.
- * e.g. "+521234567" → "+52 123 4567"; "+5212345678 91" → "+52 123 456 7891"
+ * readability without altering how it's saved. A Mexican number (10 digits,
+ * or 12 digits starting with 52) is written 3, 3, 4 without the 52.
+ * Any other number groups in chunks of 3 from the left, with the final
+ * chunk taking 4 digits.
+ * e.g. "+521234567890" → "123 456 7890"; "+521234567" → "+52 123 4567"
  */
 export function formatPhone(raw: string | null | undefined): string {
   if (!raw) return "";
   const hasPlus = raw.trim().startsWith("+");
   const digits = raw.replace(/\D/g, "");
   if (!digits) return raw;
+
+  const national =
+    digits.length === 10 ? digits : digits.length === 12 && digits.startsWith("52") ? digits.slice(2) : null;
+  if (national) {
+    return `${national.slice(0, 3)} ${national.slice(3, 6)} ${national.slice(6)}`;
+  }
 
   let country = "";
   let rest = digits;

@@ -12,6 +12,7 @@ type Props = {
   currentToken: string | null;
   revokedAt: Date | null;
   copy: VerticalCopy;
+  baseUrl: string;
 };
 
 /**
@@ -24,6 +25,7 @@ export default function InviteLink({
   currentToken,
   revokedAt,
   copy,
+  baseUrl,
 }: Props) {
   const [pending, startTransition] = useTransition();
   const [token, setToken] = useState(currentToken);
@@ -35,7 +37,7 @@ export default function InviteLink({
   const isActive = Boolean(token) && !revoked;
 
   const portalUrl = token
-    ? `${typeof window !== "undefined" ? window.location.origin : ""}/portal/${token}`
+    ? `${baseUrl}/portal/${token}`
     : null;
 
   useEffect(() => {

@@ -76,7 +76,7 @@ export default function UndoButton({
     <div ref={menuRef} className="rm-menu">
       <button
         type="button"
-        className="rm-btn rm-btn--line rm-btn--icon"
+        className="rm-btn rm-btn--quiet rm-btn--icon"
         aria-label="Más acciones de este pago"
         aria-expanded={open}
         onClick={() => setOpen((v) => !v)}

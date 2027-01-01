@@ -298,8 +298,8 @@ describe("formatPhone", () => {
     expect(formatPhone("")).toBe("");
   });
 
-  it("groups a Mexican number with country code", () => {
-    expect(formatPhone("+521234567890")).toBe("+52 123 456 7890");
+  it("drops the 52 from a Mexican number with country code", () => {
+    expect(formatPhone("+521234567890")).toBe("123 456 7890");
   });
 
   it("groups a bare 10-digit number", () => {
@@ -307,22 +307,19 @@ describe("formatPhone", () => {
   });
 
   it("strips existing punctuation before regrouping", () => {
-    expect(formatPhone("+52 (123) 456-7890")).toBe("+52 123 456 7890");
+    expect(formatPhone("+52 (123) 456-7890")).toBe("123 456 7890");
+  });
+
+  it("writes a 10-digit number that starts with 52 as 3, 3, 4", () => {
+    expect(formatPhone("+5212345678")).toBe("521 234 5678");
   });
 
   it("returns the raw input when it contains no digits", () => {
     expect(formatPhone("no digits here")).toBe("no digits here");
   });
 
-  /**
-   * QUIRK: the JSDoc says the final chunk takes 4 digits, but the loop
-   * emits 3-digit groups while more than 4 remain and then dumps whatever
-   * is left. That only lands on 4 when (digits - 4) is divisible by 3 — a
-   * 10-digit national number works, an 8-digit one leaves a stub group.
-   */
-  it("QUIRK: the final group is only 4 digits when the length happens to fit", () => {
-    expect(formatPhone("+521234567890")).toBe("+52 123 456 7890"); // 10 → fits
-    expect(formatPhone("+5212345678")).toBe("+52 123 456 78"); //     8 → stub
+  it("leaves a number of any other length grouped as before", () => {
+    expect(formatPhone("12345678")).toBe("123 456 78");
   });
 });
 

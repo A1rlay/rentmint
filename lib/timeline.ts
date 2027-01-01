@@ -37,7 +37,7 @@ export type TimelineEntry = {
 // here is already shown on that one person's page (or in their export), which
 // makes the noun redundant as well as wrong half the time.
 const ACTOR_LABELS: Record<string, string> = {
-  owner: "Propietario",
+  owner: "Tú",
   // The only thing a customer can do is act from their portal link.
   tenant: "Desde su portal",
   system: "Sistema",

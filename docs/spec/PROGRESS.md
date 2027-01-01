@@ -19,7 +19,7 @@
 - [x] T-014 The directory of customers
 - [x] T-024 "Paga a tiempo" counts what is overdue
 - [x] T-015 The customer page
-- [ ] T-027 Customer page: the link and the small parts
+- [x] T-027 Customer page: the link and the small parts
 - [x] T-016 The customer's page
 - [ ] T-026 The customer is told the truth about their notice
 - [x] T-017 Reports

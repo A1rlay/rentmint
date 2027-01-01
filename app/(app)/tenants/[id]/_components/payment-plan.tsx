@@ -107,7 +107,7 @@ export default function PaymentPlan({ view, target, today, paymentCount, amountL
         due = parts.join(" · ");
         if (o.paymentId !== null) {
           actions = (
-            <>
+            <span className="inline-flex items-center gap-1">
               <a
                 className="rm-link"
                 href={`/recibo/${o.paymentId}`}
@@ -122,7 +122,7 @@ export default function PaymentPlan({ view, target, today, paymentCount, amountL
                 receipt={o.receiptNumber}
                 variant="menu"
               />
-            </>
+            </span>
           );
         }
         break;

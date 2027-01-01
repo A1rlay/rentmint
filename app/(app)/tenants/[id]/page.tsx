@@ -3,11 +3,11 @@ import Link from "next/link";
 import Image from "next/image";
 import type { ReactNode } from "react";
 import { requireApprovedSession } from "@/lib/session";
+import { appUrl } from "@/lib/app-url";
 import { copyFor } from "@/lib/verticals";
 import { dalFor } from "@/lib/dal";
 import PayButton from "@/app/(app)/_components/pay-button";
 import RemindButton from "@/app/(app)/_components/remind-button";
-import { RmIcon } from "@/app/_components/icons";
 import PaymentPlan from "./_components/payment-plan";
 import CustomerMenu from "./_components/customer-menu";
 import InviteLink from "./_components/invite-link";
@@ -151,8 +151,8 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
   const feeText =
     Number(tenant.lateFeePercent) > 0
       ? graceDays > 0
-        ? `${tenant.lateFeePercent}%, ${graceDays} días de gracia`
-        : `${tenant.lateFeePercent}% por atraso`
+        ? `${String(Number(tenant.lateFeePercent))}%, ${graceDays} días de gracia`
+        : `${String(Number(tenant.lateFeePercent))}% por atraso`
       : "Sin recargo";
 
   let laterBlock: ReactNode = null;
@@ -264,7 +264,6 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
             {tenant.address ? <span>{tenant.address}</span> : null}
             {group ? (
               <Link href={`/groups/${group.id}`} className="rm-link">
-                <RmIcon name="grupos" />
                 {group.name}
               </Link>
             ) : null}
@@ -321,6 +320,7 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
             currentToken={tenant.inviteToken ?? null}
             revokedAt={tenant.inviteRevokedAt ? new Date(tenant.inviteRevokedAt) : null}
             copy={copy}
+            baseUrl={await appUrl()}
           />
           <section className="rm-panel rm-panel--pad">
             <h2 className="rm-h2 mb-4">Acuerdo</h2>
