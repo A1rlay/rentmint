@@ -20,6 +20,7 @@ From any screen, one button opens one sheet where the owner registers a payment 
 | app/(app)/_components/payment-sheet.tsx | CREATE | default `PaymentSheet` |
 | app/(app)/_components/pay-button.tsx | CREATE | default `PayButton` |
 | app/(app)/_components/remind-button.tsx | CREATE | default `RemindButton` |
+| app/(app)/cobranza/actions.ts | EDIT: the one expression of rule 23 | |
 | app/globals.css | EDIT: append the block in Exact values at the end | |
 
 ## Spec
@@ -51,6 +52,8 @@ From any screen, one button opens one sheet where the owner registers a payment 
 ### Buttons (client)
 21. `PayButton`: props `{ target: PayTarget; today: string; initialDueDate?: string; report?: …; label?: string; variant?: "primary" | "tonal" | "quiet"; className?: string }`. Defaults `Registrar pago`, `tonal`. Renders the button and, while open, the sheet. With no options it renders nothing.
 22. `RemindButton`: props `{ tenantId: string; hasPhone: boolean; variant?: "line" | "quiet" }`. `rm-btn`, `RmIcon` `chat`, `Recordar`. It opens an empty window in the click itself, calls `openReminder`, then sets that window's location to `url`; on error it closes the window and shows the error as a toast. Pending text `Abriendo…`. Without a phone the button is `aria-disabled="true"`, has `data-tip="Falta su teléfono. Agrégalo en Editar datos."`, and a click shows that same text as a toast.
+
+23. `openReminder`: an obligation whose late fee is already stored has it inside `owedCentavos`, so `lateFeeCentavos` adds `lateFeeOn` only for overdue obligations with `o.lateFeeCentavos === 0`.
 
 ## Exact values
 ```css
