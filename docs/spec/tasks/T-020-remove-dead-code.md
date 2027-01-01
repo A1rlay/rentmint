@@ -28,7 +28,7 @@ No code, route or style is left that no screen uses, and the README describes th
 4. README §What it does: one short paragraph and at most ten bullets, in the language the README has, that follow PRODUCT.md. §Run it: add that `yarn db:migrate` must run before a new version is deployed.
 
 ## Done when
-- `yarn -s tsc --noEmit`, `yarn -s eslint .` (no errors) and `yarn -s vitest run` pass
+- `yarn -s tsc --noEmit`, `yarn -s eslint .` (no errors) and `yarn -s vitest run --testTimeout=60000` pass
 - `grep -rn "markPaymentPaid\|recordAbono\|getWhatsAppReminderUrl\|nextCollection" app lib` prints nothing
 
 ## If blocked

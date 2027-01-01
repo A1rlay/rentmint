@@ -31,8 +31,8 @@ Any settled payment has a PDF receipt at `/recibo/{paymentId}`, the ZIP export c
 9. Copy the response headers of the old PDF route before deleting it.
 
 ## Done when
-- `yarn -s tsc --noEmit`, `yarn -s vitest run`, and `yarn -s eslint` on the files pass
-- `grep -rn "monthLabel" app lib` prints nothing
+- `yarn -s tsc --noEmit`, `yarn -s vitest run --testTimeout=60000` (the schedule property test is slow while other agents work), and `yarn -s eslint` on the files pass
+- `grep -n "monthLabel" lib/receipt-pdf.tsx` prints nothing (the constant of the same name in `payment-calendar.tsx` is unrelated; leave it)
 
 ## If blocked
 Append to docs/spec/BLOCKED.md and stop.

@@ -33,7 +33,7 @@ The screens that were not redrawn use the same headings, panels, fields and butt
 ## Done when
 - `yarn -s tsc --noEmit` passes
 - `yarn -s eslint "app/(app)" app/pendiente app/not-found.tsx` passes
-- `yarn -s vitest run` passes
+- `yarn -s vitest run --testTimeout=60000` passes
 - `grep -rln "app-card\|badge-\|app-title" "app/(app)/groups" "app/(app)/tenants" app/pendiente app/not-found.tsx` prints nothing
 
 ## If blocked

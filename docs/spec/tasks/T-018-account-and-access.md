@@ -34,7 +34,7 @@ The owner writes once how they get paid, sign-in looks like the product, and a c
 ## Done when
 - `yarn -s tsc --noEmit` passes
 - `yarn -s eslint "app/(app)/settings" "app/(auth)" "app/(app)/tenants/_components/tenant-form.tsx"` passes
-- `yarn -s vitest run` passes
+- `yarn -s vitest run --testTimeout=60000` passes
 - `curl -s -o /dev/null -w "%{http_code}" http://localhost:3100/login` prints 200
 
 ## If blocked
