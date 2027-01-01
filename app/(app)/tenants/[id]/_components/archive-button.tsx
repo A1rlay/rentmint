@@ -2,6 +2,7 @@
 
 import { useTransition } from "react";
 import { archiveTenant } from "@/app/(app)/tenants/actions";
+import { RmIcon } from "@/app/_components/icons";
 import { useConfirm } from "@/lib/confirm";
 import { useToast } from "@/lib/toast";
 
@@ -31,7 +32,7 @@ export default function ArchiveButton({
       // Everything that stops, then what is kept and the way back. Unlike a
       // group, an archived customer can be restored — and the dialog says where.
       message:
-        "Dejará de aparecer en tu inicio y en tus reportes" +
+        "Dejará de aparecer en tu lista y en tus reportes" +
         (hasActiveLink ? ", y su enlace del portal dejará de abrir" : "") +
         (groupName ? `. Tampoco contará en el grupo «${groupName}»` : "") +
         `. Su historial de pagos se conserva y puedes restaurarlo cuando quieras desde Cuenta → ${
@@ -60,8 +61,9 @@ export default function ArchiveButton({
       type="button"
       onClick={handleClick}
       disabled={pending}
-      className="text-xs sm:text-sm border border-destructive/30 text-destructive rounded-lg px-2.5 sm:px-3 py-1 sm:py-1.5 hover:bg-destructive/10 transition-colors disabled:opacity-50"
+      className="rm-btn rm-btn--quiet justify-start rm-ink-danger"
     >
+      <RmIcon name="archivar" />
       {pending ? "Archivando…" : "Archivar"}
     </button>
   );

@@ -25,11 +25,13 @@ export default async function EditTenantPage({ params }: Props) {
   const boundAction = updateTenant.bind(null, id);
 
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
-      <div>
-        <h1 className="app-title text-3xl text-foreground">Editar {copy.customer}</h1>
-        <p className="text-sm text-muted-foreground mt-1">{tenant.name}</p>
-      </div>
+    <div className="grid gap-6 max-w-3xl">
+      <header className="rm-head">
+        <div>
+          <h1 className="rm-h1">Editar {copy.customer}</h1>
+          <p className="rm-muted">{tenant.name}</p>
+        </div>
+      </header>
       <TenantForm action={boundAction} defaultValues={tenant} copy={copy} groups={groups} />
     </div>
   );

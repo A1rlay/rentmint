@@ -1,26 +1,28 @@
 import { notFound } from "next/navigation";
-import Image from "next/image";
+import type { Metadata } from "next";
 import Logo from "@/app/_components/logo";
 import { getPortalByToken } from "@/lib/dal";
+import type { PortalData } from "@/lib/dal";
 import {
-  allPeriodsFrom,
-  dueDateFor,
-  wasOnTime,
-  computeLateFee,
-  formatMXN,
   formatES,
+  formatInAppTZ,
   parseISO,
   todayMX,
 } from "@/lib/dates";
-import { nextCollection } from "@/lib/collection";
-import type { RentPayment } from "@/lib/db";
-import PaymentDetailList from "./_components/payment-detail-list";
-import type { PaymentDetailItem } from "./_components/payment-detail-list";
+import { accountFor, obligationName } from "@/lib/ledger";
+import { formatPesos, methodLabel } from "@/lib/money";
 import DocumentViewButton from "./_components/document-view-button";
-import { IconDocument, IconReceipt } from "@/app/_components/icons";
-import type { PortalData } from "@/lib/dal";
+import ReportPayment from "./_components/report-payment";
+import CopyButton from "./_components/copy-button";
+import PaymentHistory from "./_components/payment-history";
+import type { PaymentHistoryItem } from "./_components/payment-history";
 import AnnouncementContent from "@/app/(app)/groups/_components/announcement-content";
 import { RECENT_DAYS, isRecent } from "@/app/(app)/groups/_components/board-format";
+
+export const metadata: Metadata = {
+  title: "Tu cuenta · RentMind",
+  robots: { index: false, follow: false },
+};
 
 const LEASE_CATEGORY_LABELS: Record<string, string> = {
   lease: "Contrato firmado",
@@ -30,702 +32,402 @@ const LEASE_CATEGORY_LABELS: Record<string, string> = {
   move_out_inspection: "Inspección de salida",
 };
 
-const LEASE_STATUS_LABELS: Record<string, string> = {
-  active: "Vigente",
-  expired: "Vencido",
-  terminated: "Terminado",
-  renewed: "Renovado",
-};
+const LEASE_CATEGORIES = new Set([
+  "lease", "amendment", "inventory", "move_in_inspection", "move_out_inspection",
+]);
+
+/** Due list folds into "y n más" once it passes this many rows. */
+const DUE_FOLD_AFTER = 4;
+/** Rows kept in front of the fold. */
+const DUE_FOLD_KEEP = 3;
+/** Paid services shown next to the unpaid ones. */
+const PAID_BILLS_SHOWN = 3;
+/** Announcements shown before the customer has to ask for the rest. */
+const PORTAL_AVISOS_VISIBLE = 3;
+/** Ceiling on what stays open when recent avisos are pulled out of the fold. */
+const PORTAL_AVISOS_OPEN_MAX = 6;
 
 type Props = { params: Promise<{ token: string }> };
 
-const MONTH_NAMES_ES = [
-  "Ene", "Feb", "Mar", "Abr", "May", "Jun",
-  "Jul", "Ago", "Sep", "Oct", "Nov", "Dic",
-];
+function firstName(name: string): string {
+  return name.trim().split(/\s+/)[0];
+}
 
-const MONTH_NAMES_FULL = [
-  "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio",
-  "Julio", "Agosto", "Septiembre", "Octubre", "Noviembre", "Diciembre",
-];
+function monthYear(year: number, month: number): string {
+  const label = formatES(new Date(year, month - 1, 1), "LLLL yyyy");
+  return `${label.charAt(0).toUpperCase()}${label.slice(1)}`;
+}
 
-/** Obligations shown before the customer has to ask for more. */
-const PORTAL_HISTORY_PAGE = 10;
+function paymentRhythm(
+  amount: string,
+  frequency: string,
+  rentSince: string
+): string {
+  switch (frequency) {
+    case "MENSUAL":
+      return `${amount} cada día ${parseISO(rentSince).getDate()}`;
+    case "SEMANAL":
+      return `${amount} cada semana`;
+    case "QUINCENAL":
+      return `${amount} cada quincena`;
+    case "CATORCENAL":
+      return `${amount} cada 14 días`;
+    default:
+      return amount;
+  }
+}
+
+/** Groups a CLABE as the bank prints it: 3 3 11 1. */
+function groupClabe(digits: string): string {
+  return [
+    digits.slice(0, 3),
+    digits.slice(3, 6),
+    digits.slice(6, 17),
+    digits.slice(17),
+  ]
+    .filter((part) => part !== "")
+    .join(" ");
+}
 
 export default async function PortalPage({ params }: Props) {
   const { token } = await params;
   const data = await getPortalByToken(token);
   if (!data) notFound();
 
-  const { tenant, payments, bills, leases, documents } = data;
-  const currentLease = leases[0] ?? null;
+  const { tenant, payments, bills, leases, documents, pay } = data;
+  const today = todayMX();
+  const account = accountFor(tenant, payments, today);
 
-  /**
-   * A fixed-term agreement gets a plan summary; perpetual rent does not, and
-   * must never be given an invented denominator. `paymentCount` is the only
-   * thing that makes a plan finite, so it is the only thing consulted here.
-   */
-  const plan = tenant.paymentCount
-    ? (() => {
-        const settled = payments.filter((p) => p.paidAt);
-        const outstanding = payments
-          .filter((p) => !p.paidAt)
-          .sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)));
-        return {
-          total: tenant.paymentCount,
-          paid: settled.length,
-          // Money still owed on unsettled obligations, late fees excluded —
-          // a customer chasing "how much is left" wants the principal figure.
-          balanceCentavos: outstanding.reduce(
-            (sum, p) => sum + p.expectedAmountCentavos,
-            0
-          ),
-          next: outstanding[0] ?? null,
-        };
-      })()
-    : null;
-  const LEASE_CATEGORIES = new Set([
-    "lease", "amendment", "inventory", "move_in_inspection", "move_out_inspection",
-  ]);
+  const unsettled = account.obligations.filter((o) => o.paidAt === null);
+  const dueByToday = unsettled.filter((o) => o.dueDate <= today);
+  const dueCentavos = account.overdueCentavos + account.dueTodayCentavos;
+  const nextLater =
+    account.obligations.find((o) => o.paidAt === null && o.dueDate > today) ??
+    null;
+  const next = account.next;
+  const first = firstName(tenant.name);
+
+  const folded = dueByToday.length > DUE_FOLD_AFTER;
+  const listedDue = folded ? dueByToday.slice(0, DUE_FOLD_KEEP) : dueByToday;
+  const foldedDue = folded ? dueByToday.slice(DUE_FOLD_KEEP) : [];
+  const foldedCentavos = foldedDue.reduce((sum, o) => sum + o.owedCentavos, 0);
+
+  const progressPct =
+    account.progress !== null && account.progress.total > 0
+      ? Math.round((account.progress.paid / account.progress.total) * 100)
+      : 0;
+
+  const hasPay =
+    Boolean(pay.bank) || Boolean(pay.holder) || Boolean(pay.clabe) || Boolean(pay.note);
+  const clabeDigits = pay.clabe ? pay.clabe.replace(/\D/g, "") : "";
+  const hasUnsettled = unsettled.length > 0;
+
+  const suggestedCentavos = dueCentavos > 0 ? dueCentavos : (next?.owedCentavos ?? 0);
+
+  const history: PaymentHistoryItem[] = account.obligations
+    .filter((o) => o.state === "settled" || o.state === "settled-late")
+    .reverse()
+    .flatMap((o) =>
+      o.paymentId === null || o.paidAt === null
+        ? []
+        : [
+            {
+              id: o.paymentId,
+              name: obligationName(o, tenant.paymentCount),
+              paidOn: formatInAppTZ(o.paidAt, "d MMM"),
+              method: methodLabel(o.method),
+              late: o.state === "settled-late",
+              amount: formatPesos(o.paidCentavos > 0 ? o.paidCentavos : o.expectedCentavos),
+            },
+          ]
+    );
+
+  const paidBillsShown = new Set(bills.filter((b) => b.paid).slice(0, PAID_BILLS_SHOWN));
+  const billsShown = bills.filter((b) => !b.paid || paidBillsShown.has(b));
+
+  const currentLease = leases[0] ?? null;
   const leaseDocuments = documents.filter((d) => LEASE_CATEGORIES.has(d.category));
   const documentsById = new Map(documents.map((d) => [d.id, d]));
 
-  const paymentMap = new Map<string, RentPayment>();
-  for (const p of payments) {
-    if (p.periodYear === null || p.periodMonth === null) continue;
-    paymentMap.set(`${p.periodYear}-${p.periodMonth}`, p);
-  }
-
-  const periods = allPeriodsFrom(tenant.rentSince);
-  const today = todayMX();
-
-  // One answer shared with the owner's dashboard (lib/collection.ts), so a
-  // weekly or quincenal plan is judged by its own due dates, not by months.
-  const next = nextCollection(tenant, payments, today);
-  const nextDueDate = next.upToDate ? null : next.dueDate;
-  const color = next.upToDate ? "green" : next.color;
-  const portalCards = {
-    green: { bg: "portal-card-green", text: "portal-text-green", badge: "badge-paid" },
-    yellow: { bg: "portal-card-yellow", text: "portal-text-yellow", badge: "badge-warning" },
-    red: { bg: "portal-card-red", text: "portal-text-red", badge: "badge-overdue" },
-  };
-  const c = portalCards[color];
-
-  // Group bills by type
-  const billsByType = new Map<string, typeof bills>();
-  for (const b of bills) {
-    if (!billsByType.has(b.typeName)) billsByType.set(b.typeName, []);
-    billsByType.get(b.typeName)!.push(b);
-  }
-
-  /**
-   * Group periods by year for the rent calendar, newest first — but only the
-   * most recent PORTAL_HISTORY_PAGE of them.
-   *
-   * A tenant of several years produces one cell per month since move-in: a
-   * 2019 move-in is 94 cells, which on a phone is an endless grid nobody
-   * scrolls through. Slicing happens BEFORE grouping so a year heading only
-   * exists when that year still has cells under it.
-   */
-  const orderedPeriods = [...periods].reverse();
-  const recentPeriods = orderedPeriods.slice(0, PORTAL_HISTORY_PAGE);
-  const olderPeriods = orderedPeriods.slice(PORTAL_HISTORY_PAGE);
-
-  function groupByYear(list: { year: number; month: number }[]) {
-    const m = new Map<number, { year: number; month: number }[]>();
-    for (const p of list) {
-      if (!m.has(p.year)) m.set(p.year, []);
-      m.get(p.year)!.push(p);
-    }
-    return m;
-  }
-
-  const byYear = groupByYear(recentPeriods);
-  const byYearOlder = groupByYear(olderPeriods);
+  const payPanel =
+    hasPay || hasUnsettled ? (
+      <section className="rm-panel rm-panel--pad">
+        <div className="rm-panel__head">
+          <h2 className="rm-h2">{hasPay ? "Cómo pagar" : "¿Ya pagaste?"}</h2>
+        </div>
+        <div className="rm-stack">
+          {hasPay && (
+            <>
+              {(pay.bank || pay.holder) && (
+                <dl className="rm-kv">
+                  {pay.bank && (
+                    <div>
+                      <dt>Banco</dt>
+                      <dd>{pay.bank}</dd>
+                    </div>
+                  )}
+                  {pay.holder && (
+                    <div>
+                      <dt>A nombre de</dt>
+                      <dd>{pay.holder}</dd>
+                    </div>
+                  )}
+                </dl>
+              )}
+              {clabeDigits !== "" && (
+                <div className="rm-clabe">
+                  <div>
+                    <span className="rm-small rm-muted">CLABE</span>
+                    <b className="rm-num">{groupClabe(clabeDigits)}</b>
+                  </div>
+                  <CopyButton value={clabeDigits} />
+                </div>
+              )}
+              {pay.note && <p className="rm-small rm-muted">{pay.note}</p>}
+            </>
+          )}
+          {hasUnsettled && (
+            <ReportPayment
+              token={token}
+              ownerName={tenant.ownerName}
+              today={today}
+              suggestedCentavos={suggestedCentavos}
+              pendingAmountCentavos={
+                data.pendingReport ? data.pendingReport.amountCentavos : null
+              }
+              rejected={
+                data.rejectedReport
+                  ? {
+                      amountCentavos: data.rejectedReport.amountCentavos,
+                      paidOn: data.rejectedReport.paidOn,
+                    }
+                  : null
+              }
+            />
+          )}
+        </div>
+      </section>
+    ) : null;
 
   return (
-    <div className="min-h-screen bg-muted">
-      {/* Header */}
-      <div className="bg-card border-b border-card-border px-6 py-4 flex items-center justify-between">
-        <Logo className="h-9 w-auto" />
-        {/* Not "del inquilino": the reader may be buying a car on credit. */}
-        <span className="text-sm text-muted-foreground">Tu portal de pagos</span>
-      </div>
+    <div className="rm-portal">
+      <div className="rm-portal__in">
+        <header className="rm-between" style={{ alignItems: "center" }}>
+          <Logo />
+          <span className="rm-small rm-muted">Tu cuenta con {tenant.ownerName}</span>
+        </header>
 
-      <div className="max-w-2xl mx-auto px-4 py-8 space-y-6">
-        {/* Tenant identity */}
-        <div className="app-card p-6 flex items-center gap-4">
-          <div className="relative w-16 h-16 rounded-full overflow-hidden bg-muted border border-card-border flex-shrink-0">
-            {tenant.photoDocumentId ? (
-              <Image
-                src={`/api/documents/${tenant.photoDocumentId}?token=${token}`}
-                alt={tenant.name}
-                fill
-                // unoptimized: /api/documents/[id] authorizes this request via
-                // the ?token= query param, and next/image's internal fetch for
-                // local sources drops the query string — the optimizer would
-                // request the route with no token and get a 404. Same reason
-                // the four owner-side call sites carry this flag.
-                unoptimized
-                className="object-cover"
-                sizes="64px"
-              />
-            ) : (
-              <div className="w-full h-full flex items-center justify-center text-2xl font-bold text-muted-foreground">
-                {tenant.name.charAt(0).toUpperCase()}
-              </div>
-            )}
-          </div>
+        <main className="rm-portal__cols">
           <div>
-            <p className="text-lg font-bold text-foreground">{tenant.name}</p>
-            <p className="text-sm text-muted-foreground">{tenant.address}</p>
-            <p className="text-xs text-muted-foreground mt-0.5">
-              Tu cuenta con {tenant.ownerName}
-            </p>
-          </div>
-        </div>
-
-        {/* Rent status card */}
-        <div className={`rounded-xl border p-5 ${c.bg}`}>
-          <div className="flex items-center justify-between">
-            <div>
-              <p className={`text-xs font-semibold uppercase tracking-wide ${c.text}`}>
-                {color === "red" ? "Pago vencido" : color === "yellow" ? "Próximo pago" : "Próximo pago"}
-              </p>
-              <p className="text-2xl font-bold text-foreground mt-1">
-                {formatMXN(tenant.rentAmountCentavos)}
-              </p>
-              {nextDueDate && (
-                <p className={`text-sm mt-0.5 ${c.text}`}>
-                  Vence el {formatES(parseISO(nextDueDate), "d 'de' MMMM yyyy")}
-                </p>
-              )}
-              {!nextDueDate && (
-                <p className="text-sm portal-text-green mt-0.5">Estás al corriente</p>
-              )}
-            </div>
-            <div aria-hidden="true" className={`text-3xl px-4 py-2 rounded-xl border font-bold ${c.badge}`}>
-              {color === "red" ? "!" : color === "yellow" ? "~" : "✓"}
-            </div>
-          </div>
-          <div className="mt-3 pt-3 border-t border-tone-line flex gap-6 text-sm">
-            {/* A financed customer is not a tenant: the vocabulary follows the
-                agreement rather than the product's rental origins. */}
-            <div>
-              <p className="text-xs text-muted-foreground">
-                {plan ? "Monto por pago" : "Renta mensual"}
-              </p>
-              <p className="font-semibold">{formatMXN(tenant.rentAmountCentavos)}</p>
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground">
-                {plan ? "Cliente desde" : "Inquilino desde"}
-              </p>
-              <p className="font-semibold">{formatES(parseISO(tenant.rentSince), "d MMM yyyy")}</p>
-            </div>
-            {!plan && (
-              <div>
-                <p className="text-xs text-muted-foreground">Día de pago</p>
-                <p className="font-semibold">Día {parseISO(tenant.rentSince).getDate()}</p>
-              </div>
-            )}
-          </div>
-        </div>
-
-        {/* Avisos. Directly under the payment status — the reason the link was
-            opened stays first on a phone — and above the long history, where
-            an announcement would never be seen. Renders nothing for a customer
-            without a group. */}
-        <PortalAnnouncements
-          ownerName={tenant.ownerName}
-          group={data.group}
-          announcements={data.announcements}
-          hasMore={data.announcementsHasMore}
-          failed={data.announcementsFailed}
-        />
-
-        {/* Plan de pagos — fixed-term agreements only. */}
-        {plan && (
-          <div className="app-card p-5 space-y-4">
-            <div className="flex items-baseline justify-between gap-3">
-              <h2 className="app-title text-base text-foreground">Tu plan de pagos</h2>
-              <span className="text-sm font-semibold text-foreground tnum">
-                {plan.paid} de {plan.total}
-              </span>
-            </div>
-
-            <div
-              className="h-2 rounded-full bg-muted overflow-hidden"
-              role="img"
-              aria-label={`${plan.paid} de ${plan.total} pagos cubiertos`}
-            >
-              <div
-                className="h-full rounded-full bg-primary"
-                style={{ width: `${Math.round((plan.paid / plan.total) * 100)}%` }}
-              />
-            </div>
-
-            <div className="grid grid-cols-2 gap-4 pt-1">
-              <div>
-                <p className="text-xs text-muted-foreground">Saldo pendiente</p>
-                <p className="text-xl font-bold text-foreground tnum">
-                  {formatMXN(plan.balanceCentavos)}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Pagos restantes</p>
-                <p className="text-xl font-bold text-foreground tnum">
-                  {plan.total - plan.paid}
-                </p>
-              </div>
-            </div>
-
-            {plan.next ? (
-              <div className="pt-3 border-t border-card-border flex items-baseline justify-between gap-3">
-                <span className="text-sm text-muted-foreground">Próximo pago</span>
-                <span className="text-sm font-semibold text-foreground">
-                  {formatMXN(plan.next.expectedAmountCentavos)} ·{" "}
-                  {formatES(parseISO(String(plan.next.dueDate)), "d 'de' MMMM yyyy")}
-                </span>
-              </div>
-            ) : (
-              <p className="pt-3 border-t border-card-border text-sm portal-text-green font-semibold">
-                Liquidado — no queda ningún pago pendiente.
-              </p>
-            )}
-          </div>
-        )}
-
-        {/* A fixed-term plan lists its obligations in payment order. The month
-            grid below is a rental artefact: a fortnightly plan puts two or
-            three obligations inside one month and a 12-cell year has nowhere
-            to show them, so it would silently hide payments the customer made. */}
-        {plan && (
-          <div className="app-card p-5 space-y-3">
-            <h2 className="app-title text-base text-foreground">Historial de pagos</h2>
-            <ul className="divide-y divide-card-border">
-              {[...payments]
-                .sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)))
-                .slice(0, PORTAL_HISTORY_PAGE)
-                .map((p) => {
-                  const settled = Boolean(p.paidAt);
-                  const abonado = p.paidAmountCentavos ?? 0;
-                  const partial = !settled && abonado > 0;
-                  return (
-                    <li key={p.id} className="py-2.5 flex items-center gap-3">
-                      <span className="text-xs text-muted-foreground w-10 flex-shrink-0 tnum">
-                        {p.numero ?? "—"}
-                      </span>
-                      <span className="text-sm text-foreground flex-1 min-w-0 truncate">
-                        {formatES(parseISO(String(p.dueDate)), "d MMM yyyy")}
-                        {partial && (
-                          <span className="text-xs text-muted-foreground">
-                            {" "}· abonado {formatMXN(abonado)}
-                          </span>
-                        )}
-                      </span>
-                      <span className="text-sm font-semibold tnum flex-shrink-0">
-                        {formatMXN(p.expectedAmountCentavos)}
-                      </span>
-                      <span
-                        className={`text-xs px-2 py-0.5 rounded-full border flex-shrink-0 ${
-                          settled ? "badge-paid" : partial ? "badge-warning" : "badge-pending"
-                        }`}
-                      >
-                        {settled ? "Pagado" : partial ? "Parcial" : "Pendiente"}
-                      </span>
-                    </li>
-                  );
-                })}
-            </ul>
-
-            {/* A native <details> rather than a client component: the rest of
-                the schedule is progressive disclosure, not interactivity, and
-                this keeps it working with no JavaScript at all. */}
-            {payments.length > PORTAL_HISTORY_PAGE && (
-              <details className="pt-1">
-                <summary className="cursor-pointer text-sm font-medium text-primary">
-                  Ver los {payments.length - PORTAL_HISTORY_PAGE} pagos restantes
-                </summary>
-                <ul className="divide-y divide-card-border mt-2">
-                  {[...payments]
-                    .sort((a, b) => String(a.dueDate).localeCompare(String(b.dueDate)))
-                    .slice(PORTAL_HISTORY_PAGE)
-                    .map((p) => {
-                      const settled = Boolean(p.paidAt);
-                      const abonado = p.paidAmountCentavos ?? 0;
-                      const partial = !settled && abonado > 0;
-                      return (
-                        <li key={p.id} className="py-2.5 flex items-center gap-3">
-                          <span className="text-xs text-muted-foreground w-10 flex-shrink-0 tnum">
-                            {p.numero ?? "—"}
-                          </span>
-                          <span className="text-sm text-foreground flex-1 min-w-0 truncate">
-                            {formatES(parseISO(String(p.dueDate)), "d MMM yyyy")}
-                            {partial && (
-                              <span className="text-xs text-muted-foreground">
-                                {" "}· abonado {formatMXN(abonado)}
-                              </span>
-                            )}
-                          </span>
-                          <span className="text-sm font-semibold tnum flex-shrink-0">
-                            {formatMXN(p.expectedAmountCentavos)}
-                          </span>
-                          <span
-                            className={`text-xs px-2 py-0.5 rounded-full border flex-shrink-0 ${
-                              settled ? "badge-paid" : partial ? "badge-warning" : "badge-pending"
-                            }`}
-                          >
-                            {settled ? "Pagado" : partial ? "Parcial" : "Pendiente"}
-                          </span>
-                        </li>
-                      );
-                    })}
-                </ul>
-              </details>
-            )}
-          </div>
-        )}
-
-        {/* Payment calendar — perpetual rent only. */}
-        {!plan && (
-        <div className="app-card p-5 space-y-4">
-          <h2 className="app-title text-base text-foreground">Historial de pagos</h2>
-          {Array.from(byYear.entries()).map(([year, yearPeriods]) => (
-            <div key={year} className="space-y-2">
-              <p className="text-xs font-semibold text-muted-foreground">{year}</p>
-              <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
-                {yearPeriods.map(({ year: y, month: m }) => {
-                  const key = `${y}-${m}`;
-                  const payment = paymentMap.get(key);
-                  const dueDate = dueDateFor(tenant.rentSince, y, m);
-                  const isLate = payment?.paidAt
-                    ? !wasOnTime(dueDate, new Date(payment.paidAt))
-                    : false;
-                  const overdue = !payment?.paidAt && dueDate <= today;
-
-                  let bg = "cell-upcoming text-muted-foreground";
-                  let icon = "–";
-                  if (payment?.paidAt) {
-                    bg = isLate ? "cell-late" : "cell-paid";
-                    icon = "✓";
-                  } else if (overdue) {
-                    bg = "cell-overdue";
-                    icon = "!";
-                  }
-
-                  const lateFee = isLate
-                    ? computeLateFee(
-                        payment?.expectedAmountCentavos ?? tenant.rentAmountCentavos,
-                        payment?.lateFeePercent ?? tenant.lateFeePercent ?? "0"
-                      )
-                    : 0;
-
-                  return (
-                    <div
-                      key={key}
-                      className={`rounded-lg border p-2 text-center ${bg}`}
-                      title={
-                        payment?.paidAt
-                          ? `Pagado ${formatES(new Date(payment.paidAt), "d MMM yyyy")}`
-                          : overdue
-                          ? "Vencido"
-                          : "Pendiente"
-                      }
-                    >
-                      <p className="text-xs font-semibold">{MONTH_NAMES_ES[m - 1]}</p>
-                      <p className="text-base font-bold">{icon}</p>
-                      {lateFee > 0 && (
-                        <p className="text-xs">+{formatMXN(lateFee)}</p>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-
-          {olderPeriods.length > 0 && (
-            <details className="pt-1">
-              <summary className="cursor-pointer text-sm font-medium text-primary">
-                Ver los {olderPeriods.length} meses anteriores
-              </summary>
-              <div className="space-y-4 mt-3">
-          {Array.from(byYearOlder.entries()).map(([year, yearPeriods]) => (
-            <div key={year} className="space-y-2">
-              <p className="text-xs font-semibold text-muted-foreground">{year}</p>
-              <div className="grid grid-cols-4 sm:grid-cols-6 gap-2">
-                {yearPeriods.map(({ year: y, month: m }) => {
-                  const key = `${y}-${m}`;
-                  const payment = paymentMap.get(key);
-                  const dueDate = dueDateFor(tenant.rentSince, y, m);
-                  const isLate = payment?.paidAt
-                    ? !wasOnTime(dueDate, new Date(payment.paidAt))
-                    : false;
-                  const overdue = !payment?.paidAt && dueDate <= today;
-
-                  let bg = "cell-upcoming text-muted-foreground";
-                  let icon = "–";
-                  if (payment?.paidAt) {
-                    bg = isLate ? "cell-late" : "cell-paid";
-                    icon = "✓";
-                  } else if (overdue) {
-                    bg = "cell-overdue";
-                    icon = "!";
-                  }
-
-                  const lateFee = isLate
-                    ? computeLateFee(
-                        payment?.expectedAmountCentavos ?? tenant.rentAmountCentavos,
-                        payment?.lateFeePercent ?? tenant.lateFeePercent ?? "0"
-                      )
-                    : 0;
-
-                  return (
-                    <div
-                      key={key}
-                      className={`rounded-lg border p-2 text-center ${bg}`}
-                      title={
-                        payment?.paidAt
-                          ? `Pagado ${formatES(new Date(payment.paidAt), "d MMM yyyy")}`
-                          : overdue
-                          ? "Vencido"
-                          : "Pendiente"
-                      }
-                    >
-                      <p className="text-xs font-semibold">{MONTH_NAMES_ES[m - 1]}</p>
-                      <p className="text-base font-bold">{icon}</p>
-                      {lateFee > 0 && (
-                        <p className="text-xs">+{formatMXN(lateFee)}</p>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ))}
-              </div>
-            </details>
-          )}
-
-
-          {/* Legend */}
-          <div className="flex flex-wrap gap-3 pt-1 text-xs">
-            <span className="flex items-center gap-1"><span className="w-3 h-3 rounded border legend-dot-paid inline-block" /> Pagado a tiempo</span>
-            <span className="flex items-center gap-1"><span className="w-3 h-3 rounded border legend-dot-late inline-block" /> Pagado con retraso</span>
-            <span className="flex items-center gap-1"><span className="w-3 h-3 rounded border legend-dot-overdue inline-block" /> Vencido</span>
-          </div>
-        </div>
-        )}
-
-        {/* Payment detail list — perpetual rent only; the fixed-term plan
-            already lists every obligation above. */}
-        {!plan && (() => {
-          const detailItems: PaymentDetailItem[] = [...periods].reverse().map(({ year, month }) => {
-            const key = `${year}-${month}`;
-            const payment = paymentMap.get(key);
-            const dueDate = dueDateFor(tenant.rentSince, year, month);
-            const isPaid = !!payment?.paidAt;
-            const paidLate = isPaid && !wasOnTime(dueDate, new Date(payment!.paidAt!));
-            const overdue = !isPaid && dueDate <= today;
-            return {
-              year,
-              month,
-              dueDate,
-              isPaid,
-              paidLate,
-              overdue,
-              amountCentavos:
-                payment?.paidAmountCentavos ??
-                payment?.expectedAmountCentavos ??
-                tenant.rentAmountCentavos,
-              paidAtStr: payment?.paidAt ? new Date(payment.paidAt).toISOString() : null,
-              paymentMethod: payment?.paymentMethod ?? null,
-              paymentReference: payment?.paymentReference ?? null,
-              note: payment?.note ?? null,
-              acknowledgedAt: payment?.acknowledgedAt
-                ? new Date(payment.acknowledgedAt).toISOString()
-                : null,
-              acknowledgedByName: payment?.acknowledgedByName ?? null,
-              acknowledgmentVerifiedAt: payment?.acknowledgmentVerifiedAt
-                ? new Date(payment.acknowledgmentVerifiedAt).toISOString()
-                : null,
-            };
-          });
-          return (
-            <div className="app-card p-5">
-              <h2 className="app-title text-base text-foreground mb-3">Detalle de pagos</h2>
-              <PaymentDetailList
-                items={detailItems}
-                token={token}
-                tenantId={tenant.id}
-                ownerName={tenant.ownerName}
-              />
-            </div>
-          );
-        })()}
-
-        {/* Contrato */}
-        <div className="app-card p-5 space-y-4">
-          <h2 className="app-title text-base text-foreground">Contrato</h2>
-          {!currentLease ? (
-            <div className="text-center py-8 text-muted-foreground">
-              <IconDocument className="h-8 w-8 mx-auto mb-2" />
-              <p className="text-sm">
-                Aún no hay un contrato cargado aquí. Si necesitas una copia, pídesela a{" "}
-                {tenant.ownerName}.
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 text-sm">
-              <div>
-                <p className="text-xs text-muted-foreground">Inicio</p>
-                <p className="font-semibold text-foreground">
-                  {formatES(parseISO(currentLease.startDate), "d MMM yyyy")}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Fin</p>
-                <p className="font-semibold text-foreground">
-                  {currentLease.endDate ? formatES(parseISO(currentLease.endDate), "d MMM yyyy") : "Indefinido"}
-                </p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Renta mensual</p>
-                <p className="font-semibold text-foreground">{formatMXN(currentLease.monthlyRentCentavos)}</p>
-              </div>
-              <div>
-                <p className="text-xs text-muted-foreground">Estado</p>
-                <p className="font-semibold text-foreground">
-                  {LEASE_STATUS_LABELS[currentLease.status] ?? currentLease.status}
-                </p>
-              </div>
-            </div>
-          )}
-
-          {leaseDocuments.length > 0 && (
-            <div className="border-t border-card-border pt-3 space-y-2">
-              {leaseDocuments.map((d) => (
-                <DocumentViewButton
-                  key={d.id}
-                  url={`/api/documents/${d.id}?token=${token}`}
-                  mimeType={d.mimeType}
-                  filename={d.filename}
-                  label={LEASE_CATEGORY_LABELS[d.category] ?? d.category}
-                  className="block text-sm text-primary hover:underline"
-                />
-              ))}
-            </div>
-          )}
-        </div>
-
-        {/* Recibos — always visible */}
-        <div className="app-card p-5 space-y-4">
-          <h2 className="app-title text-base text-foreground">Recibos de servicios</h2>
-          {bills.length === 0 ? (
-            <div className="text-center py-8 text-muted-foreground">
-              <IconReceipt className="h-8 w-8 mx-auto mb-2" />
-              <p className="text-sm">
-                Aquí aparecerán tus recibos de agua, luz u otros servicios cuando{" "}
-                {tenant.ownerName} los cargue.
-              </p>
-            </div>
-          ) : (
-            Array.from(billsByType.entries()).map(([typeName, typeBills]) => (
-              <div key={typeName} className="space-y-2">
-                <p className="text-xs font-semibold text-muted-foreground uppercase tracking-wide">
-                  {typeName}
-                </p>
-                {typeBills.map((b) => {
-                  const periodLabel =
-                    b.periodYear && b.periodMonth
-                      ? `${MONTH_NAMES_FULL[b.periodMonth - 1]} ${b.periodYear}`
-                      : null;
-                  return (
-                    <div
-                      key={b.id}
-                      className="flex items-center gap-3 p-3 rounded-lg border border-card-border"
-                    >
-                      <span
-                        className={`w-7 h-7 rounded-full flex items-center justify-center text-sm font-bold flex-shrink-0 ${
-                          b.paid ? "bill-icon-paid" : "bill-icon-pending"
-                        }`}
-                      >
-                        {b.paid ? "✓" : "–"}
-                      </span>
-                      <div className="flex-1 min-w-0">
-                        <div className="flex items-center gap-2 flex-wrap">
-                          {periodLabel && (
-                            <span className="text-sm font-medium">{periodLabel}</span>
-                          )}
-                          {b.amountCentavos != null && (
-                            <span className="text-sm font-semibold">
-                              {formatMXN(b.amountCentavos)}
+            <section className="rm-panel rm-due">
+              {dueByToday.length > 0 ? (
+                <>
+                  <p className="rm-muted">Hola, {first}. Debes</p>
+                  <strong className="rm-fig">{formatPesos(dueCentavos)}</strong>
+                  <ul className="rm-due__list">
+                    {listedDue.map((o, index) => (
+                      <li key={o.paymentId ?? `due-${index}`}>
+                        <span>{obligationName(o, tenant.paymentCount)}</span>
+                        <span>
+                          <b className="rm-money">{formatPesos(o.owedCentavos)}</b>
+                          <br />
+                          {o.dueDate < today ? (
+                            <span className="rm-small rm-ink-danger">
+                              Venció el {formatES(parseISO(o.dueDate), "d MMM")}
                             </span>
+                          ) : (
+                            <span className="rm-small rm-ink-warning">Vence hoy</span>
                           )}
-                          <span
-                            className={`text-xs px-2 py-0.5 rounded-full border ${
-                              b.paid ? "badge-paid" : "badge-warning"
-                            }`}
-                          >
-                            {b.paid ? "Pagado" : "Pendiente"}
-                          </span>
-                        </div>
-                        {b.note && (
-                          <p className="text-xs text-muted-foreground mt-0.5">{b.note}</p>
-                        )}
+                          {o.paidCentavos > 0 && (
+                            <>
+                              <br />
+                              <span className="rm-small rm-muted">
+                                Ya abonaste {formatPesos(o.paidCentavos)}
+                              </span>
+                            </>
+                          )}
+                        </span>
+                      </li>
+                    ))}
+                    {folded && (
+                      <li>
+                        <span>y {foldedDue.length} más</span>
+                        <span>
+                          <b className="rm-money">{formatPesos(foldedCentavos)}</b>
+                        </span>
+                      </li>
+                    )}
+                  </ul>
+                  {nextLater && (
+                    <p className="rm-muted">
+                      El siguiente vence el{" "}
+                      {formatES(parseISO(nextLater.dueDate), "d 'de' MMMM")}:{" "}
+                      <span className="rm-money">{formatPesos(nextLater.owedCentavos)}</span>
+                    </p>
+                  )}
+                </>
+              ) : next !== null ? (
+                <>
+                  <p className="rm-muted">Hola, {first}. Tu próximo pago</p>
+                  <strong className="rm-fig">{formatPesos(next.owedCentavos)}</strong>
+                  <p className="rm-muted">
+                    {obligationName(next, tenant.paymentCount)}, vence el{" "}
+                    {formatES(parseISO(next.dueDate), "d 'de' MMMM")}
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="rm-muted">Hola, {first}</p>
+                  <strong className="rm-fig">Estás al corriente</strong>
+                  <p className="rm-muted">No tienes pagos pendientes.</p>
+                </>
+              )}
+              {account.progress !== null && (
+                <>
+                  <div className="rm-progress">
+                    <i style={{ width: `${progressPct}%` }} />
+                  </div>
+                  <p className="rm-muted">
+                    {account.progress.paid} de {account.progress.total} pagos hechos
+                  </p>
+                </>
+              )}
+            </section>
+            {payPanel}
+          </div>
+
+          <div>
+            <PortalAnnouncements
+              ownerName={tenant.ownerName}
+              group={data.group}
+              announcements={data.announcements}
+              hasMore={data.announcementsHasMore}
+              failed={data.announcementsFailed}
+            />
+
+            {history.length > 0 && (
+              <section className="rm-panel rm-panel--pad">
+                <div className="rm-panel__head">
+                  <h2 className="rm-h2">Tus pagos</h2>
+                </div>
+                <PaymentHistory token={token} items={history} />
+              </section>
+            )}
+
+            {bills.length > 0 && (
+              <section className="rm-panel rm-panel--pad">
+                <div className="rm-panel__head">
+                  <h2 className="rm-h2">Servicios</h2>
+                </div>
+                {billsShown.map((b) => {
+                  const period =
+                    b.periodYear !== null && b.periodMonth !== null
+                      ? monthYear(b.periodYear, b.periodMonth)
+                      : null;
+                  const detail = [
+                    period,
+                    b.paidAt ? `Pagado el ${formatInAppTZ(b.paidAt, "d MMM")}` : null,
+                  ]
+                    .filter((part) => part !== null)
+                    .join(" · ");
+                  const image = b.imageDocumentId;
+                  return (
+                    <div key={b.id} className="rm-note">
+                      <div>
+                        <b className="rm-row__name">{b.typeName}</b>
+                        {detail !== "" && <span className="rm-small rm-muted">{detail}</span>}
+                        <span className={`rm-small ${b.paid ? "rm-ink-success" : "rm-muted"}`}>
+                          {b.paid ? "Pagado" : "Pendiente"}
+                        </span>
                       </div>
-                      {b.imageDocumentId && (
+                      {b.amountCentavos !== null && (
+                        <b className="rm-money">{formatPesos(b.amountCentavos)}</b>
+                      )}
+                      {image && (
                         <DocumentViewButton
-                          url={`/api/documents/${b.imageDocumentId}?token=${token}`}
-                          mimeType={documentsById.get(b.imageDocumentId)?.mimeType ?? "application/pdf"}
+                          url={`/api/documents/${image}?token=${token}`}
+                          mimeType={documentsById.get(image)?.mimeType ?? "application/pdf"}
                           filename="Recibo"
-                          label="Ver"
-                          className="text-xs text-primary underline flex-shrink-0"
+                          label="Ver recibo"
+                          className="rm-link"
                         />
                       )}
                     </div>
                   );
                 })}
-              </div>
-            ))
-          )}
-        </div>
+              </section>
+            )}
 
-        <p className="text-center text-xs text-muted-foreground pb-4">
-          Este enlace es personal: quien lo tenga puede ver esta información, así que no lo
-          reenvíes. · RentMind
-        </p>
+            <section className="rm-panel rm-panel--pad">
+              <div className="rm-panel__head">
+                <h2 className="rm-h2">Tu contrato</h2>
+              </div>
+              <div className="rm-stack">
+                <dl className="rm-kv">
+                  {tenant.address && (
+                    <div>
+                      <dt>Concepto</dt>
+                      <dd>{tenant.address}</dd>
+                    </div>
+                  )}
+                  <div>
+                    <dt>Pago</dt>
+                    <dd>
+                      {paymentRhythm(
+                        formatPesos(tenant.rentAmountCentavos),
+                        tenant.frequency,
+                        String(tenant.rentSince)
+                      )}
+                    </dd>
+                  </div>
+                  {currentLease !== null && currentLease.endDate !== null && (
+                    <div>
+                      <dt>Vigencia</dt>
+                      <dd>
+                        {formatES(parseISO(currentLease.startDate), "d MMM yyyy")} a{" "}
+                        {formatES(parseISO(currentLease.endDate), "d MMM yyyy")}
+                      </dd>
+                    </div>
+                  )}
+                </dl>
+                {leaseDocuments.length > 0 && (
+                  <div className="rm-stack">
+                    {leaseDocuments.map((d) => (
+                      <DocumentViewButton
+                        key={d.id}
+                        url={`/api/documents/${d.id}?token=${token}`}
+                        mimeType={d.mimeType}
+                        filename={d.filename}
+                        label={LEASE_CATEGORY_LABELS[d.category] ?? d.category}
+                        className="rm-link"
+                      />
+                    ))}
+                  </div>
+                )}
+              </div>
+            </section>
+          </div>
+        </main>
+
+        <footer className="rm-small rm-muted">
+          Este enlace es personal. Quien lo tenga puede ver esta página, así que no lo reenvíes.
+        </footer>
       </div>
     </div>
   );
 }
 
-/** Announcements shown before the customer has to ask for the rest. */
-const PORTAL_AVISOS_VISIBLE = 3;
-/** Ceiling on what stays open when recent avisos are pulled out of the fold. */
-const PORTAL_AVISOS_OPEN_MAX = 6;
-
 /**
- * The customer's view of their group's avisos. Four states, decided by the
- * three portal fields and nothing else (contract §6):
+ * The customer's view of their group's avisos. Decided by the three portal
+ * fields and nothing else (contract §6):
  *
- *   no group                → nothing at all (not an empty state)
- *   group, load failed      → a message that it failed — never "no hay avisos"
- *   group, loaded, none     → one quiet line (there is nothing for them to do)
+ *   no group                → nothing at all
+ *   group, load failed      → a message that it failed, never "no hay avisos"
+ *   group, loaded, none     → nothing at all (the panel is absent)
  *   group, loaded, some     → the list, in the order given (pinned first)
  *
- * Who is reading: someone on a phone who opened a WhatsApp link to see what
- * they owe. So the section answers, in this order, who is speaking (the
- * business name the portal already carries), to whom (the whole group — it is
- * not a private message), when, and what is new. There is no reply and no
- * "seen" state, so "new" means published in the last few days (`isRecent`).
- *
- * Only the first few are open; the rest sit behind a native <details>, as
- * the payment history does, so a busy group cannot push the payments off the
- * screen. A recent aviso is never left behind that fold: with three old
- * pinned ones above it, it would be the one thing the customer came back for
- * and the one thing hidden.
+ * Only the first few are open; the rest sit behind a native <details>. A
+ * recent aviso is never left behind that fold.
  */
 function PortalAnnouncements({
   group,
@@ -741,6 +443,7 @@ function PortalAnnouncements({
   ownerName: string;
 }) {
   if (!group) return null;
+  if (!failed && announcements.length === 0) return null;
 
   const items = announcements.map((a) => ({ ...a, fresh: isRecent(a.createdAt) }));
   const open = (a: (typeof items)[number], i: number) =>
@@ -752,8 +455,8 @@ function PortalAnnouncements({
   const renderItem = (a: (typeof items)[number]) => {
     const headingId = `aviso-${a.id}`;
     return (
-      <li key={a.id} className="py-4 first:pt-0 last:pb-0">
-        <article aria-labelledby={headingId} className="space-y-2">
+      <article key={a.id} aria-labelledby={headingId} className="rm-note">
+        <div className="grid gap-2">
           <AnnouncementContent
             headingId={headingId}
             title={a.title}
@@ -763,69 +466,52 @@ function PortalAnnouncements({
             updatedAt={a.updatedAt}
             fresh={a.fresh}
           />
-        </article>
-      </li>
+        </div>
+      </article>
     );
   };
 
-  const heading = (
-    <div>
-      <h2 id="avisos" className="app-title text-base text-foreground [overflow-wrap:anywhere]">
-        Avisos de {ownerName}
-      </h2>
-      <p className="text-xs text-muted-foreground mt-0.5 [overflow-wrap:anywhere]">
-        Para todos en {group.name}
-        {!failed && freshCount > 0 && (
-          <>
-            {" · "}
-            {freshCount === 1
-              ? `1 nuevo en los últimos ${RECENT_DAYS} días`
-              : `${freshCount} nuevos en los últimos ${RECENT_DAYS} días`}
-          </>
-        )}
-      </p>
-    </div>
-  );
-
-  // Nothing published yet: one line, no icon, no block. The customer cannot
-  // do anything about it, so it only says the place exists.
-  if (!failed && announcements.length === 0) {
-    return (
-      <section aria-labelledby="avisos" className="app-card px-5 py-4 space-y-1">
-        {heading}
-        <p className="text-sm text-muted-foreground">
-          Aún no hay avisos. Cuando haya alguno, lo verás aquí.
-        </p>
-      </section>
-    );
-  }
-
   return (
-    <section aria-labelledby="avisos" className="app-card p-5 space-y-4">
-      {heading}
+    <section aria-labelledby="avisos" className="rm-panel rm-panel--pad">
+      <div className="rm-panel__head">
+        <div>
+          <h2 id="avisos" className="rm-h2 break-words">
+            Avisos de {ownerName}
+          </h2>
+          <p className="rm-small rm-muted">
+            Para todos en {group.name}
+            {!failed && freshCount > 0 && (
+              <>
+                {" · "}
+                {freshCount === 1
+                  ? `1 nuevo en los últimos ${RECENT_DAYS} días`
+                  : `${freshCount} nuevos en los últimos ${RECENT_DAYS} días`}
+              </>
+            )}
+          </p>
+        </div>
+      </div>
 
       {failed ? (
-        // Warning, not danger: this sits right under the payment status, and a
-        // red box there reads as "something is wrong with my payments".
-        <p role="alert" data-tone="warning" className="rounded-lg border px-4 py-3 text-sm tone-surface">
+        <p role="alert" className="rm-small rm-ink-warning">
           No pudimos cargar los avisos en este momento. Tus pagos y el resto de esta página sí
           están completos. Vuelve a abrir tu enlace en unos minutos para verlos.
         </p>
       ) : (
         <>
-          <ul className="divide-y divide-card-border">{shown.map(renderItem)}</ul>
+          {shown.map(renderItem)}
           {rest.length > 0 && (
-            <details className="border-t border-card-border pt-1">
-              <summary className="cursor-pointer inline-flex items-center min-h-11 text-sm font-medium text-primary">
+            <details>
+              <summary className="rm-link inline-flex min-h-11 cursor-pointer items-center">
                 {rest.length === 1
                   ? "Ver 1 aviso anterior"
                   : `Ver ${rest.length} avisos anteriores`}
               </summary>
-              <ul className="divide-y divide-card-border mt-3">{rest.map(renderItem)}</ul>
+              {rest.map(renderItem)}
             </details>
           )}
           {hasMore && (
-            <p className="text-xs text-muted-foreground">
+            <p className="rm-small rm-muted">
               Aquí se muestran los avisos más recientes. Si buscas uno más antiguo, pídeselo a{" "}
               {ownerName}.
             </p>

@@ -50,11 +50,11 @@ export default function TenantPhotoInput({ currentPhotoUrl, label }: Props) {
 
       <div className="space-y-1">
         <p className="text-sm font-medium text-foreground">{label}</p>
-        <p className="text-xs text-muted-foreground">JPEG, PNG o WebP · máx. 5 MB</p>
+        <p className="rm-small rm-muted">JPEG, PNG o WebP · máx. 5 MB</p>
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          className="text-xs text-primary font-medium hover:underline"
+          className="rm-btn rm-btn--line"
         >
           {preview ? "Cambiar foto" : "Seleccionar foto"}
         </button>

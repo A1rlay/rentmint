@@ -9,13 +9,15 @@ export default async function NewTenantPage() {
   const copy = copyFor(session.org.businessType);
   const groups = (await dalFor(session).groups.list()).map(({ id, name }) => ({ id, name }));
   return (
-    <div className="max-w-2xl mx-auto space-y-6">
-      <div>
-        <h1 className="app-title text-3xl text-foreground">Nuevo {copy.customer}</h1>
-        <p className="text-sm text-muted-foreground mt-1">
-          Con estos datos se arma su plan de pagos. Antes de guardar verás abajo cómo queda.
-        </p>
-      </div>
+    <div className="grid gap-6 max-w-3xl">
+      <header className="rm-head">
+        <div>
+          <h1 className="rm-h1">Nuevo {copy.customer}</h1>
+          <p className="rm-muted">
+            Con estos datos se arma su plan de pagos. Antes de guardar verás abajo cómo queda.
+          </p>
+        </div>
+      </header>
       <TenantForm action={createTenant} copy={copy} groups={groups} />
     </div>
   );

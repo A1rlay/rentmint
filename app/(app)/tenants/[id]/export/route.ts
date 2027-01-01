@@ -3,9 +3,11 @@ import JSZip from "jszip";
 import { renderToBuffer } from "@react-pdf/renderer";
 import { getApprovedSession } from "@/lib/session";
 import { dalFor } from "@/lib/dal";
-import { ReceiptDocument } from "@/lib/receipt-pdf";
+import { ReceiptDocument, receiptProps } from "@/lib/receipt-pdf";
 import { describeAuditEntry } from "@/lib/timeline";
-import { dueDateFor, wasOnTime, formatMXN, formatES, formatInAppTZ, formatPhone, format } from "@/lib/dates";
+import { accountFor } from "@/lib/ledger";
+import { copyFor } from "@/lib/verticals";
+import { todayMX, formatMXN, formatES, formatInAppTZ, formatPhone, format } from "@/lib/dates";
 
 type Params = { params: Promise<{ id: string }> };
 
@@ -44,7 +46,7 @@ export async function GET(_req: Request, { params }: Params) {
   const [tenant, payments, bills, leases, documents, communications, timeline] =
     await Promise.all([
       scoped.tenants.get(id),
-      scoped.payments.forTenant(id),
+      scoped.payments.allForTenant(id),
       scoped.bills.forTenant(id),
       scoped.leases.forTenant(id),
       // The ZIP writes the real files, so this is the one caller that
@@ -60,19 +62,19 @@ export async function GET(_req: Request, { params }: Params) {
   // ── Summary ──────────────────────────────────────────────────────────
   const totalExpected = payments.reduce((s, p) => s + p.expectedAmountCentavos, 0);
   const totalPaid = payments.reduce((s, p) => s + (p.paidAmountCentavos ?? 0), 0);
-  const outstanding = payments
-    .filter((p) => !p.paidAt)
-    .reduce((s, p) => s + p.expectedAmountCentavos, 0);
+  const account = accountFor(tenant, payments, todayMX());
+  const outstanding = account.overdueCentavos + account.dueTodayCentavos;
+  const customer = copyFor(session.org.businessType).customer;
 
   const summaryLines = [
-    `Expediente de inquilino — ${tenant.name}`,
+    `Expediente de ${customer} — ${tenant.name}`,
     `Generado el ${formatInAppTZ(new Date(), "d 'de' MMMM yyyy, HH:mm")}`,
     "",
     tenant.address ? `Dirección: ${tenant.address}` : null,
     tenant.phone ? `Teléfono: ${formatPhone(tenant.phone)}` : null,
-    `Propietario: ${session.org.name} (${session.user.email})`,
-    `Inquilino desde: ${formatES(new Date(tenant.rentSince), "d MMM yyyy")}`,
-    `Renta mensual: ${formatMXN(tenant.rentAmountCentavos)}`,
+    `Recibe: ${session.org.name}`,
+    `Cliente desde: ${formatES(new Date(tenant.rentSince), "d MMM yyyy")}`,
+    `Monto por pago: ${formatMXN(tenant.rentAmountCentavos)}`,
     "",
     "── Resumen de pagos ──",
     `Total esperado: ${formatMXN(totalExpected)}`,
@@ -107,10 +109,10 @@ export async function GET(_req: Request, { params }: Params) {
 
   // ── Rent receipts (real PDFs for every paid period) ─────────────────
   // Generated concurrently rather than one-at-a-time-awaited: each period
-  // is an independent DB round trip (getOrAssignReceiptNumber) plus a PDF
+  // is an independent DB round trip (receiptNumberFor) plus a PDF
   // render, and a tenant with years of history could otherwise serialize
   // dozens of sequential round trips into one slow export. The counter
-  // increment inside getOrAssignReceiptNumber is already safe under
+  // increment inside receiptNumberFor is already safe under
   // concurrent callers (onConflictDoUpdate + re-read fallback — see
   // lib/dal.ts), so parallelizing here doesn't introduce a race. Promise.all
   // preserves input order in its results regardless of resolution timing,
@@ -118,41 +120,22 @@ export async function GET(_req: Request, { params }: Params) {
   const receiptsFolder = zip.folder("recibos-pago")!;
   const receipts = await Promise.all(
     payments
-      .filter((p) => p.paidAt)
+      .filter((p) => p.paidAt && p.paymentMethod !== "opening")
       .map(async (payment) => {
-        const receiptNumber = await scoped.payments.getOrAssignReceiptNumber(
-          id,
-          payment.periodYear,
-          payment.periodMonth
-        );
+        const receiptNumber = await scoped.payments.receiptNumberFor(payment.id);
         if (!receiptNumber) return null;
 
-        const dueDate = dueDateFor(tenant.rentSince, payment.periodYear, payment.periodMonth);
-        const lateFee = Number(payment.lateFeeAmountCentavos ?? 0);
-        const total = payment.paidAmountCentavos ?? tenant.rentAmountCentavos + lateFee;
-
         const buffer = await renderToBuffer(
-          ReceiptDocument({
-            receiptNumber,
-            issuedAt: new Date(),
-            tenantName: tenant.name,
-            tenantAddress: tenant.address ?? "",
-            tenantPhone: tenant.phone,
-            ownerName: session.org.name,
-            ownerEmail: session.user.email,
-            monthLabel: MONTH_NAMES_ES[payment.periodMonth - 1],
-            year: payment.periodYear,
-            dueDate,
-            paidAt: new Date(payment.paidAt!),
-            paidOnTime: wasOnTime(dueDate, new Date(payment.paidAt!)),
-            paymentMethod: payment.paymentMethod,
-            paymentReference: payment.paymentReference,
-            expectedAmountCentavos: payment.expectedAmountCentavos,
-            lateFeeAmountCentavos: lateFee,
-            lateFeePercent: String(payment.lateFeePercent ?? "0"),
-            totalCentavos: total,
-            note: payment.note,
-          })
+          ReceiptDocument(
+            receiptProps({
+              tenant,
+              payment,
+              receiptNumber,
+              ownerName: session.org.name,
+              ownerEmail: session.user.email,
+              businessType: session.org.businessType,
+            })
+          )
         );
         return { receiptNumber, buffer };
       })

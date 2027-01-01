@@ -9,7 +9,7 @@ import {
   buildSchedule,
   type Frequency,
 } from "@/lib/schedule";
-import { parsePesosToCentavos } from "@/lib/dates";
+import { parsePesosToCentavos, todayMX } from "@/lib/dates";
 import TenantPhotoInput from "./tenant-photo-input";
 import SchedulePreview, { type SchedulePreviewState } from "./schedule-preview";
 
@@ -27,9 +27,7 @@ type Props = {
   groups?: { id: string; name: string }[];
 };
 
-const FIELD =
-  "w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary";
-const LABEL = "text-sm font-medium text-foreground";
+const FIELD = "rm-input";
 
 /** Anchor presets for quincenal. "Último" is 31, which clamps to month end. */
 const ANCHOR_PRESETS = [
@@ -143,9 +141,9 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
   }, [amount, firstDue, count, frequency, anchors, isFinancing, downPayment, assetValue, copy]);
 
   return (
-    <form action={formAction} className="space-y-6">
+    <form action={formAction} className="grid gap-4">
       {state?.error && (
-        <div className="rounded-lg border alert-error px-4 py-3 text-sm" role="alert">
+        <div className="rm-error" role="alert">
           {state.error}
         </div>
       )}
@@ -161,28 +159,28 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
 
       {/* ── Who ────────────────────────────────────────────────────────── */}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="sm:col-span-2 space-y-1">
-          <label htmlFor="name" className={LABEL}>Nombre completo</label>
+        <div className="sm:col-span-2 rm-field">
+          <label htmlFor="name">Nombre completo</label>
           <input id="name" name="name" type="text" required
             defaultValue={defaultValues?.name} className={FIELD} placeholder="María García" />
         </div>
 
-        <div className="space-y-1">
-          <label htmlFor="phone" className={LABEL}>Teléfono / WhatsApp</label>
+        <div className="rm-field">
+          <label htmlFor="phone">Teléfono / WhatsApp</label>
           <input id="phone" name="phone" type="tel" required
             aria-describedby="phone-hint"
             defaultValue={defaultValues?.phone ?? ""} className={FIELD} placeholder="55 1234 5678" />
-          <p id="phone-hint" className="text-xs text-muted-foreground">
+          <p id="phone-hint" className="rm-small rm-muted">
             A este número se abren los recordatorios de pago por WhatsApp.
           </p>
         </div>
 
         {/* What they are paying for: an address, a vehicle, or a lot. */}
-        <div className="space-y-1">
-          <label htmlFor="address" className={LABEL}>
+        <div className="rm-field">
+          <label htmlFor="address">
             {copy.intake.subjectLabel}
             {!copy.intake.subjectRequired && (
-              <span className="text-muted-foreground font-normal"> (opcional)</span>
+              <span className="rm-muted font-normal"> (opcional)</span>
             )}
           </label>
           <input id="address" name="address" type="text"
@@ -192,9 +190,9 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
         </div>
 
         {groups.length > 0 && (
-          <div className="sm:col-span-2 space-y-1">
-            <label htmlFor="groupId" className={LABEL}>
-              Grupo <span className="text-muted-foreground font-normal">(opcional)</span>
+          <div className="sm:col-span-2 rm-field">
+            <label htmlFor="groupId">
+              Grupo <span className="rm-muted font-normal">(opcional)</span>
             </label>
             {/* The value this selector was RENDERED with. The server changes the
                 group only when the submitted value differs from it, so saving a
@@ -210,7 +208,7 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
                   : ""
               }
             />
-            <select id="groupId" name="groupId" className={FIELD}
+            <select id="groupId" name="groupId" className="rm-input rm-select"
               value={groupId} onChange={(e) => setGroupId(e.target.value)}
               aria-describedby="groupId-hint">
               <option value="">Sin grupo</option>
@@ -218,7 +216,7 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
                 <option key={g.id} value={g.id}>{g.name}</option>
               ))}
             </select>
-            <p id="groupId-hint" className="text-xs text-muted-foreground">
+            <p id="groupId-hint" className="rm-small rm-muted">
               Verá en su portal los avisos que publiques para ese grupo. Puede estar en un solo
               grupo a la vez; si eliges otro, deja de ver los del anterior.
             </p>
@@ -226,8 +224,8 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
         )}
 
         {copy.intake.asksTitleStatus && (
-          <div className="sm:col-span-2 space-y-1">
-            <label htmlFor="titleStatus" className={LABEL}>Estatus de escrituración</label>
+          <div className="sm:col-span-2 rm-field">
+            <label htmlFor="titleStatus">Estatus de escrituración</label>
             <input id="titleStatus" name="titleStatus" type="text" className={FIELD}
               placeholder="Escriturado, en trámite, contrato privado…" />
           </div>
@@ -235,14 +233,14 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
       </div>
 
       {/* ── The plan ───────────────────────────────────────────────────── */}
-      <fieldset className="space-y-4 border-t border-card-border pt-5">
+      <fieldset className="grid gap-4 border-t border-card-border pt-5">
         <legend className="sr-only">Plan de pagos</legend>
 
         {/* Frequency. Locked to monthly for rentals unless asked for. */}
         {showFrequency ? (
-          <div className="space-y-1">
-            <label htmlFor="frequency" className={LABEL}>¿Cada cuándo paga?</label>
-            <select id="frequency" name="frequency" className={FIELD}
+          <div className="rm-field">
+            <label htmlFor="frequency">¿Cada cuándo paga?</label>
+            <select id="frequency" name="frequency" className="rm-input rm-select"
               value={frequency}
               onChange={(e) => setFrequency(e.target.value as Frequency)}>
               {FREQUENCIES.map((f) => (
@@ -255,10 +253,10 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
         ) : (
           <>
             <input type="hidden" name="frequency" value="MENSUAL" />
-            <p className="text-sm text-muted-foreground">
+            <p className="text-sm rm-muted">
               Cobro mensual.{" "}
               <button type="button" onClick={() => setShowFrequency(true)}
-                className="text-primary font-medium hover:underline">
+                className="rm-link">
                 Cambiar frecuencia
               </button>
             </p>
@@ -267,13 +265,13 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
 
         {/* Quincenal is 24 payments on two calendar days — never every 14. */}
         {frequency === "QUINCENAL" && (
-          <div className="space-y-2">
-            <span className={LABEL}>¿Qué días del mes?</span>
-            <div className="space-y-1.5">
+          <div className="grid gap-2">
+            <span className="rm-legend">¿Qué días del mes?</span>
+            <div className="grid gap-1.5">
               {ANCHOR_PRESETS.map((p, i) => (
                 <label key={p.label} className="flex items-center gap-2 text-sm">
                   <input type="radio" name="anchorPreset" checked={anchorPreset === i}
-                    onChange={() => setAnchorPreset(i)} className="accent-[var(--primary)]" />
+                    onChange={() => setAnchorPreset(i)} />
                   <span>{p.label}</span>
                 </label>
               ))}
@@ -284,21 +282,21 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
         )}
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-          <div className="space-y-1">
-            <label htmlFor="amountPesos" className={LABEL}>
+          <div className="rm-field">
+            <label htmlFor="amountPesos">
               {copy.intake.paymentAmountLabel} (MXN)
             </label>
             <input id="amountPesos" name="amountPesos" type="text" inputMode="decimal" required
               aria-describedby="amountPesos-hint"
               value={amount} onChange={(e) => setAmount(e.target.value)}
               className={FIELD} placeholder="5000.00" />
-            <p id="amountPesos-hint" className="text-xs text-muted-foreground">
+            <p id="amountPesos-hint" className="rm-small rm-muted">
               Solo números, sin comas ni signo de pesos.
             </p>
           </div>
 
-          <div className="space-y-1">
-            <label htmlFor="firstDueDate" className={LABEL}>
+          <div className="rm-field">
+            <label htmlFor="firstDueDate">
               {copy.intake.firstDueDateLabel}
             </label>
             <input id="firstDueDate" name="firstDueDate" type="date" required
@@ -306,11 +304,11 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
           </div>
 
           {kind !== "renta" && (
-            <div className="space-y-1">
-              <label htmlFor="paymentCount" className={LABEL}>
+            <div className="rm-field">
+              <label htmlFor="paymentCount">
                 Número de pagos
                 {kind === "libre" && (
-                  <span className="text-muted-foreground font-normal"> (opcional)</span>
+                  <span className="rm-muted font-normal"> (opcional)</span>
                 )}
               </label>
               <input id="paymentCount" name="paymentCount" type="number" min="1" max="600"
@@ -318,7 +316,7 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
                 value={count} onChange={(e) => setCount(e.target.value)}
                 className={FIELD} placeholder="36" />
               {kind === "libre" && (
-                <p className="text-xs text-muted-foreground">
+                <p className="rm-small rm-muted">
                   Déjalo vacío si el cobro no tiene fin.
                 </p>
               )}
@@ -326,10 +324,10 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
           )}
 
           {isFinancing && (
-            <div className="space-y-1">
-              <label htmlFor="assetValuePesos" className={LABEL}>
+            <div className="rm-field">
+              <label htmlFor="assetValuePesos">
                 Precio total{" "}
-                <span className="text-muted-foreground font-normal">(opcional)</span>
+                <span className="rm-muted font-normal">(opcional)</span>
               </label>
               <input id="assetValuePesos" name="assetValuePesos" type="text" inputMode="decimal"
                 value={assetValue} onChange={(e) => setAssetValue(e.target.value)}
@@ -338,9 +336,9 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
           )}
 
           {isFinancing && (
-            <div className="space-y-1">
-              <label htmlFor="downPaymentPesos" className={LABEL}>
-                Enganche <span className="text-muted-foreground font-normal">(opcional)</span>
+            <div className="rm-field">
+              <label htmlFor="downPaymentPesos">
+                Enganche <span className="rm-muted font-normal">(opcional)</span>
               </label>
               <input id="downPaymentPesos" name="downPaymentPesos" type="text" inputMode="decimal"
                 value={downPayment} onChange={(e) => setDownPayment(e.target.value)}
@@ -349,36 +347,51 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
           )}
         </div>
 
+        {/* Only on create, and only when the first payment is already past: the
+            server then writes the past as settled. Not rendered at all otherwise,
+            so nothing is sent. */}
+        {!defaultValues && firstDue !== "" && firstDue < todayMX() && (
+          <div className="grid gap-1">
+            <label className="flex items-center gap-2 text-sm text-foreground">
+              <input type="checkbox" name="openingSettled" defaultChecked className="h-4 w-4" />
+              Los pagos anteriores a hoy ya están pagados
+            </label>
+            <p className="rm-small rm-muted">
+              Empiezas sin deudas viejas. Quítalo si te debe alguno.
+            </p>
+          </div>
+        )}
+
         {/* The moment of value: the operator watches their real plan appear. */}
         <SchedulePreview state={preview} />
       </fieldset>
 
       {/* ── Collection options, collapsed ──────────────────────────────── */}
       <details className="border-t border-card-border pt-4">
-        <summary className="cursor-pointer text-sm font-medium text-foreground">
+        <summary className="rm-btn rm-btn--line">
           Opciones de cobro
         </summary>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mt-4">
-          <div className="space-y-1">
-            <label htmlFor="lateFeePercent" className={LABEL}>Recargo por mora (%)</label>
+          <div className="rm-field">
+            <label htmlFor="lateFeePercent">Recargo por mora (%)</label>
             <input id="lateFeePercent" name="lateFeePercent" type="number" step="0.01" min="0" max="100"
               defaultValue={defaultValues ? String(defaultValues.lateFeePercent) : "0"}
               className={FIELD} placeholder="5" />
           </div>
-          <div className="space-y-1">
-            <label htmlFor="lateFeeGraceDays" className={LABEL}>Días de gracia antes del recargo</label>
+          <div className="rm-field">
+            <label htmlFor="lateFeeGraceDays">Días de gracia antes del recargo</label>
             <input id="lateFeeGraceDays" name="lateFeeGraceDays" type="number" min="0" max="31"
               defaultValue={defaultValues?.lateFeeGraceDays ?? 0} className={FIELD} placeholder="0" />
           </div>
           {isFinancing && (
-            <div className="sm:col-span-2 space-y-1">
-              <label htmlFor="annualRatePercent" className={LABEL}>
+            <div className="sm:col-span-2 rm-field">
+              <label htmlFor="annualRatePercent">
                 Tasa anual pactada (%){" "}
-                <span className="text-muted-foreground font-normal">(opcional)</span>
+                <span className="rm-muted font-normal">(opcional)</span>
               </label>
               <input id="annualRatePercent" name="annualRatePercent" type="number" step="0.01" min="0"
                 className={FIELD} placeholder="24" />
-              <p className="text-xs text-muted-foreground">
+              <p className="rm-small rm-muted">
                 Solo se muestra en el contrato. No cambia los montos del plan.
               </p>
             </div>
@@ -386,12 +399,9 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
         </div>
       </details>
 
-      <div className="flex items-center gap-3 pt-2">
-        <button type="submit" disabled={pending}
-          className="rounded-lg bg-primary text-primary-foreground px-5 py-2.5 text-sm font-semibold hover:opacity-90 transition-opacity disabled:opacity-50">
-          {pending ? "Guardando…" : defaultValues ? "Guardar cambios" : `Guardar ${copy.customer}`}
-        </button>
-      </div>
+      <button type="submit" disabled={pending} className="rm-btn rm-btn--primary justify-self-start">
+        {pending ? "Guardando…" : defaultValues ? "Guardar cambios" : `Guardar ${copy.customer}`}
+      </button>
     </form>
   );
 }

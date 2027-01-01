@@ -1,4 +1,5 @@
 @import "tailwindcss";
+@import "./rm.css";
 
 /* ═══════════════════════════════════════════════════════════════════════════
    RentMind design system — "Tinta sobre papel"
@@ -14,7 +15,7 @@
        script in app/layout.tsx (see app/_components/theme.ts);
      · dark is an override of the SEMANTIC and TONE tokens only (§2). No
        component carries a `dark:` class, and none may reference a primitive;
-     · every piece of theme-dependent UI (logo, toggle icon, selected option)
+     · every piece of theme-dependent UI (toggle icon, selected option)
        is chosen by CSS from that attribute, so the markup React renders is
        identical in every theme and there is nothing to mismatch.
 
@@ -27,33 +28,29 @@
 /* ── 1. Primitives ───────────────────────────────────────────────────────── */
 
 :root {
-  /* Brand — "Azul Noche". Institutional navy-indigo: the blue of a bank's
-     letterhead rather than of a consumer app's free tier. */
-  --brand-50:  #EEF1FA;
-  --brand-100: #E9EDF8;
-  --brand-200: #C0CBEA;
-  --brand-300: #90A0D8;
-  --brand-400: #6377C0;
-  --brand-500: #4155A3;
-  --brand-600: #2E3F85;   /* primary — white text @ 9.70:1 */
-  --brand-700: #24326B;
-  --brand-800: #1D2854;
-  --brand-900: #171F42;
-  --brand-950: #0F1429;
+  --brand-50:  #EDF9FD;
+  --brand-100: #DCF3F9;
+  --brand-200: #B3E1EC;
+  --brand-300: #73C6D9;
+  --brand-400: #30A2BC;
+  --brand-500: #017E9A;
+  --brand-600: #00647C;   /* primary */
+  --brand-700: #015065;
+  --brand-800: #003949;
+  --brand-900: #022733;
+  --brand-950: #031922;
 
-  /* Paper — warm, very low chroma. This is the differentiator: cold slate
-     reads as a template, warm paper reads as a ledger. */
-  --paper-0:  #FFFFFF;
-  --paper-50: #FAF9F6;
-  --paper-100:#F6F5F1;
-  --paper-200:#EDEBE5;
-  --paper-300:#E3E0D8;
-  --paper-400:#DCD8CF;
-  --paper-500:#B9B3A7;
-  --paper-600:#8A857A;
-  --paper-700:#6A6B66;
-  --paper-800:#4A4B47;
-  --paper-900:#1A1A18;
+  --paper-0:   #FFFFFF;
+  --paper-50:  #F9FCFC;
+  --paper-100: #F3F7F8;
+  --paper-200: #EAF0F2;
+  --paper-300: #DEE7E9;
+  --paper-400: #D8E0E3;
+  --paper-500: #B4C0C3;
+  --paper-600: #738388;
+  --paper-700: #506166;
+  --paper-800: #324349;
+  --paper-900: #0E1D23;
 }
 
 /* ── 2. Semantic tokens ──────────────────────────────────────────────────── */
@@ -72,134 +69,144 @@
   --surface:       var(--paper-0);
   --surface-2:     var(--paper-200);
   --surface-3:     var(--paper-300);
-  --surface-inset: var(--paper-200);
+  --surface-inset: var(--paper-50);
 
   --fg:            var(--paper-900);
   --fg-secondary:  var(--paper-800);
-  --fg-muted:      var(--paper-700);   /* 5.37:1 on surface, 4.51:1 on surface-2 */
+  --fg-muted:      var(--paper-700);
   --fg-on-solid:   #FFFFFF;
 
-  --line:          var(--paper-400);   /* decorative separators */
-  --line-strong:   var(--paper-500);   /* dividers that carry meaning */
-  --line-input:    var(--paper-600);   /* 3.67:1 — form controls, WCAG 1.4.11 */
+  --line:          var(--paper-400);
+  --line-strong:   var(--paper-500);
+  --line-input:    var(--paper-600);
 
-  --brand-solid:      var(--brand-600);
-  --brand-solid-hover:var(--brand-700);
-  --brand-text:       var(--brand-600);
-  --brand-tint:       var(--brand-100);
-  --brand-tint-line:  var(--brand-200);
-  --brand-on-solid:   #FFFFFF;
+  --brand-solid:       var(--brand-600);
+  --brand-solid-hover: var(--brand-700);
+  --brand-text:        var(--brand-600);
+  --brand-tint:        var(--brand-100);
+  --brand-tint-line:   var(--brand-200);
+  --brand-on-solid:    #FFFFFF;
 
-  /* Text that means "destructive". In light it is the danger SOLID, exactly
-     what `text-destructive` always resolved to; dark needs a lighter ink
-     than a fill that still has to carry white text. */
-  --danger-text: #C62F27;
-
-  --ring:        var(--brand-600);
+  --danger-text: #B32322;
+  --ring:        var(--brand-500);
   --ring-offset: var(--bg);
 
-  /* Tone families — fg (text/icon) · bg (tint) · line (border) · solid (fills) */
-  --t-neutral-fg:#5A5B56; --t-neutral-bg:#EDEBE5; --t-neutral-line:#D2CEC4; --t-neutral-solid:#8A8B84;
-  --t-brand-fg:  #2E3F85; --t-brand-bg:  #E9EDF8; --t-brand-line:  #C0CBEA; --t-brand-solid:  #2E3F85;
-  --t-info-fg:   #0B5F73; --t-info-bg:   #E2F1F5; --t-info-line:   #AFD8E2; --t-info-solid:   #0E7490;
-  --t-success-fg:#12643F; --t-success-bg:#E3F2E9; --t-success-line:#B4DCC5; --t-success-solid:#1E7A4C;
-  --t-warning-fg:#8A5A05; --t-warning-bg:#FBF1D9; --t-warning-line:#EBD08A; --t-warning-solid:#C08A12;
-  --t-caution-fg:#9A3A0B; --t-caution-bg:#FCEBE0; --t-caution-line:#F0C1A2; --t-caution-solid:#C2510F;
-  --t-danger-fg: #A81F1A; --t-danger-bg: #FBE8E6; --t-danger-line: #F0BDB8; --t-danger-solid: #C62F27;
-  --t-critical-fg:#8A123A;--t-critical-bg:#F8E3EB;--t-critical-line:#E7BACB;--t-critical-solid:#9F1239;
+  --t-neutral-fg:  #47555A;  --t-neutral-bg:  #EAF0F2; --t-neutral-line:  #CCD6D9;  --t-neutral-solid:  #7F8F94;
+  --t-brand-fg:    var(--brand-600); --t-brand-bg:   var(--brand-100);  --t-brand-line:    var(--brand-200); --t-brand-solid:    var(--brand-600);
+  --t-info-fg:     #255691;  --t-info-bg:     #E7F1FE;  --t-info-line:     #BCD3F2;   --t-info-solid:     #2E69B2;
+  --t-success-fg:  #0E5F36;   --t-success-bg:  #DFF7E8; --t-success-line:  #A5DDBB;  --t-success-solid:  #107F49;
+  --t-warning-fg:  #7D5002;    --t-warning-bg:  #FEF1D2;    --t-warning-line:  #F3D086;     --t-warning-solid:  #C67C0C;
+  --t-caution-fg:  #964101;   --t-caution-bg:  #FEECE0;   --t-caution-line:  #F8C5A2;   --t-caution-solid:  #BB550E;
+  --t-danger-fg:   #A51F1E;   --t-danger-bg:   #FFEBE9;  --t-danger-line:   #FBC2BF; --t-danger-solid:   #C9302D;
+  --t-critical-fg: #901344;    --t-critical-bg: #FDE6EC;   --t-critical-line: #F5BBCC;     --t-critical-solid: #A9164A;
 
-  /* Categorical series for charts (reports). NOT the semantic red/amber/green:
-     a customer tinted red by list position would look delinquent. */
-  --chart-1:#2E3F85; --chart-2:#0E7490; --chart-3:#7A3B8F; --chart-4:#B4761A; --chart-5:#2F6B4F;
-  --chart-6:#9F1239; --chart-7:#4155A3; --chart-8:#4C6B8A; --chart-9:#8A5A05; --chart-10:#5B4B8A;
+  --chart-1: #00647C; --chart-2: #30A2BC; --chart-3: #2E69B2; --chart-4: #A5679F; --chart-5: #29706C;
+  --chart-6: #7F366A;    --chart-7: #73C6D9; --chart-8: #6A839D; --chart-9: #8D783F;  --chart-10: #554C84;
 
-  /* Elevation — warm-tinted, subtle */
-  --elev-1: 0 1px 2px rgb(26 26 24 / .05);
-  --elev-2: 0 1px 3px rgb(26 26 24 / .07), 0 4px 12px -4px rgb(26 26 24 / .06);
-  --elev-3: 0 8px 24px -6px rgb(26 26 24 / .12), 0 2px 6px -2px rgb(26 26 24 / .07);
-  --elev-4: 0 24px 56px -12px rgb(26 26 24 / .20);
-  --inner-hi: inset 0 0 0 0 transparent;   /* light theme: no inner highlight */
+  --elev-1: 0 1px 2px rgb(8 38 48 / .05);
+  --elev-2: 0 1px 2px rgb(8 38 48 / .05), 0 6px 20px -8px rgb(8 38 48 / .10);
+  --elev-3: 0 2px 6px -2px rgb(8 38 48 / .07), 0 16px 40px -12px rgb(8 38 48 / .18);
+  --elev-4: 0 4px 12px -4px rgb(8 38 48 / .08), 0 40px 88px -24px rgb(8 38 48 / .30);
+  --inner-hi: inset 0 0 0 0 transparent;
 
-  /* Which logo file is on screen. A token, not a selector, so the mark follows
-     the palette everywhere the palette goes — pinned subtrees and print too. */
+  /* NEW */
+  --wash: linear-gradient(180deg, #E1F5F9 0%, #E8F6F9 30%, #F0F7F9 65%, var(--paper-100) 100%);
+  --surface-wash: linear-gradient(180deg, #FFFFFF 0%, #F9FCFD 100%);
+  --band: var(--brand-800);  --band-2: var(--brand-700);  --band-fg: #EDF7FA;  --band-muted: #AFCED6;  --band-line: #285A6A;
+  --mark-stem: var(--brand-600);  --mark-coin: #17AAC1;
+  --expected: #B6D8E1;  /* money still to come, on bars */
+  --raised: #FFFFFF;            /* selected nav item and segment */
+  --tip-bg: var(--paper-900);  --tip-fg: #FFFFFF;
+  --scrim: rgb(8 30 38 / .36);
+
   --logo-on-light: block;
   --logo-on-dark:  none;
 }
 
-/* DARK — "night ledger". Warm near-black rather than blue-black or pure
-   #000: the same low-chroma paper hue, so the two themes read as one product.
-   Surfaces get LIGHTER as they rise (a shadow cannot be seen on black, so
-   lightness carries elevation).
-
-   The solids are the constrained part. `--fg-on-solid` stays white — dozens
-   of buttons hard-code `text-white` on `bg-primary` — so every solid must
-   hold white text at 4.5:1 AND stand 3:1 off the dark surfaces as a fill.
-   That is a narrow lightness band, and it is why text never uses a solid in
-   dark: `text-primary`, `text-brand` and `text-destructive` are routed to
-   --brand-text / --danger-text in the theme map (§4).
-
-   Every pair below is measured, not eyeballed: see the contrast table in
-   docs/build/HANDOFFS.md (frontend — dark mode). */
-
+/* Dark is a petrol night, not the light palette inverted: surfaces rise by lightness, tints gain chroma.
+   --brand-solid carries white text at 4.5:1 and stands 3:1 off --surface. Text uses --brand-text, never the solid. */
 @utility tokens-dark {
-  --bg:            #121210;
-  --bg-elevated:   #171715;
-  --surface:       #1C1C19;
-  --surface-2:     #262622;
-  --surface-3:     #31312C;
-  --surface-inset: #151513;
+  --bg:            #0A1215;
+  --bg-elevated:   #0E181B;
+  --surface:       #121C20;
+  --surface-2:     #1C292D;
+  --surface-3:     #27363A;
+  --surface-inset: #0C1519;
 
-  --fg:            #F2F0EA;
-  --fg-secondary:  #D3D0C7;
-  --fg-muted:      #A8A59B;
+  --fg:            #ECF1F3;
+  --fg-secondary:  #CAD3D5;
+  --fg-muted:      #9FACB0;
   --fg-on-solid:   #FFFFFF;
 
-  --line:          #2F2F2A;
-  --line-strong:   #47473F;
-  --line-input:    #868379;
+  --line:          #232F33;
+  --line-strong:   #3B4B50;
+  --line-input:    #74858B;
 
-  --brand-solid:      #5669C3;
-  --brand-solid-hover:#5C6FCA;
-  --brand-text:       #AEBBF2;
-  --brand-tint:       #181E3A;
-  --brand-tint-line:  #3A4788;
-  --brand-on-solid:   #FFFFFF;
+  --brand-solid:       #0A7994;
+  --brand-solid-hover: #076E87;
+  --brand-text:        #77D0E4;
+  --brand-tint:        #0B303B;
+  --brand-tint-line:   #1A5566;
+  --brand-on-solid:    #FFFFFF;
 
-  --danger-text: #F79C95;
-
-  --ring:        #93A5F0;
+  --danger-text: #FA938D;
+  --ring:        #54BBD2;
   --ring-offset: var(--bg);
 
-  --t-neutral-fg:#C9C6BC; --t-neutral-bg:#262622; --t-neutral-line:#3F3F38; --t-neutral-solid:#76766D;
-  --t-brand-fg:  #AEBBF2; --t-brand-bg:  #181E3A; --t-brand-line:  #3A4788; --t-brand-solid:  #5669C3;
-  --t-info-fg:   #7FD0E3; --t-info-bg:   #0E2A32; --t-info-line:   #1F5261; --t-info-solid:   #0F809D;
-  --t-success-fg:#7FD6A6; --t-success-bg:#112B1E; --t-success-line:#23553B; --t-success-solid:#238550;
-  --t-warning-fg:#EBC464; --t-warning-bg:#30250B; --t-warning-line:#5F4A14; --t-warning-solid:#9B6C08;
-  --t-caution-fg:#F5A777; --t-caution-bg:#33190B; --t-caution-line:#6A3516; --t-caution-solid:#C3520F;
-  --t-danger-fg: #F79C95; --t-danger-bg: #351513; --t-danger-line: #6E2A26; --t-danger-solid: #D1413A;
-  --t-critical-fg:#F291B4;--t-critical-bg:#33111F;--t-critical-line:#6B2440;--t-critical-solid:#D4386A;
+  --t-neutral-fg:  #BCC6C9; --t-neutral-bg:  #1C292D;  --t-neutral-line:  #37454A;   --t-neutral-solid:  #68787C;
+  --t-brand-fg:    #77D0E4;  --t-brand-bg:    #0B303B;  --t-brand-line:    #1A5566;  --t-brand-solid:    #0A7994;
+  --t-info-fg:     #96C2F3; --t-info-bg:     #182941;   --t-info-line:     #2D4E78;   --t-info-solid:     #3772BB;
+  --t-success-fg:  #81D7A4;  --t-success-bg:  #123021;  --t-success-line:  #23593D;  --t-success-solid:  #21834F;
+  --t-warning-fg:  #EDC06B;  --t-warning-bg:  #38280F;   --t-warning-line:  #6B4C16;    --t-warning-solid:  #DD9D30;
+  --t-caution-fg:  #F1A774;   --t-caution-bg:  #3D2112;    --t-caution-line:  #773F1F;    --t-caution-solid:  #BC5512;
+  --t-danger-fg:   #FA938D;  --t-danger-bg:   #421B1A;    --t-danger-line:   #7A3331;     --t-danger-solid:   #D03736;
+  --t-critical-fg: #F393B1;    --t-critical-bg: #3E1824;     --t-critical-line: #733144;    --t-critical-solid: #C83063;
 
-  --chart-1:#7C8FE0; --chart-2:#2FA3BF; --chart-3:#B274C9; --chart-4:#D69A3A; --chart-5:#4FA47C;
-  --chart-6:#DE5C84; --chart-7:#A9B8F0; --chart-8:#7FA1C4; --chart-9:#C28A2C; --chart-10:#9482CC;
+  --chart-1: #47AEC7;  --chart-2: #28809A; --chart-3: #689BDB; --chart-4: #C585BF; --chart-5: #5EAFA9;
+  --chart-6: #BF6D9D; --chart-7: #95D7E7; --chart-8: #8DA8C3; --chart-9: #BEA96F;  --chart-10: #978FCC;
 
-  /* Black, and much more of it: a 5% shadow is invisible on a dark ground. */
-  --elev-1: 0 1px 2px rgb(0 0 0 / .40);
-  --elev-2: 0 1px 3px rgb(0 0 0 / .45), 0 4px 12px -4px rgb(0 0 0 / .40);
-  --elev-3: 0 8px 24px -6px rgb(0 0 0 / .55), 0 2px 6px -2px rgb(0 0 0 / .40);
-  --elev-4: 0 24px 56px -12px rgb(0 0 0 / .65);
+  --elev-1: 0 1px 2px rgb(0 8 12 / .36);
+  --elev-2: 0 1px 2px rgb(0 8 12 / .36), 0 6px 20px -8px rgb(0 8 12 / .44);
+  --elev-3: 0 2px 6px -2px rgb(0 8 12 / .40), 0 16px 40px -12px rgb(0 8 12 / .60);
+  --elev-4: 0 4px 12px -4px rgb(0 8 12 / .44), 0 40px 88px -24px rgb(0 8 12 / .76);
   --inner-hi: inset 0 1px 0 0 rgb(255 255 255 / .05);
+
+  /* NEW */
+  --wash: linear-gradient(180deg, #0A1F26 0%, #0A1B20 30%, #0A161A 65%, #0A1215 100%);
+  --surface-wash: linear-gradient(180deg, #131F23 0%, #111B1F 100%);
+  --band: #072630;  --band-2: #0B3642;  --band-fg: #E9F4F7;  --band-muted: #A9C3CA;  --band-line: #204855;
+  --mark-stem: #54BBD2;  --mark-coin: #A1E5F1;
+  --expected: #2E5663;
+  --raised: #1D333A;
+  --tip-bg: #E2E9EB;  --tip-fg: #0C181D;
+  --scrim: rgb(0 8 12 / .60);
 
   --logo-on-light: none;
   --logo-on-dark:  block;
 }
 
-/* Motion is theme-independent. */
+/* Theme-independent. Names --dur-*, --ease-out and --ease-in-out already exist; the rest are NEW. */
 :root {
   --dur-1: 120ms;
   --dur-2: 180ms;
-  --dur-3: 240ms;
-  --ease-out: cubic-bezier(.2, .8, .2, 1);
+  --dur-3: 260ms;
+  --dur-4: 380ms;   /* success check only */
+  --ease-out:    cubic-bezier(.2, .8, .2, 1);
   --ease-in-out: cubic-bezier(.4, 0, .2, 1);
+  --enter-y: 12px;
+
+  --s-1: 4px;  --s-2: 8px;  --s-3: 12px;  --s-4: 16px;  --s-5: 20px;  --s-6: 24px;  --s-8: 32px;  --s-10: 40px;  --s-12: 48px;  --s-16: 64px;
+  --page-x:    clamp(16px, 2.6vw, 48px);
+  --section-y: clamp(64px, 8.5vw, 136px);
+
+  --control:    40px;   /* control height with a mouse */
+  --control-lg: 48px;   /* primary of a sheet, login, portal */
+  --tap:        44px;   /* every control on touch or under 768px */
+  --side-w:     232px;
+  --bottom-h:   64px;
+  --icon-stroke: 1.6;
+
+  --z-bar: 20;  --z-menu: 30;  --z-sheet: 40;  --z-tip: 50;
 }
 
 /* ── 3. Theme selection ──────────────────────────────────────────────────── */
@@ -232,19 +239,6 @@
     @apply tokens-dark;
     color-scheme: dark;
   }
-}
-
-/* The public landing page is PINNED LIGHT. It is a designed artefact with its
-   own stylesheet (app/landing.css), light product screenshots and an ink band
-   composed against paper; nobody has art-directed it for dark and it could not
-   be reviewed in a browser when dark mode was restored. `.mk` is its root
-   class, so the pin follows client-side navigation with no script: leave the
-   page and the rule stops matching. Delete this rule to let it follow the
-   theme. (/login, /signup and /pendiente are plain app surfaces and DO follow
-   the theme.) */
-:root:has(.mk) {
-  @apply tokens-light;
-  color-scheme: light;
 }
 
 /* Paper is white. A receipt printed from a dark screen must not come out as
@@ -329,34 +323,34 @@
 /* Static scale tokens — plain @theme so they are emitted as real custom
    properties usable from hand-written CSS as well as utilities. */
 @theme {
-  --font-sans: var(--font-inter), ui-sans-serif, system-ui, -apple-system,
-               "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-sans: var(--font-reddit), ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
   --font-mono: ui-monospace, SFMono-Regular, "SF Mono", Menlo, Consolas, monospace;
 
-  --text-2xs: 0.6875rem;  --text-2xs--line-height: 1rem;
-  --text-xs:  0.75rem;    --text-xs--line-height: 1rem;
-  --text-sm:  0.875rem;   --text-sm--line-height: 1.25rem;
-  --text-base:1rem;       --text-base--line-height: 1.5rem;
-  --text-lg:  1.125rem;   --text-lg--line-height: 1.625rem;
-  --text-xl:  1.25rem;    --text-xl--line-height: 1.75rem;
-  --text-2xl: 1.5rem;     --text-2xl--line-height: 2rem;
-  --text-3xl: 1.875rem;   --text-3xl--line-height: 2.375rem;
-  --text-4xl: 2.25rem;    --text-4xl--line-height: 2.625rem;
-  --text-display: 3.25rem;--text-display--line-height: 3.5rem;
-  --text-display--letter-spacing: -0.02em;
+  --text-2xs: 0.75rem;    --text-2xs--line-height: 1rem;
+  --text-xs:  0.8125rem;  --text-xs--line-height: 1.125rem;
+  --text-sm:  0.9375rem;  --text-sm--line-height: 1.375rem;
+  --text-base: 1rem;      --text-base--line-height: 1.5rem;
+  --text-lg:  1.125rem;   --text-lg--line-height: 1.5rem;
+  --text-xl:  1.3125rem;  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.625rem;   --text-2xl--line-height: 2rem;
+  --text-3xl: 2rem;       --text-3xl--line-height: 2.375rem;
+  --text-4xl: 2.625rem;   --text-4xl--line-height: 2.875rem;
+  --text-display: clamp(2.625rem, 1.55rem + 3.4vw, 4.75rem);
+  --text-display--line-height: 1.04;
+  --text-display--letter-spacing: -0.03em;
 
-  --radius-sm:  0.375rem;
-  --radius-md:  0.5rem;
-  --radius-lg:  0.75rem;
-  --radius-xl:  1rem;
-  --radius-2xl: 1.25rem;
+  --radius-sm:  0.5rem;
+  --radius-md:  0.625rem;
+  --radius-lg:  0.875rem;
+  --radius-xl:  1.25rem;
+  --radius-2xl: 1.75rem;
 
   --duration-1: 120ms;
   --duration-2: 180ms;
-  --duration-3: 240ms;
+  --duration-3: 260ms;
 }
 
-/* ── 5. Tone layer — the replacement for .badge-* / .cell-* / .portal-* ──── */
+/* ── 5. Tone layer ───────────────────────────────────────────────────────── */
 /* Any element (or ancestor) carrying data-tone publishes the four tone vars.
    Presentation utilities below consume them and never know which tone won. */
 
@@ -389,26 +383,6 @@
   letter-spacing: -0.005em;
 }
 
-/** Long lists (200+ customer rows, 48 installments): let the browser skip
-    layout+paint for offscreen rows. Pure CSS, no virtualization library.
-    contain-intrinsic-size MUST match the real row height or scrollbars jump. */
-@utility row-skip { content-visibility: auto; contain-intrinsic-size: 0 76px; }
-@utility row-skip-lg { content-visibility: auto; contain-intrinsic-size: 0 96px; }
-
-@utility no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-  &::-webkit-scrollbar { display: none; }
-}
-
-/** Wide content (amortization tables, schedule grids) scrolls inside itself.
-    The page body must never scroll horizontally. */
-@utility scroll-x {
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  -webkit-overflow-scrolling: touch;
-}
-
 /* ── 7. Base ─────────────────────────────────────────────────────────────── */
 
 body {
@@ -432,9 +406,7 @@ body {
 /* Never remove the ring without replacing it. */
 :where(a, button, input, select, textarea):focus:not(:focus-visible) { outline: none; }
 
-/* A selection has to be unmistakable. --brand-tint is #E9EDF8, a near-white
-   pale blue that is invisible against paper — dragging over text looked like
-   nothing happened. Solid navy on white is 9.70:1. */
+/* A selection has to be unmistakable, so it takes the solid brand fill rather than the pale tint. */
 ::selection {
   background-color: var(--brand-solid);
   color: var(--brand-on-solid);
@@ -470,44 +442,12 @@ body {
   :where(textarea) { min-block-size: 5rem; }
 }
 
-/* The phone tab bar. `env()` is the only way to clear the iPhone home
-   indicator, which otherwise sits directly on top of the last row of labels.
-   `max()` keeps a real gap on hardware that reports a zero inset. */
-.app-bottom-nav {
-  padding-bottom: max(env(safe-area-inset-bottom, 0px), 0.25rem);
-}
-
-/* …and the matching hole in the scroll container. Hard-coding `pb-24` here
-   meant the last card sat 2px from the tab bar on a device with a 34px inset;
-   the reservation has to be derived from the same `env()` the bar uses. */
-.app-shell-main {
-  padding-bottom: calc(5rem + env(safe-area-inset-bottom, 0px));
-}
-@media (min-width: 40rem) {
-  .app-shell-main { padding-bottom: 2rem; }
-}
-
 /* ── Theme-dependent chrome ──────────────────────────────────────────────── */
 /* Everything here is selected by CSS from the palette or from the attribute
    on <html>, never by React state. That is the whole hydration strategy: the
    server and the client render the same markup in every theme, and the
    pre-paint script has already set the attribute by the time any of it is
    painted. */
-
-/* The logo ships as two files (navy ink for paper, white line for night).
-   Both <img> are in the markup with identical boxes; the palette's
-   --logo-on-* tokens decide which one is displayed, so there is no swap after
-   load and no layout shift. See app/_components/logo.tsx. */
-.logo-on-light { display: var(--logo-on-light, block); }
-.logo-on-dark  { display: var(--logo-on-dark, none); }
-
-/* The header toggle renders all three glyphs; exactly one is shown. Keyed on
-   the PREFERENCE (system / light / dark), not on the resolved palette — the
-   control reports what the user chose. */
-.theme-glyph { display: none; }
-:root:not([data-theme]) .theme-glyph[data-for="system"],
-:root[data-theme="light"] .theme-glyph[data-for="light"],
-:root[data-theme="dark"] .theme-glyph[data-for="dark"] { display: block; }
 
 /* The Settings picker: three native radios, visually a segmented control.
    The selected look is drawn from the attribute for the same reason — before
@@ -568,48 +508,21 @@ body {
 /* Each maps an old hand-rolled class onto the tone layer so existing screens
    pick up the new palette with zero edits. Do not add to this block. */
 
-.badge-paid,    .cell-paid,    .portal-card-green, .bill-icon-paid    { --tone-fg:var(--t-success-fg); --tone-bg:var(--t-success-bg); --tone-line:var(--t-success-line); --tone-solid:var(--t-success-solid); background-color:var(--tone-bg); color:var(--tone-fg); border-color:var(--tone-line); }
-.badge-late,    .cell-late                                            { --tone-fg:var(--t-caution-fg); --tone-bg:var(--t-caution-bg); --tone-line:var(--t-caution-line); --tone-solid:var(--t-caution-solid); background-color:var(--tone-bg); color:var(--tone-fg); border-color:var(--tone-line); }
-.badge-overdue, .cell-overdue, .portal-card-red,   .alert-error       { --tone-fg:var(--t-danger-fg);  --tone-bg:var(--t-danger-bg);  --tone-line:var(--t-danger-line);  --tone-solid:var(--t-danger-solid);  background-color:var(--tone-bg); color:var(--tone-fg); border-color:var(--tone-line); }
-.badge-warning, .portal-card-yellow, .alert-warning, .bill-icon-pending{ --tone-fg:var(--t-warning-fg); --tone-bg:var(--t-warning-bg); --tone-line:var(--t-warning-line); --tone-solid:var(--t-warning-solid); background-color:var(--tone-bg); color:var(--tone-fg); border-color:var(--tone-line); }
-.badge-pending, .cell-upcoming                                        { --tone-fg:var(--t-neutral-fg); --tone-bg:var(--t-neutral-bg); --tone-line:var(--t-neutral-line); --tone-solid:var(--t-neutral-solid); background-color:var(--tone-bg); color:var(--tone-fg); border-color:var(--tone-line); }
-
-.legend-dot-paid    { background-color:var(--t-success-bg); border-color:var(--t-success-line); }
-.legend-dot-late    { background-color:var(--t-caution-bg); border-color:var(--t-caution-line); }
-.legend-dot-overdue { background-color:var(--t-danger-bg);  border-color:var(--t-danger-line); }
-
-.portal-text-green  { color: var(--t-success-fg); }
-.portal-text-yellow { color: var(--t-warning-fg); }
-.portal-text-red    { color: var(--t-danger-fg); }
-
-.text-success { color: var(--t-success-fg); }
-.text-warning { color: var(--t-warning-fg); }
-
-.accent-green  { border-left: 3px solid var(--t-success-solid); }
-.accent-yellow { border-left: 3px solid var(--t-warning-solid); }
-.accent-red    { border-left: 3px solid var(--t-danger-solid); }
+.alert-error { --tone-fg:var(--t-danger-fg);  --tone-bg:var(--t-danger-bg);  --tone-line:var(--t-danger-line);  --tone-solid:var(--t-danger-solid);  background-color:var(--tone-bg); color:var(--tone-fg); border-color:var(--tone-line); }
+.alert-warning { --tone-fg:var(--t-warning-fg); --tone-bg:var(--t-warning-bg); --tone-line:var(--t-warning-line); --tone-solid:var(--t-warning-solid); background-color:var(--tone-bg); color:var(--tone-fg); border-color:var(--tone-line); }
 
 /* ── 9. Motion ───────────────────────────────────────────────────────────── */
 
 @keyframes toast-in   { from { opacity:0; transform:translateY(6px)  scale(.97); } to { opacity:1; transform:none; } }
-@keyframes sheet-up   { from { transform:translateY(100%); }                        to { transform:none; } }
-@keyframes fade-in-up { from { opacity:0; transform:translateY(16px); }             to { opacity:1; transform:none; } }
 @keyframes shimmer    { from { background-position:-200% 0; }                       to { background-position:200% 0; } }
 
 .toast-enter  { animation: toast-in var(--dur-2) var(--ease-out) forwards; }
-.sheet-enter  { animation: sheet-up  var(--dur-3) var(--ease-out) forwards; }
 
 .skeleton {
   background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 37%, var(--surface-2) 63%);
   background-size: 200% 100%;
   animation: shimmer 1.4s linear infinite;
   border-radius: var(--radius-md);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .landing-fade-in { animation: fade-in-up .6s var(--ease-out) both; }
-  .landing-fade-in-delay-1 { animation-delay: .1s; }
-  .landing-fade-in-delay-2 { animation-delay: .2s; }
 }
 
 /* Global reduced-motion kill switch. The current file guards only the two
@@ -624,117 +537,38 @@ body {
   .skeleton { animation: none; background: var(--surface-2); }
 }
 
-/* ── App shell typography & surfaces ─────────────────────────────────────── */
-/* The authenticated app was inheriting flat 1px-bordered cards and system-ui
-   while the public pages had a real type pairing and an elevation scale. These
-   put the two on the same footing without touching a single component. */
-
-.app-title {
-  /* Reference --font-fraunces directly and inherit it: next/font declares that
-     variable on <body>, so a :root-level indirection resolves to nothing and
-     the heading silently falls back to system sans. */
-  font-family: var(--font-fraunces), Georgia, "Times New Roman", serif;
-  font-weight: 600;
-  letter-spacing: -0.018em;
-  line-height: 1.1;
-  text-wrap: balance;
-}
-
 /* Money and any column of digits line up. */
 .tnum { font-variant-numeric: tabular-nums; }
 
-/* The card treatment used across the app: a real surface with elevation
-   rather than a hairline rectangle, and a lift on hover for anything that
-   navigates. */
-.app-card {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--elev-1);
-  transition: box-shadow var(--dur-2) var(--ease-out),
-              transform var(--dur-2) var(--ease-out),
-              border-color var(--dur-2) var(--ease-out);
-}
-a.app-card:hover,
-.app-card--interactive:hover {
-  box-shadow: var(--elev-3);
-  border-color: var(--brand-tint-line);
-  transform: translateY(-2px);
-}
-a.app-card:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
+.rm-side > a:first-child { padding-inline: var(--s-3); }
 
-@media (prefers-reduced-motion: reduce) {
-  .app-card { transition: none; }
-  a.app-card:hover, .app-card--interactive:hover { transform: none; }
-}
+/* The payment sheet is a native <dialog>; undo the browser's own box. */
+dialog.rm-sheet { width: 100%; max-width: none; height: auto; }
+dialog.rm-sheet::backdrop { background: var(--scrim); animation: rm-fade var(--dur-2) var(--ease-out); }
+dialog.rm-sheet form { display: contents; }
+@media (min-width: 768px) { dialog.rm-sheet { width: 488px; } }
 
-/* A progress rail for "pago 24 de 36". Only ever rendered when a denominator
-   genuinely exists — a perpetual agreement has none. */
-.app-rail {
-  height: 6px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  overflow: hidden;
-}
-.app-rail__fill {
-  height: 100%;
-  border-radius: 999px;
-  background: linear-gradient(90deg, var(--brand-solid), var(--t-success-solid));
-}
+/* The month strip has as many columns as the month has days. */
+.rm-strip__plot, .rm-strip__axis { grid-template-columns: repeat(4, minmax(0, 1.3fr)) 10px repeat(var(--days, 31), minmax(0, 1fr)); }
+.rm-strip__plot[data-plain], .rm-strip__axis[data-plain] { grid-template-columns: repeat(var(--days, 31), minmax(0, 1fr)); }
 
-/* A card that does NOT claim the background, for elements whose fill carries
-   meaning (a paid month, an overdue month). Using .app-card here would paint
-   over the status colour — the exact collision that made every calendar cell
-   render white. */
-.app-cell {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--elev-1);
-  transition: box-shadow var(--dur-2) var(--ease-out),
-              transform var(--dur-2) var(--ease-out);
-}
-.app-cell:hover { box-shadow: var(--elev-2); transform: translateY(-1px); }
-@media (prefers-reduced-motion: reduce) {
-  .app-cell { transition: none; }
-  .app-cell:hover { transform: none; }
-}
+/* The page takes the focus when a sheet closes and its row is gone; it is a place, not a control. */
+#contenido:focus, #contenido:focus-visible { outline: none; }
+/* A legend does not take the gap of its grid. */
+.rm-sheet__body .rm-legend { margin-bottom: var(--s-2); }
 
-/* ── App tabs ────────────────────────────────────────────────────────────── */
-/* A pill row rather than an underline: it reads as a control, survives a
-   horizontal scroll on a phone without the rule looking broken, and gives the
-   active state a real surface instead of a 2px line. */
+/* The side of the sign-in screen is the same pale wash as the app, not a dark panel. */
+.rm-auth__side { background: var(--brand-tint); color: var(--fg); }
 
-.app-tabs {
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  background: var(--surface-2);
-  border-radius: var(--radius-lg);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.app-tabs::-webkit-scrollbar { display: none; }
+/* The public page stays pale: the section about the customer's link is a light tint, not a dark band. */
+.rm-band { --band-fg: var(--fg); --band-muted: var(--fg-muted); --band-line: var(--brand-tint-line); background: var(--brand-tint); }
+@media (max-width: 767px) { .rm-phone { height: 684px; } }
 
-.app-tab {
-  flex-shrink: 0;
-  white-space: nowrap;
-  padding: 0.5rem 0.85rem;
-  border-radius: calc(var(--radius-lg) - 4px);
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: var(--fg-muted);
-  transition: background var(--dur-1) var(--ease-out),
-              color var(--dur-1) var(--ease-out),
-              box-shadow var(--dur-1) var(--ease-out);
-}
-.app-tab:hover { color: var(--fg); }
-.app-tab[aria-current="page"] {
-  background: var(--surface);
-  color: var(--brand-text);
-  font-weight: 600;
-  box-shadow: var(--elev-1);
-}
-.app-tab:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
+/* A row with a name and at most one action: the name takes the space, the action sits at the right edge. */
+.rm-row.rm-row--simple { grid-template-columns: 40px minmax(0, 1fr) auto; }
+
+/* Room above the first line of a long text field. */
+textarea.rm-input { padding-block: 12px; }
+
+/* Two fields side by side: a hint under one never stretches the other. */
+.rm-field { align-content: start; }

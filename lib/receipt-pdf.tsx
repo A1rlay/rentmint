@@ -1,5 +1,8 @@
 import { Document, Page, Text, View, StyleSheet } from "@react-pdf/renderer";
-import { formatMXN, formatPhone, formatES, formatInAppTZ, parseISO } from "@/lib/dates";
+import { formatMXN, formatPhone, formatES, formatInAppTZ, parseISO, wasOnTime } from "@/lib/dates";
+import { obligationName } from "@/lib/ledger";
+import { copyFor } from "@/lib/verticals";
+import type { RentPayment, Tenant } from "@/lib/db";
 
 const METHOD_LABELS: Record<string, string> = {
   efectivo: "Efectivo",
@@ -37,9 +40,9 @@ export type ReceiptPdfProps = {
   tenantAddress: string;
   tenantPhone: string | null;
   ownerName: string;
-  ownerEmail: string;
-  monthLabel: string;
-  year: number;
+  ownerEmail: string | null;
+  concept: string;
+  customerLabel: string;
   dueDate: string;
   paidAt: Date;
   paidOnTime: boolean;
@@ -51,6 +54,49 @@ export type ReceiptPdfProps = {
   totalCentavos: number;
   note: string | null;
 };
+
+/**
+ * Builds the receipt for one settled obligation. Throws when the obligation
+ * is unpaid: a receipt is only ever written for money that was received.
+ */
+export function receiptProps(p: {
+  tenant: Tenant;
+  payment: RentPayment;
+  receiptNumber: string;
+  ownerName: string;
+  ownerEmail: string | null;
+  businessType: string;
+}): ReceiptPdfProps {
+  const { tenant, payment } = p;
+  const paidAt = payment.paidAt;
+  if (paidAt === null) throw Error("unpaid");
+
+  const dueDate = String(payment.dueDate);
+  const customer = copyFor(p.businessType).customer;
+
+  return {
+    receiptNumber: p.receiptNumber,
+    issuedAt: new Date(),
+    tenantName: tenant.name,
+    tenantAddress: tenant.address ?? "",
+    tenantPhone: tenant.phone,
+    ownerName: p.ownerName,
+    ownerEmail: p.ownerEmail,
+    concept: obligationName(payment, tenant.paymentCount),
+    customerLabel: `${customer.charAt(0).toUpperCase()}${customer.slice(1)}`,
+    dueDate,
+    paidAt,
+    paidOnTime: wasOnTime(dueDate, paidAt),
+    paymentMethod: payment.paymentMethod,
+    paymentReference: payment.paymentReference,
+    expectedAmountCentavos: payment.expectedAmountCentavos,
+    lateFeeAmountCentavos: payment.lateFeeAmountCentavos,
+    lateFeePercent: payment.lateFeePercent,
+    totalCentavos:
+      payment.paidAmountCentavos ?? payment.expectedAmountCentavos + payment.lateFeeAmountCentavos,
+    note: payment.note,
+  };
+}
 
 function Row({ label, value }: { label: string; value: string }) {
   return (
@@ -68,7 +114,7 @@ export function ReceiptDocument(props: ReceiptPdfProps) {
         <View style={styles.header}>
           <Text style={styles.brand}>RentMind</Text>
           <Text style={styles.title}>Recibo de Pago</Text>
-          <Text style={styles.subtitle}>{props.monthLabel} {props.year}</Text>
+          <Text style={styles.subtitle}>{props.concept}</Text>
           <Text style={styles.receiptNumber}>
             {props.receiptNumber} · Emitido el {formatInAppTZ(props.issuedAt, "d 'de' MMMM yyyy, HH:mm")}
           </Text>
@@ -76,20 +122,20 @@ export function ReceiptDocument(props: ReceiptPdfProps) {
 
         <View style={styles.partiesRow}>
           <View style={styles.partyBlock}>
-            <Text style={styles.label}>Inquilino</Text>
+            <Text style={styles.label}>{props.customerLabel}</Text>
             <Text style={styles.value}>{props.tenantName}</Text>
-            <Text style={styles.small}>{props.tenantAddress}</Text>
+            {props.tenantAddress !== "" && <Text style={styles.small}>{props.tenantAddress}</Text>}
             {props.tenantPhone && <Text style={styles.small}>{formatPhone(props.tenantPhone)}</Text>}
           </View>
           <View style={styles.partyBlock}>
-            <Text style={styles.label}>Propietario</Text>
+            <Text style={styles.label}>Recibido por</Text>
             <Text style={styles.value}>{props.ownerName}</Text>
-            <Text style={styles.small}>{props.ownerEmail}</Text>
+            {props.ownerEmail !== null && <Text style={styles.small}>{props.ownerEmail}</Text>}
           </View>
         </View>
 
         <View style={styles.section}>
-          <Row label="Período" value={`${props.monthLabel} ${props.year}`} />
+          <Row label="Concepto" value={props.concept} />
           <Row label="Fecha de vencimiento" value={formatES(parseISO(props.dueDate), "d 'de' MMMM yyyy")} />
           <Row label="Fecha de pago" value={formatInAppTZ(props.paidAt, "d 'de' MMMM yyyy, HH:mm")} />
           <Row label="Estado" value={props.paidOnTime ? "Pagado a tiempo" : "Pagado con retraso"} />
@@ -100,7 +146,7 @@ export function ReceiptDocument(props: ReceiptPdfProps) {
         </View>
 
         <View style={styles.section}>
-          <Row label="Renta" value={formatMXN(props.expectedAmountCentavos)} />
+          <Row label="Monto" value={formatMXN(props.expectedAmountCentavos)} />
           {props.lateFeeAmountCentavos > 0 && (
             <Row
               label={`Recargo por mora (${props.lateFeePercent}%)`}

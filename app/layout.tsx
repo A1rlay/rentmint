@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { marketingFontVars } from "@/app/_components/marketing/fonts";
+import { reddit } from "@/app/fonts";
 import { themeScript } from "@/app/_components/theme";
 
 export const metadata: Metadata = {
   title: "RentMind",
-  description: "Gestión de arrendamientos",
+  description:
+    "Para quien cobra rentas, autos a crédito o terrenos: a quién cobrarle hoy, recordatorios por WhatsApp y recibos en PDF.",
 };
 
 
@@ -26,19 +27,18 @@ export default function RootLayout({
     // sets it on <html>, so React has no opinion to reconcile against. See
     // node_modules/next/dist/docs/01-app/02-guides/preventing-flash-before-hydration.md
     // ("Fixing it with an inline script", step 3, and "Themes").
-    <html lang="es" className="h-full" suppressHydrationWarning>
+    // The font variable lives on <html> because --font-sans is computed there: on <body> it would resolve to nothing.
+    <html
+      lang="es"
+      className={`${reddit.variable} h-full`}
+      suppressHydrationWarning
+    >
       <head>
         {/* Must stay in <head> and stay synchronous: it has to run before the
             first paint. Do not move it to next/script or a client component. */}
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>
-      {/* The typeface pairing is loaded at the root, not per-page: globals.css
-          already resolves --font-sans from --font-inter, so without this the
-          authenticated app silently fell back to system-ui while only the
-          landing page had real type. */}
-      <body
-        className={`${marketingFontVars} min-h-full flex flex-col bg-background text-foreground`}
-      >
+      <body className="min-h-full flex flex-col bg-background text-foreground">
         {children}
       </body>
     </html>

@@ -1,406 +1,371 @@
+import type { Metadata } from "next";
 import Link from "next/link";
-import Image from "next/image";
-import { Suspense } from "react";
+import type { ReactNode } from "react";
+import { addDays } from "date-fns";
+import { fromZonedTime } from "date-fns-tz";
 import { requireApprovedSession } from "@/lib/session";
 import { copyFor } from "@/lib/verticals";
 import { dalFor } from "@/lib/dal";
-import { formatMXN, todayMX, parseISO, wasOnTime, formatES } from "@/lib/dates";
-import { nextCollection } from "@/lib/collection";
-import DashboardControls from "./_components/dashboard-controls";
-import { IconSearch, VerticalMark } from "@/app/_components/icons";
+import { accountFor } from "@/lib/ledger";
+import {
+  TIMEZONE,
+  differenceInCalendarDays,
+  format,
+  formatES,
+  formatInAppTZ,
+  parseISO,
+  todayMX,
+} from "@/lib/dates";
+import { formatPesos, initials, methodLabel } from "@/lib/money";
+import { monthStrip } from "@/lib/month";
+import { buildQueue } from "@/lib/queue";
+import { payTarget } from "@/lib/pay-target";
+import { RmIcon } from "@/app/_components/icons";
+import MonthPanel from "./_components/month-panel";
+import QueueRowItem from "./_components/queue-row";
+import ClaimCard from "./_components/claim-card";
 
-const MONTH_NAMES_FULL = [
-  "Enero","Febrero","Marzo","Abril","Mayo","Junio",
-  "Julio","Agosto","Septiembre","Octubre","Noviembre","Diciembre",
-];
-
-const colorClasses: Record<string, string> = {
-  green: "badge-paid",
-  yellow: "badge-warning",
-  red: "badge-overdue",
-};
-const cardBorderClasses: Record<string, string> = {
-  green: "accent-green",
-  yellow: "accent-yellow",
-  red: "accent-red",
-};
-
-type Props = {
-  searchParams: Promise<{ q?: string; filter?: string; sort?: string }>;
+export const metadata: Metadata = {
+  title: "Cobranza · RentMind",
 };
 
-export default async function DashboardPage({ searchParams }: Props) {
+/** How far ahead the contracts panel looks. */
+const CONTRACT_WINDOW_DAYS = 60;
+/** The most recent collections the aside lists. */
+const COLLECTED_SHOWN = 6;
+
+type Tone = "info" | "danger" | "warning" | "success" | "neutral";
+
+function capitalize(text: string): string {
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+function sumOwed(rows: readonly { owedCentavos: number }[]): string {
+  return formatPesos(rows.reduce((total, r) => total + r.owedCentavos, 0));
+}
+
+function laterSummary(names: string[]): string {
+  if (names.length <= 2) return names.join(" y ");
+  const [first, second] = names;
+  return `${first}, ${second} y ${names.length - 2} más`;
+}
+
+function endingText(endDate: string, days: number): string {
+  const date = formatES(parseISO(endDate), "d 'de' MMMM");
+  if (days === 1) return `${date}, mañana`;
+  if (days > 0) return `${date}, en ${days} días`;
+  if (days === 0) return "Termina hoy";
+  return `Terminó el ${date}`;
+}
+
+function EmptyArt() {
+  const heights = [30, 52, 40, 64, 46, 24, 38, 24, 32];
+  return (
+    <svg className="rm-empty__art" viewBox="0 0 220 72" aria-hidden="true">
+      {heights.map((h, i) => (
+        <rect
+          key={i}
+          x={i * 25}
+          y={72 - h}
+          width={17}
+          height={h}
+          rx={5}
+          style={{ fill: i < 5 ? "var(--t-success-solid)" : "var(--expected)" }}
+        />
+      ))}
+    </svg>
+  );
+}
+
+function Group({
+  heading,
+  tone,
+  sum,
+  small = false,
+  children,
+}: {
+  heading: string;
+  tone: Tone;
+  sum?: string;
+  small?: boolean;
+  children: ReactNode;
+}) {
+  return (
+    <section className="rm-group" data-tone={tone} data-size={small ? "sm" : undefined}>
+      <div className="rm-group__head">
+        <h2 className="rm-h2">{heading}</h2>
+        {sum !== undefined && <span className="rm-group__sum">{sum}</span>}
+      </div>
+      {children}
+    </section>
+  );
+}
+
+export default async function CobranzaPage() {
   const session = await requireApprovedSession();
   const copy = copyFor(session.org.businessType);
   const scoped = dalFor(session);
-  const { q = "", filter = "all", sort = "added" } = await searchParams;
-
-  const allTenants = await scoped.tenants.list();
-
-  // `forTenant` deliberately returns MONTHLY rows only (period columns are
-  // null for weekly/quincenal agreements). The month-keyed map that drives the
-  // rental collection calendar still needs that narrowing — but progress,
-  // balance and punctuality must count EVERY obligation, or a financed
-  // customer with 22 of 36 payments settled reads as "0 de 36".
-  const paymentsByTenant = await Promise.all(
-    allTenants.map((t) =>
-      scoped.payments
-        .allForTenant(t.id)
-        .then((payments) => ({ tenantId: t.id, payments }))
-    )
-  );
-
-  // ── Summary computations ──────────────────────────────────────────────────
   const today = todayMX();
-  // One answer per customer for "what is due next, and is it late", shared
-  // with the portal (lib/collection.ts). It reads a fixed-term plan from its
-  // own obligations, so a weekly or quincenal customer who is current no
-  // longer shows as "Vencido".
-  const collectionInfoMap = new Map(
-    paymentsByTenant.map(({ tenantId, payments }) => [
-      tenantId,
-      nextCollection(allTenants.find((x) => x.id === tenantId)!, payments, today),
-    ])
-  );
-  const [todayYear, todayMonth] = today.split("-").map(Number);
-  let collectedThisMonth = 0;
-  let overdueCount = 0;
-  // What is actually due this calendar month, summed over real obligations.
-  // Summing each customer's per-payment amount assumed one payment per month —
-  // for a weekly plan that under-reports the month by a factor of four.
-  let totalExpected = 0;
+  const contractsUntil = format(addDays(parseISO(today), CONTRACT_WINDOW_DAYS), "yyyy-MM-dd");
+  const monthStart = fromZonedTime(`${today.slice(0, 7)}-01T00:00:00`, TIMEZONE);
 
-  for (const { tenantId, payments } of paymentsByTenant) {
-    const t = allTenants.find((x) => x.id === tenantId)!;
-    // Every obligation whose due date falls in the current calendar month,
-    // regardless of cadence — a weekly plan has four or five of them.
-    const prefix = `${todayYear}-${String(todayMonth).padStart(2, "0")}-`;
-    const dueThisMonth = payments.filter((p) =>
-      String(p.dueDate).startsWith(prefix)
-    );
-    for (const p of dueThisMonth) {
-      totalExpected += p.expectedAmountCentavos;
-      if (p.paidAt) collectedThisMonth += p.paidAmountCentavos ?? 0;
-    }
-    // Perpetual rent materialises its obligations lazily — a month nobody has
-    // touched yet has no row at all. Counting only existing rows would report
-    // "pendiente $0" for a landlord whose tenants all owe this month, which is
-    // exactly backwards. A fixed-term plan never needs this: every one of its
-    // obligations was written at creation.
-    if (!t.paymentCount && dueThisMonth.length === 0) {
-      totalExpected += t.rentAmountCentavos;
-    }
-    if (collectionInfoMap.get(tenantId)!.color === "red") overdueCount++;
-  }
+  const [tenants, paymentsByTenant, groups, lastReminders, reports, endings, received] =
+    await Promise.all([
+      scoped.tenants.list(),
+      scoped.payments.forActiveTenants(),
+      scoped.groups.list(),
+      scoped.reminders.lastByTenant(),
+      scoped.paymentReports.pending(),
+      scoped.leases.endingBy(contractsUntil),
+      scoped.payments.receivedSince(monthStart),
+    ]);
 
-  // ── On-time payment rate per tenant ───────────────────────────────────────
-  const onTimeRateMap = new Map<string, number | null>();
-  for (const { tenantId, payments } of paymentsByTenant) {
-    const paid = payments.filter((p) => !!p.paidAt);
-    if (paid.length === 0) {
-      onTimeRateMap.set(tenantId, null);
-      continue;
-    }
-    const onTime = paid.filter((p) =>
-      // Read the snapshotted due_date rather than recomputing it from the
-      // move-in date: recomputing silently rewrites payment history whenever
-      // the start date is edited, and is meaningless for non-monthly plans.
-      wasOnTime(String(p.dueDate), new Date(p.paidAt!))
-    ).length;
-    onTimeRateMap.set(tenantId, Math.round((onTime / paid.length) * 100));
-  }
-
-  // ── Filter tenants ────────────────────────────────────────────────────────
-  // Fixed-term progress. Only meaningful when the agreement has a payment
-  // count — a perpetual rental has no denominator, and inventing one ("3 de 0")
-  // is worse than showing nothing.
-  const progressMap = new Map<string, { paid: number; total: number } | null>();
-  for (const { tenantId, payments } of paymentsByTenant) {
-    const t = allTenants.find((x) => x.id === tenantId)!;
-    progressMap.set(
-      tenantId,
-      t.paymentCount
-        ? { paid: payments.filter((p) => p.paidAt).length, total: t.paymentCount }
-        : null
-    );
-  }
-
-  let tenants = allTenants;
-  if (q) {
-    const lower = q.toLowerCase();
-    tenants = tenants.filter(
-      (t) =>
-        t.name.toLowerCase().includes(lower) ||
-        (t.address?.toLowerCase().includes(lower) ?? false)
-    );
-  }
-  if (filter === "overdue") {
-    tenants = tenants.filter((t) => collectionInfoMap.get(t.id)?.color === "red");
-  } else if (filter === "unpaid") {
-    tenants = tenants.filter((t) => collectionInfoMap.get(t.id)?.unpaidThisMonth);
-  }
-
-  tenants = [...tenants];
-  if (sort === "name") {
-    tenants.sort((a, b) => a.name.localeCompare(b.name));
-  } else if (sort === "rent") {
-    tenants.sort((a, b) => b.rentAmountCentavos - a.rentAmountCentavos);
-  } else if (sort === "due") {
-    tenants.sort((a, b) => {
-      const da = collectionInfoMap.get(a.id)?.daysUntil ?? 999;
-      const db = collectionInfoMap.get(b.id)?.daysUntil ?? 999;
-      return da - db;
-    });
-  }
-
-  const progressPct =
-    totalExpected > 0
-      ? Math.min(Math.round((collectedThisMonth / totalExpected) * 100), 100)
-      : 0;
-
-  return (
-    <div className="space-y-6">
-      {/* Header */}
-      <div className="flex items-center justify-between">
-        <div>
-          <h1 className="app-title text-3xl text-foreground">{copy.listTitle}</h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            {allTenants.length === 0
-              ? `Aquí verás a cada ${copy.customer} con su próximo pago`
-              : `${allTenants.length} ${allTenants.length === 1 ? copy.customer : copy.customerPlural}`}
-          </p>
-        </div>
-        {/* Below `sm` the tab bar already carries "Agregar" as the product's
-            one primary action, and a second copy of it here was both a
-            competing control and the reason the title wrapped at 390px. The
-            button exists only where there is no tab bar; "Reportes" is a tab
-            there and "Archivados" is reachable from Cuenta, so nothing on this
-            row is orphaned by hiding it. */}
-        <div className="hidden sm:flex items-center gap-3">
-          <Link
-            href="/reports"
-            className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-          >
-            Reportes
-          </Link>
-          <Link
-            href="/tenants/archived"
-            className="text-sm text-muted-foreground hover:text-foreground transition-colors"
-          >
-            Archivados
-          </Link>
-          <Link
-            href="/tenants/new"
-            className="inline-flex items-center gap-2 rounded-lg bg-primary text-primary-foreground px-4 py-2 text-sm font-semibold hover:opacity-90 transition-opacity"
-          >
-            + Nuevo {copy.customer}
-          </Link>
-        </div>
+  const head = (
+    <header className="rm-head">
+      <div>
+        <h1 className="rm-h1">Cobranza</h1>
+        <p className="rm-muted">
+          {capitalize(formatES(parseISO(today), "EEEE d 'de' MMMM"))}
+        </p>
       </div>
+      <div className="rm-head__actions">
+        <Link className="rm-btn rm-btn--line" href="/tenants/new">
+          <RmIcon name="nuevo" />
+          {copy.addCustomer}
+        </Link>
+      </div>
+    </header>
+  );
 
-      {/* Cash flow bar */}
-      {allTenants.length > 0 && (
-        <div className="app-card p-5 space-y-3">
-          <div className="flex items-center justify-between">
-            <p className="text-sm font-semibold text-foreground">
-              {MONTH_NAMES_FULL[todayMonth - 1]} {todayYear}
-            </p>
-            <span className="text-xs text-muted-foreground">{progressPct}% cobrado</span>
-          </div>
-          <div className="h-2.5 bg-muted rounded-full overflow-hidden">
-            <div
-              className="app-rail__fill"
-              style={{ width: `${progressPct}%` }}
-            />
-          </div>
-          <div className="flex flex-wrap gap-x-6 gap-y-3">
-            <div>
-              <p className="text-xs text-muted-foreground">Cobrado</p>
-              <p className="text-sm font-bold text-success tnum">{formatMXN(collectedThisMonth)}</p>
-            </div>
-            <div>
-              <p className="text-xs text-muted-foreground">Pendiente</p>
-              <p className="text-sm font-bold text-foreground tnum">
-                {formatMXN(Math.max(totalExpected - collectedThisMonth, 0))}
-              </p>
-            </div>
-            {overdueCount > 0 && (
-              <div>
-                <p className="text-xs text-muted-foreground">Vencidos</p>
-                <p className="text-sm font-bold text-destructive tnum">{overdueCount}</p>
-              </div>
-            )}
-          </div>
-        </div>
-      )}
-
-      {/* Controls */}
-      {allTenants.length > 0 && (
-        <Suspense>
-          <DashboardControls />
-        </Suspense>
-      )}
-
-      {/* Empty state */}
-      {allTenants.length === 0 ? (
-        <div className="text-center py-16 text-muted-foreground">
-          <VerticalMark
-            businessType={session.org.businessType}
-            className="h-10 w-10 mx-auto mb-4 text-brand-text"
-          />
-          <p className="text-lg font-medium text-foreground">{copy.emptyTitle}</p>
-          <p className="text-sm mt-1">{copy.emptyHint}</p>
-          {/* What the first one gives back, so "Agregar" is not a leap of
-              faith: the plan, the status at a glance, and the customer's link. */}
-          <p className="text-sm mt-3 max-w-md mx-auto">
-            Con su nombre, su teléfono y cuánto paga, RentMind arma su calendario de pagos, te
-            muestra quién va al corriente y quién no, y genera un enlace para que cada{" "}
-            {copy.customer} consulte lo que debe.
-          </p>
-          <Link
-            href="/tenants/new"
-            className="mt-5 inline-flex items-center justify-center rounded-lg bg-primary text-primary-foreground px-6 py-3 text-sm font-semibold hover:opacity-90 transition-opacity"
-          >
+  if (tenants.length === 0) {
+    return (
+      <>
+        {head}
+        <div className="rm-panel rm-empty">
+          <EmptyArt />
+          <h2 className="rm-h2">{copy.emptyTitle}</h2>
+          <p className="rm-muted">{copy.emptyHint}</p>
+          <Link className="rm-btn rm-btn--primary" href="/tenants/new">
             {copy.addCustomer}
           </Link>
         </div>
-      ) : tenants.length === 0 ? (
-        <div className="text-center py-16 text-muted-foreground">
-          <IconSearch className="h-8 w-8 mx-auto mb-3" />
-          <p className="font-medium text-foreground">
-            {q ? `Nadie coincide con «${q}»` : "Nadie coincide con este filtro"}
-          </p>
-          <p className="text-sm mt-1">
-            {q
-              ? "Revisa cómo está escrito o busca por otra parte del nombre o la dirección."
-              : "Eso suele ser buena noticia. Para ver a todos, quita el filtro."}
-          </p>
-          <Link
-            href="/dashboard"
-            className="mt-4 inline-flex items-center justify-center min-h-11 rounded-lg border border-card-border px-4 text-sm font-medium text-foreground hover:bg-muted transition-colors"
-          >
-            Ver a todos
-          </Link>
-        </div>
-      ) : (
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {tenants.map((tenant) => {
-            // Always present: the map is built from the same `allTenants`.
-            const collection = collectionInfoMap.get(tenant.id)!;
-            const onTimeRate = onTimeRateMap.get(tenant.id) ?? null;
+      </>
+    );
+  }
 
-            return (
-              <Link
-                key={tenant.id}
-                href={`/tenants/${tenant.id}`}
-                className={`app-card overflow-hidden ${cardBorderClasses[collection.color]}`}
-              >
-                <div className="p-5 space-y-3">
-                  <div className="flex items-center gap-3">
-                    <div className="relative w-12 h-12 rounded-full overflow-hidden bg-muted flex-shrink-0">
-                      {tenant.photoDocumentId ? (
-                        <Image
-                          src={`/api/documents/${tenant.photoDocumentId}`}
-                          alt={tenant.name}
-                          fill
-                          // unoptimized: /api/documents/[id] is session-gated; next/image's
-                          // internal fetch for local sources drops cookies, so the optimizer
-                          // 400s. See tenant-photo-input.tsx for the full explanation.
-                          unoptimized
-                          className="object-cover"
-                          sizes="48px"
-                        />
-                      ) : (
-                        <div className="w-full h-full flex items-center justify-center text-xl font-bold text-muted-foreground">
-                          {tenant.name.charAt(0).toUpperCase()}
-                        </div>
-                      )}
-                    </div>
-                    <div className="min-w-0">
-                      <p className="font-semibold text-foreground truncate">{tenant.name}</p>
-                      <p className="text-xs text-muted-foreground truncate" title={tenant.address ?? undefined}>
-                        {tenant.address ?? "—"}
-                      </p>
-                    </div>
-                  </div>
+  const groupNameById = new Map(groups.map((g): [string, string] => [g.id, g.name]));
+  const pendingTenantIds = new Set(reports.map((r) => r.tenantId));
+  const customers = tenants.map((tenant) => ({
+    tenant,
+    account: accountFor(tenant, paymentsByTenant.get(tenant.id) ?? [], today),
+  }));
 
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-muted-foreground">{copy.amountLabel}</span>
-                    <span className="font-semibold text-foreground tnum">
-                      {formatMXN(tenant.rentAmountCentavos)}
-                    </span>
-                  </div>
+  const strip = monthStrip(
+    customers.map(({ tenant, account }) => ({
+      tenantId: tenant.id,
+      name: tenant.name,
+      account,
+      claimed: pendingTenantIds.has(tenant.id),
+    })),
+    today
+  );
 
-                  {/* Only a finite plan gets a counter and a bar. */}
-                  {progressMap.get(tenant.id) && (
-                    <div className="space-y-1">
-                      <div className="flex items-center justify-between text-sm">
-                        <span className="text-muted-foreground">
-                          {copy.plan.paymentsRemainingLabel}
-                        </span>
-                        <span className="font-semibold text-foreground tnum">
-                          {progressMap.get(tenant.id)!.paid} de{" "}
-                          {progressMap.get(tenant.id)!.total}
-                        </span>
-                      </div>
-                      <div
-                        className="app-rail"
-                        role="img"
-                        aria-label={`${progressMap.get(tenant.id)!.paid} de ${
-                          progressMap.get(tenant.id)!.total
-                        } pagos cubiertos`}
-                      >
-                        <div
-                          className="app-rail__fill"
-                          style={{
-                            width: `${Math.round(
-                              (progressMap.get(tenant.id)!.paid /
-                                progressMap.get(tenant.id)!.total) *
-                                100
-                            )}%`,
-                          }}
-                        />
-                      </div>
-                    </div>
-                  )}
+  const queue = buildQueue(
+    customers.map(({ tenant, account }) => ({
+      tenant,
+      account,
+      lastReminderAt: lastReminders.get(tenant.id) ?? null,
+      groupName:
+        tenant.groupId === null ? null : (groupNameById.get(tenant.groupId) ?? null),
+    })),
+    today
+  );
 
-                  {onTimeRate !== null && (
-                    <div className="flex items-center justify-between text-sm">
-                      <span className="text-muted-foreground">Puntualidad</span>
-                      <span
-                        className={`text-xs font-bold ${
-                          onTimeRate >= 80
-                            ? "text-success"
-                            : onTimeRate >= 50
-                            ? "text-warning"
-                            : "text-destructive"
-                        }`}
-                      >
-                        {onTimeRate}%
-                      </span>
-                    </div>
-                  )}
+  const claims = reports.flatMap((report) => {
+    const customer = customers.find(({ tenant }) => tenant.id === report.tenantId);
+    if (customer === undefined) return [];
+    return [
+      {
+        report,
+        target: payTarget(customer.tenant, customer.account, today),
+      },
+    ];
+  });
 
-                  <div className="flex items-center justify-between">
-                    <span className="text-sm text-muted-foreground">{copy.plan.nextChargeLabel}</span>
-                    <span
-                      className={`text-xs font-semibold px-2 py-1 rounded-full border ${
-                        colorClasses[collection.color]
-                      }`}
-                    >
-                      {collection.color === "red"
-                        ? "Vencido"
-                        : collection.dueDate
-                        ? formatES(parseISO(collection.dueDate), "d MMM yyyy")
-                        : "Liquidado"}
-                    </span>
-                  </div>
-                </div>
-              </Link>
-            );
-          })}
-        </div>
+  const nothingToCollectToday =
+    claims.length === 0 && queue.overdue.length === 0 && queue.today.length === 0;
+  const nextRow = queue.week[0] ?? queue.later[0];
+  const nextText =
+    nextRow === undefined
+      ? "No hay pagos pendientes."
+      : `El siguiente es ${nextRow.tenant.name}, el ${formatES(parseISO(nextRow.oldest.dueDate), "EEEE d 'de' MMMM")}.`;
+
+  const sequence = (
+    <div className="rm-seq">
+      {claims.length > 0 && (
+        <Group heading="Por confirmar" tone="info" sum={String(claims.length)}>
+          {claims.map(({ report, target }) => (
+            <ClaimCard key={report.id} report={report} target={target} today={today} />
+          ))}
+        </Group>
+      )}
+      {nothingToCollectToday && (
+        <Group heading="Hoy" tone="success">
+          <div className="rm-panel rm-empty">
+            <EmptyArt />
+            <h2 className="rm-h2">Nadie te debe hoy</h2>
+            <p className="rm-muted">{nextText}</p>
+          </div>
+        </Group>
+      )}
+      {queue.overdue.length > 0 && (
+        <Group heading="Vencidos" tone="danger" sum={sumOwed(queue.overdue)}>
+          <div className="rm-panel">
+            {queue.overdue.map((row) => (
+              <QueueRowItem key={row.tenant.id} row={row} today={today} kind="overdue" />
+            ))}
+          </div>
+        </Group>
+      )}
+      {queue.today.length > 0 && (
+        <Group heading="Hoy" tone="warning" sum={sumOwed(queue.today)}>
+          <div className="rm-panel">
+            {queue.today.map((row) => (
+              <QueueRowItem key={row.tenant.id} row={row} today={today} kind="today" />
+            ))}
+          </div>
+        </Group>
+      )}
+      {queue.week.length > 0 && (
+        <Group heading="Próximos 7 días" tone="neutral" sum={sumOwed(queue.week)} small>
+          <div className="rm-panel">
+            {queue.week.map((row) => (
+              <QueueRowItem key={row.tenant.id} row={row} today={today} kind="upcoming" />
+            ))}
+          </div>
+        </Group>
+      )}
+      {queue.later.length > 0 && (
+        <Group heading="Más adelante" tone="neutral" sum={sumOwed(queue.later)} small>
+          <details className="rm-panel rm-more">
+            <summary>
+              {laterSummary(queue.later.map((row) => row.tenant.name))}
+              <RmIcon name="abajo" />
+            </summary>
+            {queue.later.map((row) => (
+              <QueueRowItem key={row.tenant.id} row={row} today={today} kind="upcoming" />
+            ))}
+          </details>
+        </Group>
       )}
     </div>
+  );
+
+  const endingRows = endings
+    .map((e) => ({
+      ...e,
+      days: differenceInCalendarDays(parseISO(e.endDate), parseISO(today)),
+    }))
+    .sort((a, b) => (a.endDate < b.endDate ? -1 : a.endDate > b.endDate ? 1 : 0));
+
+  const receivedTotal = received.reduce((total, r) => total + r.amountCentavos, 0);
+  const monthName = formatES(parseISO(today), "LLLL");
+
+  const asideCount = (endingRows.length > 0 ? 1 : 0) + (received.length > 0 ? 1 : 0);
+
+  return (
+    <>
+      {head}
+      <MonthPanel
+        strip={strip}
+        customer={copy.customer}
+        customerPlural={copy.customerPlural}
+      />
+      <div
+        className="rm-work"
+        style={asideCount === 0 ? { gridTemplateColumns: "minmax(0, 1fr)" } : undefined}
+      >
+        {sequence}
+        {asideCount > 0 && (
+          <div className="rm-aside">
+            {endingRows.length > 0 && (
+              <section className="rm-panel rm-panel--pad">
+                <div className="rm-panel__head">
+                  <h2 className="rm-h2">Contratos por terminar</h2>
+                  <span className="rm-small rm-muted">{CONTRACT_WINDOW_DAYS} días</span>
+                </div>
+                {endingRows.map((e) => (
+                  <div className="rm-note" key={e.leaseId}>
+                    <span className="rm-avatar" aria-hidden="true">
+                      {initials(e.tenantName)}
+                    </span>
+                    <div>
+                      <Link
+                        href={`/tenants/${e.tenantId}?tab=contrato`}
+                        className="rm-row__name"
+                      >
+                        {e.tenantName}
+                      </Link>
+                      <span className={e.days < 0 ? "rm-small rm-ink-danger" : "rm-small rm-muted"}>
+                        {endingText(e.endDate, e.days)}
+                      </span>
+                    </div>
+                    <Link
+                      href={`/tenants/${e.tenantId}?tab=contrato`}
+                      className="rm-btn rm-btn--quiet"
+                    >
+                      Renovar
+                    </Link>
+                  </div>
+                ))}
+              </section>
+            )}
+            {received.length > 0 && (
+              <section className="rm-panel rm-panel--pad">
+                <div className="rm-panel__head">
+                  <h2 className="rm-h2">Recibido en {monthName}</h2>
+                  <b className="rm-money rm-ink-success">{formatPesos(receivedTotal)}</b>
+                </div>
+                {received.slice(0, COLLECTED_SHOWN).map((r) => {
+                  const parts = [
+                    formatInAppTZ(r.receivedAt, "d MMM"),
+                    methodLabel(r.method),
+                    r.settled ? null : "abono",
+                  ];
+                  return (
+                    <div className="rm-note" key={r.id}>
+                      <span className="rm-avatar" aria-hidden="true">
+                        {initials(r.tenantName)}
+                      </span>
+                      <div>
+                        <Link href={`/tenants/${r.tenantId}`} className="rm-row__name">
+                          {r.tenantName}
+                        </Link>
+                        <span className="rm-small rm-muted">
+                          {parts.filter((part): part is string => part !== null).join(" · ")}
+                        </span>
+                      </div>
+                      <span className="ml-auto grid justify-items-end">
+                        <b className="rm-money">{formatPesos(r.amountCentavos)}</b>
+                        {r.settled && (
+                          <a
+                            className="rm-link"
+                            href={`/recibo/${r.paymentId}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Recibo
+                          </a>
+                        )}
+                      </span>
+                    </div>
+                  );
+                })}
+              </section>
+            )}
+          </div>
+        )}
+      </div>
+    </>
   );
 }

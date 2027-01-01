@@ -4,12 +4,7 @@ import { counterState, plural } from "./board-format";
 export function FormError({ id, message }: { id?: string; message: string | null }) {
   if (!message) return null;
   return (
-    <p
-      id={id}
-      role="alert"
-      data-tone="danger"
-      className="rounded-lg border px-3 py-2 text-sm tone-surface"
-    >
+    <p id={id} role="alert" className="rm-error">
       {message}
     </p>
   );
@@ -23,12 +18,14 @@ export function FormError({ id, message }: { id?: string; message: string | null
  */
 export function CharCounter({ id, value, max }: { id: string; value: string; max: number }) {
   const state = counterState(value, max);
+  const tone =
+    state.level === "full"
+      ? "rm-ink-danger font-medium"
+      : state.level === "near"
+        ? "rm-ink-warning font-medium"
+        : "rm-muted";
   return (
-    <p
-      id={id}
-      data-tone={state.level === "full" ? "danger" : state.level === "near" ? "warning" : undefined}
-      className={`text-xs tnum ${state.level === "ok" ? "text-muted-foreground" : "tone-text font-medium"}`}
-    >
+    <p id={id} className={`rm-small rm-num ${tone}`}>
       <span aria-hidden="true">
         {state.text}
         {state.level === "near" &&

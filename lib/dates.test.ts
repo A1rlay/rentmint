@@ -3,14 +3,12 @@ import {
   TIMEZONE,
   todayMX,
   dueDateFor,
-  collectionColor,
   wasOnTime,
   isLateFeeDue,
   computeLateFee,
   formatMXN,
   formatPhone,
   parsePesosToCentavos,
-  allPeriodsFrom,
 } from "./dates";
 
 /**
@@ -78,43 +76,6 @@ describe("dueDateFor", () => {
 
   it("handles the first of the month", () => {
     expect(dueDateFor("2024-01-01", 2026, 2)).toBe("2026-02-01");
-  });
-});
-
-describe("collectionColor", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(NOON_MX_JUNE); // todayMX() === "2026-06-15"
-  });
-  afterEach(() => vi.useRealTimers());
-
-  it("is red when the due date has passed", () => {
-    expect(collectionColor("2026-06-14")).toBe("red");
-  });
-
-  it("is yellow on the due date itself", () => {
-    expect(collectionColor("2026-06-15")).toBe("yellow");
-  });
-
-  it("is yellow at 13 days out", () => {
-    expect(collectionColor("2026-06-28")).toBe("yellow");
-  });
-
-  /**
-   * QUIRK: the JSDoc on collectionColor says "yellow: due within 7 days"
-   * and "green: due in 7+ days", but the implementation branches on
-   * `diff < 14`. The code is the source of truth for this test; the
-   * comment is what is wrong. Pinned at 14 so that correcting the
-   * threshold to 7 is a visible, intentional change rather than a silent
-   * one — and so nobody "fixes" the comment by editing the code.
-   */
-  it("QUIRK: turns green at 14 days, not the 7 the doc comment claims", () => {
-    expect(collectionColor("2026-06-28")).toBe("yellow"); // 13 days
-    expect(collectionColor("2026-06-29")).toBe("green"); //  14 days
-  });
-
-  it("is green far in the future", () => {
-    expect(collectionColor("2026-07-15")).toBe("green");
   });
 });
 
@@ -298,8 +259,8 @@ describe("formatPhone", () => {
     expect(formatPhone("")).toBe("");
   });
 
-  it("groups a Mexican number with country code", () => {
-    expect(formatPhone("+521234567890")).toBe("+52 123 456 7890");
+  it("drops the 52 from a Mexican number with country code", () => {
+    expect(formatPhone("+521234567890")).toBe("123 456 7890");
   });
 
   it("groups a bare 10-digit number", () => {
@@ -307,22 +268,19 @@ describe("formatPhone", () => {
   });
 
   it("strips existing punctuation before regrouping", () => {
-    expect(formatPhone("+52 (123) 456-7890")).toBe("+52 123 456 7890");
+    expect(formatPhone("+52 (123) 456-7890")).toBe("123 456 7890");
+  });
+
+  it("writes a 10-digit number that starts with 52 as 3, 3, 4", () => {
+    expect(formatPhone("+5212345678")).toBe("521 234 5678");
   });
 
   it("returns the raw input when it contains no digits", () => {
     expect(formatPhone("no digits here")).toBe("no digits here");
   });
 
-  /**
-   * QUIRK: the JSDoc says the final chunk takes 4 digits, but the loop
-   * emits 3-digit groups while more than 4 remain and then dumps whatever
-   * is left. That only lands on 4 when (digits - 4) is divisible by 3 — a
-   * 10-digit national number works, an 8-digit one leaves a stub group.
-   */
-  it("QUIRK: the final group is only 4 digits when the length happens to fit", () => {
-    expect(formatPhone("+521234567890")).toBe("+52 123 456 7890"); // 10 → fits
-    expect(formatPhone("+5212345678")).toBe("+52 123 456 78"); //     8 → stub
+  it("leaves a number of any other length grouped as before", () => {
+    expect(formatPhone("12345678")).toBe("123 456 78");
   });
 });
 
@@ -342,43 +300,5 @@ describe("formatMXN", () => {
 
   it("formats a negative amount", () => {
     expect(formatMXN(-500000)).toBe("-$5,000.00");
-  });
-});
-
-describe("allPeriodsFrom", () => {
-  beforeEach(() => {
-    vi.useFakeTimers();
-    vi.setSystemTime(NOON_MX_JUNE); // todayMX() === "2026-06-15"
-  });
-  afterEach(() => vi.useRealTimers());
-
-  it("runs from the move-in month through one month past today", () => {
-    expect(allPeriodsFrom("2026-05-10")).toEqual([
-      { year: 2026, month: 5 },
-      { year: 2026, month: 6 },
-      { year: 2026, month: 7 },
-    ]);
-  });
-
-  it("includes a single move-in month plus the lookahead", () => {
-    expect(allPeriodsFrom("2026-06-01")).toEqual([
-      { year: 2026, month: 6 },
-      { year: 2026, month: 7 },
-    ]);
-  });
-
-  it("crosses a year boundary", () => {
-    const periods = allPeriodsFrom("2025-11-15");
-    expect(periods[0]).toEqual({ year: 2025, month: 11 });
-    expect(periods[periods.length - 1]).toEqual({ year: 2026, month: 7 });
-    expect(periods).toHaveLength(9);
-  });
-
-  it("returns strictly consecutive months with no gaps", () => {
-    const periods = allPeriodsFrom("2025-01-31");
-    for (let i = 1; i < periods.length; i++) {
-      const prev = periods[i - 1].year * 12 + periods[i - 1].month;
-      expect(periods[i].year * 12 + periods[i].month).toBe(prev + 1);
-    }
   });
 });

@@ -55,7 +55,7 @@ export default async function PendingPage() {
 
   return (
     <div className="min-h-screen flex items-center justify-center bg-muted px-4 py-10">
-      <div className="w-full max-w-md bg-card border border-card-border rounded-2xl shadow-sm p-8 space-y-6">
+      <div className="rm-panel rm-panel--pad grid w-full max-w-md gap-6">
         <div className="flex justify-center">
           <Logo className="h-12 w-auto" />
         </div>
@@ -66,8 +66,8 @@ export default async function PendingPage() {
         </div>
 
         {note && (
-          <div className="rounded-lg border border-card-border bg-background px-4 py-3">
-            <p className="text-xs font-medium text-muted-foreground mb-1">Nota de quien revisó tu cuenta</p>
+          <div className="grid gap-1">
+            <p className="rm-small rm-muted">Nota de quien revisó tu cuenta</p>
             <p className="text-sm text-foreground">{note}</p>
           </div>
         )}
@@ -77,7 +77,7 @@ export default async function PendingPage() {
             <p className="text-sm font-medium text-foreground">
               Mientras tanto, ve juntando esto:
             </p>
-            <ul className="space-y-2 text-sm text-muted-foreground">
+            <ul className="space-y-2 text-sm rm-muted">
               <li className="flex gap-2">
                 <span aria-hidden="true">·</span>
                 <span>La lista de tus {vocabulary.customerPlural} actuales, con su teléfono.</span>
@@ -91,21 +91,18 @@ export default async function PendingPage() {
                 <span>Desde qué fecha te paga cada uno y cuántos pagos lleva.</span>
               </li>
             </ul>
-            <p className="text-xs text-muted-foreground">
+            <p className="rm-small rm-muted">
               Con eso puedes registrarlos a todos el primer día.
             </p>
           </div>
         )}
 
-        <div className="border-t border-card-border pt-4 space-y-3">
-          <p className="text-xs text-muted-foreground text-center">
+        <div className="border-t border-card-border pt-4 grid gap-3">
+          <p className="rm-small rm-muted text-center">
             ¿Dudas o prisa? Escríbenos y le damos seguimiento.
           </p>
           <form action={signOut}>
-            <button
-              type="submit"
-              className="w-full rounded-lg border border-card-border bg-background py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors"
-            >
+            <button type="submit" className="rm-btn rm-btn--line rm-btn--block">
               Cerrar sesión
             </button>
           </form>

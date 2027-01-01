@@ -53,15 +53,13 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 const STATUS_BADGE: Record<string, string> = {
-  active: "badge-paid",
-  expired: "badge-warning",
-  terminated: "badge-overdue",
-  renewed: "badge-warning",
+  active: "success",
+  expired: "warning",
+  terminated: "danger",
+  renewed: "warning",
 };
 
-const FIELD =
-  "w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm";
-const LABEL = "text-sm font-medium text-foreground";
+const FIELD = "rm-input";
 
 /**
  * Only the columns this tab renders.
@@ -92,7 +90,7 @@ export default function LeaseTab({ tenantId, leases, documents }: Props) {
   // Nothing at all yet: one invitation, and it invites an upload.
   if (!current && documents.length === 0) {
     return (
-      <div className="space-y-6">
+      <div className="grid gap-6">
         <FirstContractPrompt tenantId={tenantId} />
         <DocumentViewerModal doc={viewer.doc} onClose={viewer.close} />
       </div>
@@ -100,7 +98,7 @@ export default function LeaseTab({ tenantId, leases, documents }: Props) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="grid gap-6">
       {/* 1 — the document. This is the thing that legally exists. */}
       <DocumentsSection
         tenantId={tenantId}
@@ -113,27 +111,26 @@ export default function LeaseTab({ tenantId, leases, documents }: Props) {
       <TermsSection tenantId={tenantId} lease={current} />
 
       {history.length > 0 && (
-        <section className="space-y-2">
-          <h3 className="font-semibold text-foreground">Periodos anteriores</h3>
-          <div className="space-y-2">
+        <section className="grid gap-2">
+          <h3 className="rm-h2">Periodos anteriores</h3>
+          <div className="rm-panel rm-panel--pad">
             {history.map((l) => (
               <div
                 key={l.id}
-                className="app-card p-4 flex items-center justify-between gap-4 flex-wrap"
+                className="rm-note flex-wrap"
               >
                 <div className="text-sm">
                   <span className="font-medium text-foreground tnum">
                     {formatES(parseISO(l.startDate), "d MMM yyyy")} –{" "}
                     {l.endDate ? formatES(parseISO(l.endDate), "d MMM yyyy") : "Indefinido"}
                   </span>
-                  <span className="text-muted-foreground ml-2 tnum">
+                  <span className="rm-muted ml-2 tnum">
                     {formatMXN(l.monthlyRentCentavos)}/mes
                   </span>
                 </div>
                 <span
-                  className={`text-xs px-2 py-0.5 rounded-full border ${
-                    STATUS_BADGE[l.status] ?? "badge-warning"
-                  }`}
+                  data-tone={STATUS_BADGE[l.status] ?? "warning"}
+                  className="rm-status"
                 >
                   {STATUS_LABELS[l.status] ?? l.status}
                 </span>
@@ -160,10 +157,10 @@ function FirstContractPrompt({ tenantId }: { tenantId: string }) {
 
   if (mode === "upload") {
     return (
-      <section className="app-card p-5 space-y-4">
+      <section className="rm-panel rm-panel--pad grid gap-4">
         <div className="space-y-1">
-          <h3 className="font-semibold text-foreground">Adjuntar contrato firmado</h3>
-          <p className="text-sm text-muted-foreground">
+          <h3 className="rm-h2">Adjuntar contrato firmado</h3>
+          <p className="text-sm rm-muted">
             El PDF o la foto del documento que ya firmaron.
           </p>
         </div>
@@ -179,10 +176,10 @@ function FirstContractPrompt({ tenantId }: { tenantId: string }) {
 
   if (mode === "terms") {
     return (
-      <section className="app-card p-5 space-y-4">
+      <section className="rm-panel rm-panel--pad grid gap-4">
         <div className="space-y-1">
-          <h3 className="font-semibold text-foreground">Términos del contrato</h3>
-          <p className="text-sm text-muted-foreground">
+          <h3 className="rm-h2">Términos del contrato</h3>
+          <p className="text-sm rm-muted">
             Fechas, renta y depósito tal como quedaron en el documento firmado.
           </p>
         </div>
@@ -192,12 +189,12 @@ function FirstContractPrompt({ tenantId }: { tenantId: string }) {
   }
 
   return (
-    <section className="app-card px-5 py-10 text-center">
-      <IconSignedDocument className="h-10 w-10 mx-auto mb-4 text-brand-text" />
-      <h3 className="font-semibold text-foreground text-base">
+    <section className="rm-panel rm-empty">
+      <IconSignedDocument className="h-10 w-10 text-brand-text" />
+      <h3 className="rm-h2">
         Guarda aquí el contrato firmado
       </h3>
-      <p className="text-sm text-muted-foreground mt-1.5 max-w-sm mx-auto">
+      <p className="text-sm rm-muted max-w-sm">
         El contrato se firma fuera de RentMind, en papel o en PDF. Adjunta el
         documento para tenerlo a la mano y que aparezca en el expediente.
       </p>
@@ -205,15 +202,15 @@ function FirstContractPrompt({ tenantId }: { tenantId: string }) {
         <button
           type="button"
           onClick={() => setMode("upload")}
-          className="inline-flex items-center justify-center gap-2 rounded-lg bg-primary text-primary-foreground px-5 py-3 text-sm font-semibold hover:opacity-90 transition-opacity w-full sm:w-auto"
+          className="rm-btn rm-btn--primary w-full sm:w-auto"
         >
-          <IconUpload className="h-[18px] w-[18px]" />
+          <IconUpload className="rm-icon" />
           Adjuntar contrato
         </button>
         <button
           type="button"
           onClick={() => setMode("terms")}
-          className="text-sm font-medium text-brand-text hover:underline px-3 py-2"
+          className="rm-btn rm-btn--line"
         >
           O registrar solo los términos
         </button>
@@ -259,24 +256,24 @@ function DocumentsSection({
   }
 
   return (
-    <section className="app-card p-5 space-y-4">
+    <section className="rm-panel rm-panel--pad grid gap-4">
       <div className="space-y-1">
-        <h3 className="font-semibold text-foreground">Contrato firmado y anexos</h3>
-        <p className="text-sm text-muted-foreground">
+        <h3 className="rm-h2">Contrato firmado y anexos</h3>
+        <p className="text-sm rm-muted">
           El documento que firmaron, más inventarios, inspecciones o enmiendas.
         </p>
       </div>
 
       {documents.length === 0 ? (
-        <p className="text-sm text-muted-foreground">
+        <p className="text-sm rm-muted">
           Aún no hay archivos. Los que adjuntes aquí también se ven en su portal.
         </p>
       ) : (
-        <ul className="space-y-2">
+        <ul className="grid">
           {documents.map((d) => (
             <li
               key={d.id}
-              className={`flex items-center gap-2 rounded-lg border border-card-border bg-background ${
+              className={`rm-note ${
                 pending ? "opacity-50" : ""
               }`}
             >
@@ -289,9 +286,9 @@ function DocumentsSection({
                     filename: d.filename,
                   })
                 }
-                className="flex min-w-0 flex-1 items-center gap-3 px-3 py-2.5 text-left text-foreground hover:text-brand-text transition-colors"
+                className="flex min-w-0 flex-1 items-center gap-3 text-left text-foreground hover:text-brand-text transition-colors"
               >
-                <span className="text-muted-foreground flex-shrink-0">
+                <span className="rm-muted flex-shrink-0">
                   {d.mimeType.startsWith("image/") ? (
                     <IconImage className="h-5 w-5" />
                   ) : (
@@ -302,7 +299,7 @@ function DocumentsSection({
                   <span className="block text-sm font-medium truncate">
                     {CATEGORY_LABELS[d.category] ?? d.category}
                   </span>
-                  <span className="block text-xs text-muted-foreground truncate">
+                  <span className="block rm-small rm-muted truncate">
                     {d.filename}
                   </span>
                 </span>
@@ -311,10 +308,10 @@ function DocumentsSection({
                 type="button"
                 onClick={() => handleDelete(d.id, d.filename)}
                 disabled={pending}
-                className="flex h-11 w-11 flex-shrink-0 items-center justify-center rounded-lg text-muted-foreground hover:text-destructive hover:bg-muted transition-colors disabled:opacity-50"
+                className="rm-btn rm-btn--quiet rm-btn--icon rm-ink-danger"
                 aria-label={`Eliminar ${d.filename}`}
               >
-                <IconClose className="h-[18px] w-[18px]" />
+                <IconClose className="rm-icon" />
               </button>
             </li>
           ))}
@@ -334,11 +331,11 @@ function DocumentsSection({
           onClick={() => setShowForm(true)}
           className={
             hasSignedLease
-              ? "inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-lg border border-card-border px-4 py-2.5 text-sm font-medium text-foreground hover:bg-muted transition-colors"
-              : "inline-flex w-full sm:w-auto items-center justify-center gap-2 rounded-lg bg-primary text-primary-foreground px-5 py-3 text-sm font-semibold hover:opacity-90 transition-opacity"
+              ? "rm-btn rm-btn--line w-full sm:w-auto justify-self-start"
+              : "rm-btn rm-btn--primary w-full sm:w-auto justify-self-start"
           }
         >
-          <IconUpload className="h-[18px] w-[18px]" />
+          <IconUpload className="rm-icon" />
           {hasSignedLease ? "Adjuntar otro archivo" : "Adjuntar contrato firmado"}
         </button>
       )}
@@ -353,22 +350,21 @@ function TermsSection({ tenantId, lease }: { tenantId: string; lease: Lease | nu
   const [renewing, setRenewing] = useState(false);
 
   return (
-    <section className="app-card p-5 space-y-4">
+    <section className="rm-panel rm-panel--pad grid gap-4">
       <div className="flex items-start justify-between gap-3 flex-wrap">
         <div className="space-y-1">
           <div className="flex items-center gap-2 flex-wrap">
-            <h3 className="font-semibold text-foreground">Términos del contrato</h3>
+            <h3 className="rm-h2">Términos del contrato</h3>
             {lease && (
               <span
-                className={`text-xs px-2 py-0.5 rounded-full border ${
-                  STATUS_BADGE[lease.status] ?? "badge-warning"
-                }`}
+                data-tone={STATUS_BADGE[lease.status] ?? "warning"}
+                className="rm-status"
               >
                 {STATUS_LABELS[lease.status] ?? lease.status}
               </span>
             )}
           </div>
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm rm-muted">
             Copiados del documento firmado. RentMind los usa para el plan de cobro.
           </p>
         </div>
@@ -378,7 +374,7 @@ function TermsSection({ tenantId, lease }: { tenantId: string; lease: Lease | nu
             <button
               type="button"
               onClick={() => setEditing((v) => !v)}
-              className="text-sm border border-card-border rounded-lg px-3 py-2 text-foreground hover:bg-muted transition-colors"
+              className="rm-btn rm-btn--line"
             >
               {editing ? "Cancelar" : "Editar"}
             </button>
@@ -387,7 +383,7 @@ function TermsSection({ tenantId, lease }: { tenantId: string; lease: Lease | nu
                 <button
                   type="button"
                   onClick={() => setRenewing((v) => !v)}
-                  className="text-sm border border-card-border rounded-lg px-3 py-2 text-foreground hover:bg-muted transition-colors"
+                  className="rm-btn rm-btn--line"
                 >
                   {renewing ? "Cancelar" : "Renovar"}
                 </button>
@@ -402,15 +398,15 @@ function TermsSection({ tenantId, lease }: { tenantId: string; lease: Lease | nu
         editing ? (
           <LeaseForm tenantId={tenantId} lease={null} onDone={() => setEditing(false)} />
         ) : (
-          <div className="space-y-3">
-            <p className="text-sm text-muted-foreground">
+          <div className="grid gap-3">
+            <p className="text-sm rm-muted">
               Sin términos registrados. Sin ellos el plan de cobro sigue usando
               el monto y la fecha del alta.
             </p>
             <button
               type="button"
               onClick={() => setEditing(true)}
-              className="inline-flex w-full sm:w-auto items-center justify-center rounded-lg border border-card-border px-4 py-2.5 text-sm font-medium text-foreground hover:bg-muted transition-colors"
+              className="rm-btn rm-btn--line w-full sm:w-auto justify-self-start"
             >
               Registrar términos
             </button>
@@ -433,7 +429,7 @@ function TermsSection({ tenantId, lease }: { tenantId: string; lease: Lease | nu
             />
           </div>
           {lease.notes && (
-            <p className="text-sm text-muted-foreground border-t border-card-border pt-3">
+            <p className="text-sm rm-muted border-t border-card-border pt-3">
               {lease.notes}
             </p>
           )}
@@ -452,7 +448,7 @@ function TermsSection({ tenantId, lease }: { tenantId: string; lease: Lease | nu
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="space-y-0.5">
-      <p className="text-xs text-muted-foreground">{label}</p>
+      <p className="rm-small rm-muted">{label}</p>
       <p className="text-sm font-semibold text-foreground tnum">{value}</p>
     </div>
   );
@@ -485,15 +481,15 @@ function LeaseForm({
   );
 
   return (
-    <form action={formAction} className="space-y-4 border-t border-card-border pt-4">
+    <form action={formAction} className="grid gap-4 border-t border-card-border pt-4">
       {state?.error && (
-        <div className="rounded-lg border alert-error px-4 py-2 text-sm" role="alert">
+        <div className="rm-error" role="alert">
           {state.error}
         </div>
       )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="space-y-1">
-          <label htmlFor={`${uid}-start`} className={LABEL}>Fecha de inicio</label>
+        <div className="rm-field">
+          <label htmlFor={`${uid}-start`}>Fecha de inicio</label>
           <input
             id={`${uid}-start`}
             name="startDate"
@@ -503,9 +499,9 @@ function LeaseForm({
             className={FIELD}
           />
         </div>
-        <div className="space-y-1">
-          <label htmlFor={`${uid}-end`} className={LABEL}>
-            Fecha de fin <span className="text-muted-foreground font-normal">(opcional)</span>
+        <div className="rm-field">
+          <label htmlFor={`${uid}-end`}>
+            Fecha de fin <span className="rm-muted font-normal">(opcional)</span>
           </label>
           <input
             id={`${uid}-end`}
@@ -515,8 +511,8 @@ function LeaseForm({
             className={FIELD}
           />
         </div>
-        <div className="space-y-1">
-          <label htmlFor={`${uid}-rent`} className={LABEL}>Renta mensual (MXN)</label>
+        <div className="rm-field">
+          <label htmlFor={`${uid}-rent`}>Renta mensual (MXN)</label>
           <input
             id={`${uid}-rent`}
             name="monthlyRentPesos"
@@ -529,9 +525,9 @@ function LeaseForm({
             className={FIELD}
           />
         </div>
-        <div className="space-y-1">
-          <label htmlFor={`${uid}-deposit`} className={LABEL}>
-            Depósito (MXN) <span className="text-muted-foreground font-normal">(opcional)</span>
+        <div className="rm-field">
+          <label htmlFor={`${uid}-deposit`}>
+            Depósito (MXN) <span className="rm-muted font-normal">(opcional)</span>
           </label>
           <input
             id={`${uid}-deposit`}
@@ -546,16 +542,16 @@ function LeaseForm({
             className={FIELD}
           />
         </div>
-        <div className="sm:col-span-2 space-y-1">
-          <label htmlFor={`${uid}-notes`} className={LABEL}>
-            Notas <span className="text-muted-foreground font-normal">(opcional)</span>
+        <div className="sm:col-span-2 rm-field">
+          <label htmlFor={`${uid}-notes`}>
+            Notas <span className="rm-muted font-normal">(opcional)</span>
           </label>
           <textarea
             id={`${uid}-notes`}
             name="notes"
             rows={2}
             defaultValue={lease?.notes ?? ""}
-            className={FIELD}
+            className="rm-input py-3"
           />
         </div>
       </div>
@@ -563,14 +559,14 @@ function LeaseForm({
         <button
           type="submit"
           disabled={pending}
-          className="rounded-lg bg-primary text-primary-foreground px-6 py-2.5 text-sm font-semibold hover:opacity-90 transition-opacity disabled:opacity-50"
+          className="rm-btn rm-btn--primary"
         >
           {pending ? "Guardando…" : "Guardar términos"}
         </button>
         <button
           type="button"
           onClick={onDone}
-          className="rounded-lg border border-card-border px-4 py-2.5 text-sm font-medium text-foreground hover:bg-muted transition-colors"
+          className="rm-btn rm-btn--line"
         >
           Cancelar
         </button>
@@ -604,29 +600,29 @@ function RenewForm({
   );
 
   return (
-    <form action={formAction} className="space-y-4">
-      <p className="text-sm text-muted-foreground">
+    <form action={formAction} className="grid gap-4">
+      <p className="text-sm rm-muted">
         El periodo actual queda marcado como renovado y se registran los términos
         del nuevo. Cuando firmen la renovación, adjunta también ese documento.
       </p>
       {state?.error && (
-        <div className="rounded-lg border alert-error px-4 py-2 text-sm" role="alert">
+        <div className="rm-error" role="alert">
           {state.error}
         </div>
       )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="space-y-1">
-          <label htmlFor={`${uid}-start`} className={LABEL}>Nueva fecha de inicio</label>
+        <div className="rm-field">
+          <label htmlFor={`${uid}-start`}>Nueva fecha de inicio</label>
           <input id={`${uid}-start`} name="startDate" type="date" required className={FIELD} />
         </div>
-        <div className="space-y-1">
-          <label htmlFor={`${uid}-end`} className={LABEL}>
-            Fecha de fin <span className="text-muted-foreground font-normal">(opcional)</span>
+        <div className="rm-field">
+          <label htmlFor={`${uid}-end`}>
+            Fecha de fin <span className="rm-muted font-normal">(opcional)</span>
           </label>
           <input id={`${uid}-end`} name="endDate" type="date" className={FIELD} />
         </div>
-        <div className="space-y-1">
-          <label htmlFor={`${uid}-rent`} className={LABEL}>Nueva renta mensual (MXN)</label>
+        <div className="rm-field">
+          <label htmlFor={`${uid}-rent`}>Nueva renta mensual (MXN)</label>
           <input
             id={`${uid}-rent`}
             name="monthlyRentPesos"
@@ -639,9 +635,9 @@ function RenewForm({
             className={FIELD}
           />
         </div>
-        <div className="space-y-1">
-          <label htmlFor={`${uid}-deposit`} className={LABEL}>
-            Depósito (MXN) <span className="text-muted-foreground font-normal">(opcional)</span>
+        <div className="rm-field">
+          <label htmlFor={`${uid}-deposit`}>
+            Depósito (MXN) <span className="rm-muted font-normal">(opcional)</span>
           </label>
           <input
             id={`${uid}-deposit`}
@@ -660,7 +656,7 @@ function RenewForm({
       <button
         type="submit"
         disabled={pending}
-        className="w-full sm:w-auto rounded-lg bg-primary text-primary-foreground px-6 py-2.5 text-sm font-semibold hover:opacity-90 transition-opacity disabled:opacity-50"
+        className="rm-btn rm-btn--primary w-full sm:w-auto justify-self-start"
       >
         {pending ? "Guardando…" : "Confirmar renovación"}
       </button>
@@ -693,7 +689,7 @@ function TerminateButton({ tenantId, leaseId }: { tenantId: string; leaseId: str
       type="button"
       onClick={handleClick}
       disabled={pending}
-      className="text-sm border border-card-border rounded-lg px-3 py-2 text-destructive hover:bg-muted transition-colors disabled:opacity-50"
+      className="rm-btn rm-btn--line rm-ink-danger"
     >
       Terminar
     </button>
@@ -729,24 +725,24 @@ function UploadDocumentForm({
   return (
     <form
       action={formAction}
-      className="bg-muted border border-card-border rounded-xl p-4 space-y-3"
+      className="rm-panel rm-panel--pad grid gap-4"
     >
       {state?.error && (
-        <div className="rounded-lg border alert-error px-4 py-2 text-sm" role="alert">
+        <div className="rm-error" role="alert">
           {state.error}
         </div>
       )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-        <div className="space-y-1">
-          <label htmlFor={`${uid}-category`} className={LABEL}>Tipo de documento</label>
-          <select id={`${uid}-category`} name="category" required className={FIELD}>
+        <div className="rm-field">
+          <label htmlFor={`${uid}-category`}>Tipo de documento</label>
+          <select id={`${uid}-category`} name="category" required className="rm-input rm-select">
             {Object.entries(CATEGORY_LABELS).map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
             ))}
           </select>
         </div>
-        <div className="space-y-1">
-          <label htmlFor={`${uid}-file`} className={LABEL}>Archivo</label>
+        <div className="rm-field">
+          <label htmlFor={`${uid}-file`}>Archivo</label>
           <input
             id={`${uid}-file`}
             name="file"
@@ -756,7 +752,7 @@ function UploadDocumentForm({
             aria-describedby={`${uid}-file-hint`}
             className="w-full text-sm"
           />
-          <p id={`${uid}-file-hint`} className="text-xs text-muted-foreground">
+          <p id={`${uid}-file-hint`} className="rm-small rm-muted">
             PDF o foto (JPG, PNG, WebP). Máximo 15 MB.
           </p>
         </div>
@@ -765,14 +761,14 @@ function UploadDocumentForm({
         <button
           type="submit"
           disabled={pending}
-          className="rounded-lg bg-primary text-primary-foreground px-5 py-2.5 text-sm font-semibold hover:opacity-90 transition-opacity disabled:opacity-50"
+          className="rm-btn rm-btn--primary"
         >
           {pending ? "Subiendo…" : "Adjuntar"}
         </button>
         <button
           type="button"
           onClick={onCancel}
-          className="rounded-lg border border-card-border bg-card px-4 py-2.5 text-sm font-medium text-foreground hover:bg-muted transition-colors"
+          className="rm-btn rm-btn--line"
         >
           Cancelar
         </button>

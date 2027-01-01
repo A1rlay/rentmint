@@ -17,14 +17,14 @@ export default function AppLoading() {
           <div className="h-8 w-48 rounded-lg bg-muted" />
           <div className="h-4 w-32 rounded bg-muted" />
         </div>
-        <div className="app-card p-5 space-y-3">
+        <div className="rm-panel rm-panel--pad space-y-3">
           <div className="h-4 w-40 rounded bg-muted" />
           <div className="h-2.5 rounded-full bg-muted" />
           <div className="h-4 w-56 rounded bg-muted" />
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
           {[0, 1, 2].map((i) => (
-            <div key={i} className="app-card p-5 space-y-3">
+            <div key={i} className="rm-panel rm-panel--pad space-y-3">
               <div className="flex items-center gap-3">
                 <div className="h-12 w-12 rounded-full bg-muted flex-shrink-0" />
                 <div className="flex-1 space-y-2">

@@ -99,6 +99,20 @@
       "when": 1796601600000,
       "tag": "0013_groups_and_announcements",
       "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1798830000000,
+      "tag": "0014_pay_info_and_reports",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1798831000000,
+      "tag": "0015_receipt_number_per_business",
+      "breakpoints": true
     }
   ]
 }

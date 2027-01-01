@@ -6,16 +6,13 @@ import Link from "next/link";
  */
 export default function GroupNotFound() {
   return (
-    <div className="max-w-3xl mx-auto app-card p-6 sm:p-8 text-center space-y-4">
-      <h1 className="app-title text-2xl text-foreground">No encontramos este grupo</h1>
-      <p className="text-sm text-muted-foreground">
+    <div className="max-w-3xl mx-auto grid justify-items-center gap-4 py-10 text-center">
+      <h1 className="rm-h1">No encontramos este grupo</h1>
+      <p className="rm-muted">
         Puede que el enlace esté incompleto o que el grupo ya no exista. Tus demás grupos siguen
         en su lugar.
       </p>
-      <Link
-        href="/groups"
-        className="inline-flex items-center justify-center min-h-11 rounded-lg bg-primary text-primary-foreground px-5 text-sm font-semibold hover:opacity-90 transition-opacity"
-      >
+      <Link href="/groups" className="rm-btn rm-btn--primary">
         Ver mis grupos
       </Link>
     </div>

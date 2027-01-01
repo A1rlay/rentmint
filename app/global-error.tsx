@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import "./globals.css";
-import { marketingFontVars } from "@/app/_components/marketing/fonts";
+import { reddit } from "@/app/fonts";
 import { THEME_STORAGE_KEY } from "@/app/_components/theme";
 import ErrorState from "@/app/_components/error-state";
 
@@ -39,10 +39,12 @@ export default function GlobalError({
   }, []);
 
   return (
-    <html lang="es" className="h-full" suppressHydrationWarning>
-      <body
-        className={`${marketingFontVars} min-h-full flex flex-col bg-background text-foreground`}
-      >
+    <html
+      lang="es"
+      className={`${reddit.variable} h-full`}
+      suppressHydrationWarning
+    >
+      <body className="min-h-full flex flex-col bg-background text-foreground">
         <title>Problema al cargar · RentMind</title>
         <div className="min-h-screen flex items-center justify-center bg-muted px-4 py-10">
           <ErrorState

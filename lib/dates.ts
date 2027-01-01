@@ -1,5 +1,4 @@
 import {
-  addMonths,
   differenceInCalendarDays,
   getDaysInMonth,
   parseISO,
@@ -67,23 +66,6 @@ export function dueDateFor(
   return format(new Date(year, month - 1, clampedDay), "yyyy-MM-dd");
 }
 
-export type CardColor = "green" | "yellow" | "red";
-
-/**
- * Returns the color for the next-collection-date badge on a tenant card.
- * - red:    overdue (due date is in the past and unpaid)
- * - yellow: due within 7 days
- * - green:  due in 7+ days
- */
-export function collectionColor(nextDueDateStr: string): CardColor {
-  const today = parseISO(todayMX());
-  const due = parseISO(nextDueDateStr);
-  const diff = differenceInCalendarDays(due, today);
-  if (diff < 0) return "red";
-  if (diff < 14) return "yellow";
-  return "green";
-}
-
 /**
  * Returns true if a payment that was paid on `paidAt` was on time
  * relative to the `dueDate`.
@@ -140,15 +122,23 @@ export function formatMXN(centavos: number): string {
 
 /**
  * Format a stored phone number for display, grouping digits for
- * readability without altering how it's saved. Groups in chunks of 3
- * from the left, with the final chunk taking 4 digits.
- * e.g. "+521234567" → "+52 123 4567"; "+5212345678 91" → "+52 123 456 7891"
+ * readability without altering how it's saved. A Mexican number (10 digits,
+ * or 12 digits starting with 52) is written 3, 3, 4 without the 52.
+ * Any other number groups in chunks of 3 from the left, with the final
+ * chunk taking 4 digits.
+ * e.g. "+521234567890" → "123 456 7890"; "+521234567" → "+52 123 4567"
  */
 export function formatPhone(raw: string | null | undefined): string {
   if (!raw) return "";
   const hasPlus = raw.trim().startsWith("+");
   const digits = raw.replace(/\D/g, "");
   if (!digits) return raw;
+
+  const national =
+    digits.length === 10 ? digits : digits.length === 12 && digits.startsWith("52") ? digits.slice(2) : null;
+  if (national) {
+    return `${national.slice(0, 3)} ${national.slice(3, 6)} ${national.slice(6)}`;
+  }
 
   let country = "";
   let rest = digits;
@@ -186,26 +176,6 @@ export function parsePesosToCentavos(input: string): number {
   const pesos = parseFloat(cleaned);
   if (isNaN(pesos)) throw new Error(`Monto inválido: "${input}"`);
   return Math.round(pesos * 100);
-}
-
-/**
- * Given a tenant's rent_since and today, return all (year, month) pairs
- * from the first period through the current period.
- */
-export function allPeriodsFrom(
-  rentSince: string
-): Array<{ year: number; month: number }> {
-  const start = parseISO(rentSince);
-  const today = parseISO(todayMX());
-  const periods: Array<{ year: number; month: number }> = [];
-  let cursor = new Date(start.getFullYear(), start.getMonth(), 1);
-  // Include 1 month ahead so the upcoming period is always visible
-  const end = addMonths(new Date(today.getFullYear(), today.getMonth(), 1), 1);
-  while (cursor <= end) {
-    periods.push({ year: cursor.getFullYear(), month: cursor.getMonth() + 1 });
-    cursor = addMonths(cursor, 1);
-  }
-  return periods;
 }
 
 /** Like `format` but always uses the Spanish (es-MX) locale for month names. */

@@ -7,7 +7,7 @@ import { GROUP_NAME_MAX } from "@/lib/groups";
 import { useToast } from "@/lib/toast";
 import { settle } from "./run-action";
 import { CharCounter, FormError } from "./form-bits";
-import { BTN_PRIMARY, FIELD, LABEL } from "./ui";
+import { BTN_PRIMARY, FIELD } from "./ui";
 
 type Props = {
   /** Vertical vocabulary: "inquilinos" / "clientes". */
@@ -39,9 +39,9 @@ export default function CreateGroupForm({ customerPlural, firstGroup }: Props) {
   );
 
   return (
-    <form action={formAction} className="space-y-3">
-      <div className="space-y-1">
-        <label htmlFor={`${uid}-name`} className={LABEL}>
+    <form action={formAction} className="grid gap-4">
+      <div className="rm-field">
+        <label htmlFor={`${uid}-name`}>
           {firstGroup ? "Nombre de tu primer grupo" : "Nombre del nuevo grupo"}
         </label>
         <div className="flex flex-col sm:flex-row gap-2">
@@ -64,7 +64,7 @@ export default function CreateGroupForm({ customerPlural, firstGroup }: Props) {
           </button>
         </div>
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-          <p id={`${uid}-hint`} className="text-xs text-muted-foreground">
+          <p id={`${uid}-hint`} className="rm-small rm-muted">
             Tus {customerPlural} verán este nombre en su portal, junto a los avisos.
           </p>
           <CharCounter id={`${uid}-count`} value={name} max={GROUP_NAME_MAX} />

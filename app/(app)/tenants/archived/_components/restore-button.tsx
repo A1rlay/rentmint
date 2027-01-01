@@ -12,7 +12,7 @@ export default function RestoreButton({ tenantId, name }: { tenantId: string; na
     startTransition(async () => {
       const result = await restoreTenantAction(tenantId);
       if (result.ok) {
-        toast(`${name} volvió a tu inicio. Su enlace del portal funciona de nuevo si no lo habías revocado.`);
+        toast(`${name} volvió a tu lista. Su enlace del portal funciona de nuevo si no lo habías revocado.`);
       } else {
         // Without this a refused restore looked exactly like a button that
         // does nothing.
@@ -26,7 +26,7 @@ export default function RestoreButton({ tenantId, name }: { tenantId: string; na
       type="button"
       onClick={handleClick}
       disabled={pending}
-      className="text-sm border border-card-border rounded-lg px-3 py-1.5 text-foreground hover:bg-muted transition-colors disabled:opacity-50"
+      className="rm-btn rm-btn--quiet"
     >
       {pending ? "Restaurando…" : "Restaurar"}
     </button>

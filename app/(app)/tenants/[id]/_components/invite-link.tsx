@@ -1,7 +1,8 @@
 "use client";
 
-import { useTransition, useState } from "react";
+import { useEffect, useState, useTransition } from "react";
 import { generateInviteLink, revokeInviteLink } from "@/app/(app)/tenants/actions";
+import { formatES } from "@/lib/dates";
 import { useToast } from "@/lib/toast";
 import { useConfirm } from "@/lib/confirm";
 import type { VerticalCopy } from "@/lib/verticals";
@@ -11,30 +12,39 @@ type Props = {
   currentToken: string | null;
   revokedAt: Date | null;
   copy: VerticalCopy;
+  baseUrl: string;
 };
 
 /**
  * The customer's only way in. Links do not expire on a timer — a financing
  * customer needs theirs for years — so access ends only when the owner
- * revokes it here.
+ * deactivates it here.
  */
 export default function InviteLink({
   tenantId,
   currentToken,
   revokedAt,
   copy,
+  baseUrl,
 }: Props) {
   const [pending, startTransition] = useTransition();
   const [token, setToken] = useState(currentToken);
   const [revoked, setRevoked] = useState<Date | null>(revokedAt);
+  const [copied, setCopied] = useState(false);
   const { toast } = useToast();
   const { confirm } = useConfirm();
 
   const isActive = Boolean(token) && !revoked;
 
   const portalUrl = token
-    ? `${typeof window !== "undefined" ? window.location.origin : ""}/portal/${token}`
+    ? `${baseUrl}/portal/${token}`
     : null;
+
+  useEffect(() => {
+    if (!copied) return;
+    const timer = setTimeout(() => setCopied(false), 1600);
+    return () => clearTimeout(timer);
+  }, [copied]);
 
   // The confirm() await MUST happen outside startTransition. Inside, the
   // dialog's state update is trapped in the pending transition, so the modal
@@ -65,9 +75,9 @@ export default function InviteLink({
 
   async function handleRevoke() {
     const ok = await confirm({
-      title: "¿Revocar el enlace?",
+      title: "¿Desactivar el enlace?",
       message: `Tu ${copy.customer} dejará de ver sus pagos, recibos y avisos: el enlace que tiene ya no abrirá. Puedes generar uno nuevo cuando quieras.`,
-      confirmLabel: "Revocar enlace",
+      confirmLabel: "Desactivar enlace",
       destructive: true,
     });
     if (!ok) return;
@@ -75,7 +85,7 @@ export default function InviteLink({
       const result = await revokeInviteLink(tenantId);
       if (result.ok) {
         setRevoked(new Date());
-        toast("Enlace revocado. El anterior ya no abre.", "info");
+        toast("Enlace desactivado. El anterior ya no abre.", "info");
       } else if (result.error) {
         toast(result.error, "error");
       }
@@ -85,7 +95,10 @@ export default function InviteLink({
   function handleCopy() {
     if (!portalUrl) return;
     navigator.clipboard.writeText(portalUrl).then(
-      () => toast("Enlace copiado. Pégalo en WhatsApp para enviárselo."),
+      () => {
+        setCopied(true);
+        toast("Enlace copiado. Pégalo en WhatsApp para enviárselo.");
+      },
       // Clipboard blocked (permissions, insecure origin): the field is still
       // there to copy by hand, and saying nothing looked like a dead button.
       () => toast("No pudimos copiarlo. Mantén presionado el enlace y cópialo a mano.", "error")
@@ -93,68 +106,56 @@ export default function InviteLink({
   }
 
   return (
-    <div className="app-card p-5 space-y-3">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="text-sm font-semibold text-foreground">
-            Enlace del portal para tu {copy.customer}
+    <section className="rm-panel rm-panel--pad">
+      <h2 className="rm-h2">Su página de pagos</h2>
+      {isActive && portalUrl ? (
+        <>
+          <p className="rm-small rm-muted mt-1">
+            Ve lo que debe, cómo pagarte y sus recibos. Sin contraseña.
           </p>
-          <p className="text-xs text-muted-foreground mt-0.5">
-            Con él ve sus pagos, recibos y avisos sin crear cuenta. Envíaselo por WhatsApp. No
-            caduca: sigue activo hasta que lo revoques.
-          </p>
-        </div>
-        <div className="flex items-center gap-2 flex-shrink-0">
-          {isActive && (
-            <button
-              type="button"
-              onClick={handleRevoke}
-              disabled={pending}
-              className="text-xs border border-card-border rounded-lg px-3 py-1.5 text-muted-foreground hover:text-destructive hover:border-destructive transition-colors disabled:opacity-50"
-            >
-              Revocar
+          <div className="rm-copy mt-4">
+            <span>{portalUrl.replace(/^https?:\/\//, "")}</span>
+            <button type="button" className="rm-btn rm-btn--tonal" onClick={handleCopy}>
+              {copied ? "Copiado" : "Copiar"}
             </button>
+          </div>
+          <div className="mt-3 flex flex-wrap items-center gap-4">
+            <a
+              className="rm-link"
+              href={portalUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              Abrir
+            </a>
+            <button type="button" className="rm-link" onClick={handleGenerate} disabled={pending}>
+              {pending ? "Generando…" : "Cambiar enlace"}
+            </button>
+            <button type="button" className="rm-link" onClick={handleRevoke} disabled={pending}>
+              Desactivar
+            </button>
+          </div>
+        </>
+      ) : (
+        <>
+          <p className="rm-small rm-muted mt-1">
+            Dale un enlace para que vea lo que debe y cómo pagarte.
+          </p>
+          {revoked && (
+            <p className="rm-small rm-muted mt-1">
+              Desactivaste el enlace anterior el {formatES(revoked, "d 'de' MMMM")}.
+            </p>
           )}
           <button
             type="button"
+            className="rm-btn rm-btn--primary mt-4"
             onClick={handleGenerate}
             disabled={pending}
-            className="text-xs border border-card-border rounded-lg px-3 py-1.5 text-muted-foreground hover:text-foreground hover:bg-muted transition-colors disabled:opacity-50"
           >
-            {pending ? "Generando…" : isActive ? "Generar nuevo" : "Generar enlace"}
+            {pending ? "Generando…" : "Crear enlace"}
           </button>
-        </div>
-      </div>
-
-      {isActive && portalUrl && (
-        <div className="flex items-center gap-2">
-          <input
-            readOnly
-            value={portalUrl}
-            aria-label={`Enlace del portal de tu ${copy.customer}`}
-            className="flex-1 rounded-lg border border-card-border bg-muted px-3 py-2 text-xs text-muted-foreground min-w-0 truncate"
-          />
-          <button
-            type="button"
-            onClick={handleCopy}
-            className="flex-shrink-0 text-xs font-semibold px-3 py-2 rounded-lg bg-primary text-primary-foreground hover:opacity-90 transition-opacity"
-          >
-            Copiar
-          </button>
-        </div>
+        </>
       )}
-
-      {token && revoked && (
-        <p className="text-xs border alert-warning rounded-lg px-3 py-2">
-          Revocado el{" "}
-          {revoked.toLocaleDateString("es-MX", {
-            day: "numeric",
-            month: "long",
-            year: "numeric",
-          })}
-          . Ya no abre; genera uno nuevo y envíaselo para que vuelva a entrar.
-        </p>
-      )}
-    </div>
+    </section>
   );
 }

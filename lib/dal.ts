@@ -12,27 +12,31 @@
 // installed (node_modules/next/dist/docs/01-app/02-guides/data-security.md).
 import "server-only";
 import { randomUUID } from "crypto";
-import { eq, and, desc, sql, inArray, isNull } from "drizzle-orm";
+import { eq, and, asc, desc, gte, sql, inArray, isNull, max } from "drizzle-orm";
 import type { SQL } from "drizzle-orm";
+import { fromZonedTime } from "date-fns-tz";
 import {
-  db, tenant, rentPayment, billType, bill, user, document, receiptCounter,
+  db, tenant, rentPayment, billType, bill, document, receiptCounter,
   organization,
-  lease, communicationLog, auditLog, paymentTransaction,
+  lease, communicationLog, auditLog, paymentTransaction, paymentReport,
   tenantGroup, announcement,
 } from "@/lib/db";
-import type { Announcement } from "@/lib/db";
+import type { Announcement, PaymentReport } from "@/lib/db";
 import type { AuditContext } from "@/lib/audit";
-import { yearInAppTZ } from "@/lib/dates";
+import { TIMEZONE, todayMX, yearInAppTZ } from "@/lib/dates";
+import { accountFor } from "@/lib/ledger";
+import type { Obligation } from "@/lib/ledger";
+import type { PayInfo } from "@/lib/queue";
+import type { Movement } from "@/lib/report-data";
 import {
   OWNER_BOARD_LIMIT, PORTAL_BOARD_LIMIT, PINNED_MAX,
   isUniqueViolation, isForeignKeyViolation,
   isGroupArchivedViolation, isPinLimitViolation,
 } from "@/lib/groups";
 import type {
-  NewTenant, NewRentPayment, Tenant, RentPayment,
+  NewTenant, Tenant, RentPayment,
   BillType, Bill, NewBill, Document, NewDocument,
   Lease, NewLease, CommunicationLog, NewCommunicationLog, AuditLog,
-  PaymentTransaction,
 } from "@/lib/db";
 
 /** The subset of a new document's fields callers supply for an attachment upload. */
@@ -43,29 +47,6 @@ type NewAttachment = Pick<
 
 import type { ApprovedSession } from "@/lib/session";
 import type { Installment } from "@/lib/schedule";
-
-/**
- * A rent_payment row belonging to a MENSUAL agreement, where the calendar
- * period is guaranteed present.
- *
- * Since migration 0010 `period_year` / `period_month` are nullable — that is
- * what makes a weekly plan representable. But every screen built before Tier 1
- * (the dashboard punctuality figure, the tenant payment grid, the portal, the
- * CSV and PDF exports) keys payments by `${year}-${month}` and indexes month
- * names by `periodMonth - 1`. Handing those an installment with a null period
- * would not raise an error; it would silently produce a `"null-null"` map key
- * that every non-monthly row collides on, and an `undefined` month name in the
- * exports.
- *
- * So `forTenant` narrows to monthly rows and returns this type, and the
- * non-monthly obligation list has its own accessor (`allForTenant`). Callers
- * are separated by which question they are asking, not by a runtime filter
- * each screen has to remember to apply.
- */
-export type MonthlyRentPayment = RentPayment & {
-  periodYear: number;
-  periodMonth: number;
-};
 
 // ─── Groups and announcements: shapes ─────────────────────────────────────
 
@@ -170,6 +151,44 @@ export type PortalAnnouncement = {
   createdAt: Date;
   /** Moves only on a title/body edit; `> createdAt` means "edited". */
   updatedAt: Date;
+};
+
+// ─── Payments: shapes ─────────────────────────────────────────────────────
+
+/** One movement of money against one obligation. See `payments.register`. */
+export type RegisterParams = {
+  /** uuid made in the browser when the sheet opens; it is the ledger row's id. */
+  requestId: string;
+  tenant: Tenant;
+  target: Obligation;
+  /** >= 0; 0 only with settle. */
+  amountCentavos: number;
+  lateFeeCentavos: number;
+  settle: boolean;
+  receivedAt: Date;
+  method: string | null;
+  reference: string | null;
+  note: string | null;
+  createdBy: string;
+  reportId: string | null;
+};
+
+export type RegisterResult =
+  /** `replayed` is true when this request id had already been recorded. */
+  | { ok: true; payment: RentPayment; replayed: boolean }
+  | { ok: false; reason: "already-settled" | "too-much" | "not-found" | "changed" };
+
+export type UndoResult =
+  | { ok: true; voidedReceipt: string | null; previous: RentPayment }
+  | { ok: false; reason: "not-found" | "not-paid" };
+
+/** One obligation that already happened before the account existed. */
+export type OpeningRow = {
+  numero: number | null;
+  periodYear: number | null;
+  periodMonth: number | null;
+  dueDate: string;
+  expectedAmountCentavos: number;
 };
 
 // Correlated subqueries are written with literal identifiers on purpose.
@@ -498,104 +517,6 @@ export function dal(orgId: string) {
     },
 
     payments: {
-      /**
-       * Every MONTHLY obligation for a tenant, newest period first.
-       *
-       * Deliberately narrowed: see `MonthlyRentPayment`. Non-monthly
-       * installments are excluded because every caller of this method keys its
-       * result by (year, month) and would silently corrupt itself on a row
-       * whose period is null. A weekly or quincenal plan's obligations come
-       * from `allForTenant` instead.
-       */
-      async forTenant(tenantId: string): Promise<MonthlyRentPayment[]> {
-        const rows = await db
-          .select()
-          .from(rentPayment)
-          .where(
-            and(
-              eq(rentPayment.tenantId, tenantId),
-              eq(rentPayment.orgId, orgId),
-              sql`${rentPayment.periodYear} IS NOT NULL`
-            )
-          )
-          .orderBy(desc(rentPayment.periodYear), desc(rentPayment.periodMonth));
-        return rows as MonthlyRentPayment[];
-      },
-
-      /**
-       * Every obligation for a tenant regardless of frequency, ordered by the
-       * only key that is meaningful for all of them: the ordinal.
-       *
-       * `numero` rather than `due_date` because the ordinal is the identity
-       * the customer's paper contract uses ("pago 24 de 36"), and because two
-       * obligations can share a due date after a clamp while their ordinals
-       * never collide.
-       */
-      /**
-       * Records one abono against an obligation and re-derives that
-       * obligation's settled state from the transaction ledger.
-       *
-       * The obligation's paid_amount_centavos is a CACHE of the ledger, never
-       * an independent source of truth — recomputing it with a SUM over
-       * payment_transaction means a retry or a concurrent write converges on
-       * the same answer instead of double-counting.
-       *
-       * `paid_at` is set only when the ledger covers the full expected amount
-       * plus any late fee. A partially-paid obligation therefore still reads
-       * as unsettled everywhere in the app, which is what the operator means
-       * by "he still owes for that week".
-       */
-      async recordTransaction(params: {
-        paymentId: string;
-        tenantId: string;
-        amountCentavos: number;
-        receivedAt: Date;
-        method: string | null;
-        reference: string | null;
-        note: string | null;
-        source?: string;
-        createdBy: string;
-      }): Promise<RentPayment | null> {
-        await db.insert(paymentTransaction).values({
-          paymentId: params.paymentId,
-          orgId,
-          tenantId: params.tenantId,
-          amountCentavos: params.amountCentavos,
-          receivedAt: params.receivedAt,
-          method: params.method,
-          reference: params.reference,
-          note: params.note,
-          source: params.source ?? "captura",
-          createdBy: params.createdBy,
-        });
-
-        const rows = await db
-          .update(rentPayment)
-          .set({
-            paidAmountCentavos: sql`(
-              SELECT COALESCE(SUM(${paymentTransaction.amountCentavos}), 0)
-              FROM ${paymentTransaction}
-              WHERE ${paymentTransaction.paymentId} = ${rentPayment.id}
-            )`,
-            paidAt: sql`CASE WHEN (
-              SELECT COALESCE(SUM(${paymentTransaction.amountCentavos}), 0)
-              FROM ${paymentTransaction}
-              WHERE ${paymentTransaction.paymentId} = ${rentPayment.id}
-            ) >= ${rentPayment.expectedAmountCentavos} + ${rentPayment.lateFeeAmountCentavos}
-            THEN (
-              SELECT MAX(${paymentTransaction.receivedAt})
-              FROM ${paymentTransaction}
-              WHERE ${paymentTransaction.paymentId} = ${rentPayment.id}
-            ) ELSE NULL END`,
-            updatedAt: new Date(),
-          })
-          .where(
-            and(eq(rentPayment.id, params.paymentId), eq(rentPayment.orgId, orgId))
-          )
-          .returning();
-        return rows[0] ?? null;
-      },
-
       /** One obligation by id, org-scoped. */
       async getById(paymentId: string): Promise<RentPayment | null> {
         const rows = await db
@@ -604,20 +525,6 @@ export function dal(orgId: string) {
           .where(and(eq(rentPayment.id, paymentId), eq(rentPayment.orgId, orgId)))
           .limit(1);
         return rows[0] ?? null;
-      },
-
-      /** The abono ledger for one obligation, oldest first. */
-      async transactionsFor(paymentId: string): Promise<PaymentTransaction[]> {
-        return db
-          .select()
-          .from(paymentTransaction)
-          .where(
-            and(
-              eq(paymentTransaction.paymentId, paymentId),
-              eq(paymentTransaction.orgId, orgId)
-            )
-          )
-          .orderBy(paymentTransaction.receivedAt);
       },
 
       async allForTenant(tenantId: string): Promise<RentPayment[]> {
@@ -667,153 +574,277 @@ export function dal(orgId: string) {
         return values.length;
       },
 
-      async get(tenantId: string, year: number, month: number): Promise<RentPayment | null> {
+      /**
+       * Every obligation of every ACTIVE customer, in one query, grouped by
+       * customer. A customer with no obligations is absent from the map.
+       */
+      async forActiveTenants(): Promise<Map<string, RentPayment[]>> {
+        const rows = await db
+          .select({ payment: rentPayment })
+          .from(rentPayment)
+          .innerJoin(tenant, eq(tenant.id, rentPayment.tenantId))
+          .where(
+            and(
+              eq(rentPayment.orgId, orgId),
+              eq(tenant.orgId, orgId),
+              eq(tenant.active, true)
+            )
+          )
+          .orderBy(rentPayment.numero, rentPayment.dueDate);
+        const byTenant = new Map<string, RentPayment[]>();
+        for (const { payment } of rows) {
+          const list = byTenant.get(payment.tenantId);
+          if (list) list.push(payment);
+          else byTenant.set(payment.tenantId, [payment]);
+        }
+        return byTenant;
+      },
+
+      /**
+       * Every live movement of money received since `from`. Imported history
+       * (`migracion`) and customers archived since are included: that money
+       * was collected, whatever its source.
+       */
+      async movements(from: Date): Promise<Movement[]> {
+        return db
+          .select({
+            tenantId: paymentTransaction.tenantId,
+            amountCentavos: paymentTransaction.amountCentavos,
+            receivedAt: paymentTransaction.receivedAt,
+          })
+          .from(paymentTransaction)
+          .where(
+            and(
+              eq(paymentTransaction.orgId, orgId),
+              isNull(paymentTransaction.reversedAt),
+              gte(paymentTransaction.receivedAt, from)
+            )
+          );
+      },
+
+      /**
+       * Every live movement received since `from`, newest first, with the
+       * customer's name and whether its obligation is settled.
+       */
+      async receivedSince(from: Date): Promise<
+        {
+          id: string;
+          paymentId: string;
+          tenantId: string;
+          tenantName: string;
+          amountCentavos: number;
+          receivedAt: Date;
+          method: string | null;
+          settled: boolean;
+        }[]
+      > {
+        const rows = await db
+          .select({
+            id: paymentTransaction.id,
+            paymentId: paymentTransaction.paymentId,
+            tenantId: paymentTransaction.tenantId,
+            tenantName: tenant.name,
+            amountCentavos: paymentTransaction.amountCentavos,
+            receivedAt: paymentTransaction.receivedAt,
+            method: paymentTransaction.method,
+            paidAt: rentPayment.paidAt,
+          })
+          .from(paymentTransaction)
+          .innerJoin(
+            tenant,
+            and(eq(tenant.id, paymentTransaction.tenantId), eq(tenant.orgId, orgId))
+          )
+          .innerJoin(
+            rentPayment,
+            and(eq(rentPayment.id, paymentTransaction.paymentId), eq(rentPayment.orgId, orgId))
+          )
+          .where(
+            and(
+              eq(paymentTransaction.orgId, orgId),
+              isNull(paymentTransaction.reversedAt),
+              gte(paymentTransaction.receivedAt, from)
+            )
+          )
+          .orderBy(desc(paymentTransaction.receivedAt), desc(paymentTransaction.createdAt));
+        return rows.map((r) => ({
+          id: r.id,
+          paymentId: r.paymentId,
+          tenantId: r.tenantId,
+          tenantName: r.tenantName,
+          amountCentavos: r.amountCentavos,
+          receivedAt: r.receivedAt,
+          method: r.method,
+          settled: r.paidAt !== null,
+        }));
+      },
+
+      /**
+       * Registers one movement of money against one obligation.
+       *
+       * Every statement runs in ONE `db.batch()` (one Postgres transaction), so
+       * the movement, the recomputed cache and the report confirmation commit
+       * or fail together. The outcome is read back inside the same batch, so
+       * a retry with the same `requestId` converges instead of double-counting.
+       */
+      async register(p: RegisterParams): Promise<RegisterResult> {
+        const t = p.tenant.id;
+        const o = p.target;
+        const reportId = p.reportId;
+        const key =
+          o.periodYear !== null
+            ? sql`"period_year" = ${o.periodYear}::smallint AND "period_month" = ${o.periodMonth}::smallint`
+            : sql`"numero" = ${o.numero}::int`;
+
+        const statements: SQL[] = [];
+        // 0. Two confirmations of one report wait for each other.
+        if (reportId !== null) {
+          statements.push(sql`
+            SELECT "id" FROM "payment_report"
+            WHERE "id" = ${reportId}::uuid AND "org_id" = ${orgId} AND "tenant_id" = ${t}::uuid
+            FOR UPDATE`);
+        }
+        // 1. The obligation does not exist yet: create it, unless the money is refused.
+        if (o.paymentId === null) {
+          statements.push(sql`
+            INSERT INTO "rent_payment"
+              ("tenant_id","org_id","numero","period_year","period_month","due_date","expected_amount_centavos","late_fee_percent")
+            SELECT ${t}::uuid, ${orgId}::text, ${o.numero}::int, ${o.periodYear}::smallint, ${o.periodMonth}::smallint,
+              ${o.dueDate}::date, ${o.expectedCentavos}::int, ${p.tenant.lateFeePercent}::numeric
+            WHERE ${p.settle}::boolean OR ${p.amountCentavos}::int <= ${o.expectedCentavos}::int + ${p.lateFeeCentavos}::int
+            ON CONFLICT DO NOTHING`);
+        }
+        // 2. The movement. FOR UPDATE makes a second, simultaneous payment wait and then see the first one.
+        const movementAt = statements.length;
+        const reportOpen =
+          reportId !== null
+            ? sql`AND EXISTS (
+                SELECT 1 FROM "payment_report" pr
+                WHERE pr."id" = ${reportId}::uuid AND pr."org_id" = ${orgId}
+                  AND pr."tenant_id" = x."tenant_id" AND pr."status" = 'pending')`
+            : sql``;
+        statements.push(sql`
+          INSERT INTO "payment_transaction"
+            ("id","payment_id","org_id","tenant_id","amount_centavos","received_at","method","reference","note","source","created_by")
+          SELECT ${p.requestId}::uuid, x."id", x."org_id", x."tenant_id", ${p.amountCentavos}::int,
+            ${p.receivedAt.toISOString()}::timestamp, ${p.method}::text, ${p.reference}::text, ${p.note}::text,
+            'captura', ${p.createdBy}::text
+          FROM "rent_payment" x
+          WHERE x."org_id" = ${orgId} AND x."tenant_id" = ${t}::uuid AND (${key}) AND x."paid_at" IS NULL
+            AND (${p.settle}::boolean OR COALESCE(x."paid_amount_centavos",0) + ${p.amountCentavos}::int <= x."expected_amount_centavos" + ${p.lateFeeCentavos}::int)
+            ${reportOpen}
+          FOR UPDATE OF x
+          ON CONFLICT ("id") DO NOTHING
+          RETURNING "id"`);
+        // 3. Recompute from the ledger. Runs only when the movement exists, so a refused payment changes nothing.
+        statements.push(sql`
+          WITH s AS (
+            SELECT x."id", SUM(l."amount_centavos")::int AS total, MAX(l."received_at") AS last_at
+            FROM "rent_payment" x JOIN "payment_transaction" l ON l."payment_id" = x."id" AND l."reversed_at" IS NULL
+            WHERE x."org_id" = ${orgId} AND x."tenant_id" = ${t}::uuid AND (${key})
+              AND EXISTS (SELECT 1 FROM "payment_transaction" r WHERE r."id" = ${p.requestId}::uuid AND r."amount_centavos" = ${p.amountCentavos}::int AND r."payment_id" = x."id" AND r."reversed_at" IS NULL)
+            GROUP BY x."id"
+          ), f AS (
+            SELECT s.*, CASE WHEN ${p.settle}::boolean THEN LEAST(${p.lateFeeCentavos}::int, s.total) ELSE ${p.lateFeeCentavos}::int END AS fee FROM s
+          )
+          UPDATE "rent_payment" u SET
+            "late_fee_amount_centavos" = f.fee,
+            "agreed_amount_centavos" = CASE WHEN ${p.settle}::boolean AND u."expected_amount_centavos" <> f.total - f.fee THEN COALESCE(u."agreed_amount_centavos", u."expected_amount_centavos") ELSE u."agreed_amount_centavos" END,
+            "expected_amount_centavos" = CASE WHEN ${p.settle}::boolean THEN f.total - f.fee ELSE u."expected_amount_centavos" END,
+            "paid_amount_centavos" = f.total,
+            "paid_at" = CASE WHEN ${p.settle}::boolean OR f.total >= u."expected_amount_centavos" + f.fee THEN f.last_at ELSE NULL END,
+            "payment_method" = ${p.method}::text, "payment_reference" = ${p.reference}::text, "note" = COALESCE(${p.note}::text, u."note"),
+            "updated_at" = now()
+          FROM f WHERE u."id" = f."id" AND u."paid_at" IS NULL`);
+        // 4. Confirm the customer's claim, when this payment answers one.
+        if (reportId !== null) {
+          statements.push(sql`
+            UPDATE "payment_report" SET "status" = 'confirmed', "resolved_at" = now(), "resolved_by" = ${p.createdBy}::text
+            WHERE "id" = ${reportId}::uuid AND "org_id" = ${orgId} AND "tenant_id" = ${t}::uuid AND "status" = 'pending'
+              AND EXISTS (SELECT 1 FROM "payment_transaction" r WHERE r."id" = ${p.requestId}::uuid AND r."amount_centavos" = ${p.amountCentavos}::int AND r."org_id" = ${orgId})`);
+        }
+        // 5. The outcome: the obligation row and whether this request's movement is recorded on it.
+        statements.push(sql`
+          SELECT x."id", x."paid_at", EXISTS (SELECT 1 FROM "payment_transaction" r WHERE r."id" = ${p.requestId}::uuid AND r."amount_centavos" = ${p.amountCentavos}::int AND r."payment_id" = x."id" AND r."reversed_at" IS NULL) AS recorded
+          FROM "rent_payment" x WHERE x."org_id" = ${orgId} AND x."tenant_id" = ${t}::uuid AND (${key})`);
+        // 6. The reasons, used only when the outcome says nothing was recorded.
+        statements.push(sql`
+          SELECT EXISTS (SELECT 1 FROM "payment_transaction" WHERE "id" = ${p.requestId}::uuid) AS id_used,
+            (${reportId}::uuid IS NOT NULL AND NOT EXISTS (SELECT 1 FROM "payment_report" WHERE "id" = ${reportId}::uuid AND "org_id" = ${orgId} AND "tenant_id" = ${t}::uuid AND "status" = 'pending')) AS report_closed`);
+
+        // Found by position from the end: statements 0, 1 and 4 are optional.
+        const results = await atomic(...statements);
+        const movement = results[movementAt] ?? [];
+        const row = results.at(-2)?.[0];
+        const reasons = results.at(-1)?.[0];
+
+        if (row && bool(row.recorded)) {
+          const loaded = await db
+            .select()
+            .from(rentPayment)
+            .where(and(eq(rentPayment.id, String(row.id)), eq(rentPayment.orgId, orgId)))
+            .limit(1);
+          const payment = loaded[0];
+          if (!payment) return { ok: false, reason: "not-found" };
+          return { ok: true, payment, replayed: movement.length === 0 };
+        }
+        if (row && row.paid_at !== null && row.paid_at !== undefined) {
+          return { ok: false, reason: "already-settled" };
+        }
+        if (reasons && (bool(reasons.id_used) || bool(reasons.report_closed))) {
+          return { ok: false, reason: "changed" };
+        }
+        if (!row && o.paymentId !== null) return { ok: false, reason: "not-found" };
+        return { ok: false, reason: "too-much" };
+      },
+
+      /**
+       * Reverts every live movement of one obligation and clears its settled
+       * state. The movements stay in the ledger, marked `reversed_at`.
+       */
+      async undo(paymentId: string): Promise<UndoResult> {
         const rows = await db
           .select()
           .from(rentPayment)
-          .where(
-            and(
-              eq(rentPayment.tenantId, tenantId),
-              eq(rentPayment.orgId, orgId),
-              eq(rentPayment.periodYear, year),
-              eq(rentPayment.periodMonth, month)
-            )
-          )
+          .where(and(eq(rentPayment.id, paymentId), eq(rentPayment.orgId, orgId)))
           .limit(1);
-        return rows[0] ?? null;
-      },
+        const previous = rows[0];
+        if (!previous) return { ok: false, reason: "not-found" };
+        if (previous.paidAt === null && (previous.paidAmountCentavos ?? 0) === 0) {
+          return { ok: false, reason: "not-paid" };
+        }
 
-      /**
-       * Upsert a MONTHLY obligation, keyed by (tenant, year, month).
-       *
-       * `targetWhere` is not optional decoration: since 0010 the arbiter index
-       * is PARTIAL (`WHERE period_year IS NOT NULL`), and Postgres refuses an
-       * ON CONFLICT whose predicate does not imply the index's — "there is no
-       * unique or exclusion constraint matching the ON CONFLICT
-       * specification". Without this clause every "marcar como pagado" would
-       * fail at runtime.
-       */
-      async upsert(data: Omit<NewRentPayment, "orgId">): Promise<RentPayment> {
-        const rows = await db
-          .insert(rentPayment)
-          .values({ ...data, orgId })
-          .onConflictDoUpdate({
-            target: [rentPayment.tenantId, rentPayment.periodYear, rentPayment.periodMonth],
-            targetWhere: sql`${rentPayment.periodYear} IS NOT NULL`,
-            set: {
-              numero: data.numero ?? null,
-              expectedAmountCentavos: data.expectedAmountCentavos,
-              paidAmountCentavos: data.paidAmountCentavos,
-              paidAt: data.paidAt,
-              lateFeeAmountCentavos: data.lateFeeAmountCentavos,
-              lateFeePercent: data.lateFeePercent,
-              paymentMethod: data.paymentMethod,
-              paymentReference: data.paymentReference,
-              note: data.note,
-              updatedAt: new Date(),
-            },
-          })
-          .returning();
-        return rows[0];
-      },
-
-      async unmark(tenantId: string, year: number, month: number): Promise<boolean> {
-        const rows = await db
-          .update(rentPayment)
-          .set({ paidAmountCentavos: null, paidAt: null, updatedAt: new Date() })
-          .where(
-            and(
-              eq(rentPayment.tenantId, tenantId),
-              eq(rentPayment.orgId, orgId),
-              eq(rentPayment.periodYear, year),
-              eq(rentPayment.periodMonth, month)
-            )
-          )
-          .returning();
-        return rows.length > 0;
-      },
-
-      /**
-       * Owner-side approval of a tenant's payment acknowledgment. A tenant
-       * confirming receipt via the portal is only a claim — this is what
-       * makes it count.
-       */
-      async verifyAcknowledgment(
-        tenantId: string,
-        year: number,
-        month: number
-      ): Promise<RentPayment | null> {
-        const rows = await db
-          .update(rentPayment)
-          .set({ acknowledgmentVerifiedAt: new Date(), updatedAt: new Date() })
-          .where(
-            and(
-              eq(rentPayment.tenantId, tenantId),
-              eq(rentPayment.orgId, orgId),
-              eq(rentPayment.periodYear, year),
-              eq(rentPayment.periodMonth, month),
-              sql`${rentPayment.acknowledgedAt} IS NOT NULL`
-            )
-          )
-          .returning();
-        return rows[0] ?? null;
-      },
-
-      /**
-       * Rejects a tenant's acknowledgment claim, clearing it so the tenant
-       * can resubmit.
-       */
-      async rejectAcknowledgment(
-        tenantId: string,
-        year: number,
-        month: number
-      ): Promise<RentPayment | null> {
-        const rows = await db
-          .update(rentPayment)
-          .set({
-            acknowledgedAt: null,
-            acknowledgedByName: null,
-            acknowledgmentComment: null,
-            acknowledgmentIp: null,
-            acknowledgmentVerifiedAt: null,
-            updatedAt: new Date(),
-          })
-          .where(
-            and(
-              eq(rentPayment.tenantId, tenantId),
-              eq(rentPayment.orgId, orgId),
-              eq(rentPayment.periodYear, year),
-              eq(rentPayment.periodMonth, month)
-            )
-          )
-          .returning();
-        return rows[0] ?? null;
+        await atomic(
+          // The lock makes undo wait for a registration in progress.
+          sql`SELECT "id" FROM "rent_payment" WHERE "id" = ${paymentId}::uuid AND "org_id" = ${orgId} FOR UPDATE`,
+          sql`UPDATE "payment_transaction" SET "reversed_at" = now()
+            WHERE "payment_id" = ${paymentId}::uuid AND "org_id" = ${orgId} AND "reversed_at" IS NULL`,
+          sql`UPDATE "rent_payment" SET "paid_amount_centavos" = NULL, "paid_at" = NULL, "late_fee_amount_centavos" = 0,
+            "expected_amount_centavos" = COALESCE("agreed_amount_centavos","expected_amount_centavos"), "agreed_amount_centavos" = NULL,
+            "payment_method" = NULL, "payment_reference" = NULL, "receipt_number" = NULL, "updated_at" = now()
+            WHERE "id" = ${paymentId}::uuid AND "org_id" = ${orgId}`
+        );
+        return { ok: true, voidedReceipt: previous.receiptNumber, previous };
       },
 
       /**
        * Assigns a permanent receipt number on first access and returns it.
        * Never reassigns or reuses a number once issued, even across
-       * unmark/re-mark cycles.
+       * undo and re-record cycles. Null for an unpaid row or an opening balance.
        */
-      async getOrAssignReceiptNumber(
-        tenantId: string,
-        year: number,
-        month: number
-      ): Promise<string | null> {
+      async receiptNumberFor(paymentId: string): Promise<string | null> {
         const rows = await db
-          .select({ id: rentPayment.id, receiptNumber: rentPayment.receiptNumber })
+          .select({
+            id: rentPayment.id,
+            receiptNumber: rentPayment.receiptNumber,
+            paidAt: rentPayment.paidAt,
+            paymentMethod: rentPayment.paymentMethod,
+          })
           .from(rentPayment)
-          .where(
-            and(
-              eq(rentPayment.tenantId, tenantId),
-              eq(rentPayment.orgId, orgId),
-              eq(rentPayment.periodYear, year),
-              eq(rentPayment.periodMonth, month)
-            )
-          )
+          .where(and(eq(rentPayment.id, paymentId), eq(rentPayment.orgId, orgId)))
           .limit(1);
         const existing = rows[0];
         if (!existing) return null;
+        if (existing.paidAt === null || existing.paymentMethod === "opening") return null;
         if (existing.receiptNumber) return existing.receiptNumber;
 
         // The folio year is the year where the business is, not where the
@@ -833,17 +864,110 @@ export function dal(orgId: string) {
         const updated = await db
           .update(rentPayment)
           .set({ receiptNumber: number })
-          .where(and(eq(rentPayment.id, existing.id), sql`${rentPayment.receiptNumber} IS NULL`))
+          .where(
+            and(
+              eq(rentPayment.id, existing.id),
+              sql`${rentPayment.receiptNumber} IS NULL`,
+              sql`${rentPayment.paidAt} IS NOT NULL`
+            )
+          )
           .returning({ receiptNumber: rentPayment.receiptNumber });
         if (updated[0]) return updated[0].receiptNumber;
 
-        // Lost the race to a concurrent request — read back whatever it assigned.
+        // Nothing was stored: read back what is there, never the number that was not stored.
         const reread = await db
           .select({ receiptNumber: rentPayment.receiptNumber })
           .from(rentPayment)
           .where(eq(rentPayment.id, existing.id))
           .limit(1);
-        return reread[0]?.receiptNumber ?? number;
+        return reread[0]?.receiptNumber ?? null;
+      },
+
+      /**
+       * Writes the obligations that happened before the account existed. They
+       * are settled by definition: no ledger rows, no receipt.
+       */
+      async createOpening(tenantId: string, rows: OpeningRow[]): Promise<number> {
+        if (rows.length === 0) return 0;
+        const values = rows.map((r) => ({
+          tenantId,
+          orgId,
+          numero: r.numero,
+          periodYear: r.periodYear,
+          periodMonth: r.periodMonth,
+          dueDate: r.dueDate,
+          expectedAmountCentavos: r.expectedAmountCentavos,
+          paidAmountCentavos: r.expectedAmountCentavos,
+          paidAt: fromZonedTime(`${r.dueDate}T12:00:00`, TIMEZONE),
+          paymentMethod: "opening",
+        }));
+        await db.insert(rentPayment).values(values).onConflictDoNothing();
+        return rows.length;
+      },
+
+      /**
+       * Settles existing obligations as opening balances: the expected amount
+       * is taken as paid, at noon of the due date in the app's zone.
+       */
+      async settleOpening(ids: string[]): Promise<number> {
+        if (ids.length === 0) return 0;
+        const changed = await db
+          .update(rentPayment)
+          .set({
+            paidAmountCentavos: sql`"expected_amount_centavos"`,
+            paymentMethod: "opening",
+            paidAt: sql`("due_date" + time '12:00') AT TIME ZONE ${TIMEZONE}::text AT TIME ZONE 'UTC'`,
+            updatedAt: new Date(),
+          })
+          .where(
+            and(
+              inArray(rentPayment.id, ids),
+              eq(rentPayment.orgId, orgId),
+              isNull(rentPayment.paidAt)
+            )
+          )
+          .returning({ id: rentPayment.id });
+        return changed.length;
+      },
+
+      /**
+       * Inserts unpaid obligations for a plan: one multi-row insert, and a row
+       * that already exists (same ordinal or period) is left alone.
+       */
+      async materialize(tenantId: string, rows: OpeningRow[], lateFeePercent: string): Promise<number> {
+        if (rows.length === 0) return 0;
+        const values = rows.map((i) => ({
+          tenantId,
+          orgId,
+          numero: i.numero,
+          periodYear: i.periodYear,
+          periodMonth: i.periodMonth,
+          dueDate: i.dueDate,
+          expectedAmountCentavos: i.expectedAmountCentavos,
+          lateFeePercent,
+        }));
+        await db.insert(rentPayment).values(values).onConflictDoNothing();
+        return rows.length;
+      },
+
+      /** Every obligation of the business, archived customers included, by customer name then due date. */
+      async exportRows(): Promise<
+        { tenant: Pick<Tenant, "name" | "address" | "active" | "paymentCount">; payment: RentPayment }[]
+      > {
+        return db
+          .select({
+            tenant: {
+              name: tenant.name,
+              address: tenant.address,
+              active: tenant.active,
+              paymentCount: tenant.paymentCount,
+            },
+            payment: rentPayment,
+          })
+          .from(rentPayment)
+          .innerJoin(tenant, eq(tenant.id, rentPayment.tenantId))
+          .where(and(eq(rentPayment.orgId, orgId), eq(tenant.orgId, orgId)))
+          .orderBy(asc(tenant.name), asc(rentPayment.dueDate));
       },
     },
 
@@ -871,20 +995,6 @@ export function dal(orgId: string) {
           .where(and(eq(document.id, id), eq(document.orgId, orgId)))
           .returning();
         return rows.length > 0;
-      },
-
-      async forEntity(relatedType: string, relatedId: string): Promise<Document[]> {
-        return db
-          .select()
-          .from(document)
-          .where(
-            and(
-              eq(document.orgId, orgId),
-              eq(document.relatedType, relatedType),
-              eq(document.relatedId, relatedId)
-            )
-          )
-          .orderBy(desc(document.createdAt));
       },
 
       /**
@@ -942,16 +1052,6 @@ export function dal(orgId: string) {
           .orderBy(desc(lease.startDate));
       },
 
-      async getCurrent(tenantId: string): Promise<Lease | null> {
-        const rows = await db
-          .select()
-          .from(lease)
-          .where(and(eq(lease.tenantId, tenantId), eq(lease.orgId, orgId)))
-          .orderBy(desc(lease.startDate))
-          .limit(1);
-        return rows[0] ?? null;
-      },
-
       async get(id: string): Promise<Lease | null> {
         const rows = await db
           .select()
@@ -959,6 +1059,48 @@ export function dal(orgId: string) {
           .where(and(eq(lease.id, id), eq(lease.orgId, orgId)))
           .limit(1);
         return rows[0] ?? null;
+      },
+
+      /**
+       * The current lease of each ACTIVE customer (the one with the latest
+       * start date) when it is still marked active and its end date has
+       * arrived by `date`. Ended leases are included: they are what needs
+       * attention.
+       */
+      async endingBy(
+        date: string
+      ): Promise<{ leaseId: string; tenantId: string; tenantName: string; endDate: string }[]> {
+        const rows = await db
+          .select({
+            id: lease.id,
+            tenantId: lease.tenantId,
+            tenantName: tenant.name,
+            endDate: lease.endDate,
+            status: lease.status,
+          })
+          .from(lease)
+          .innerJoin(tenant, eq(tenant.id, lease.tenantId))
+          .where(and(eq(lease.orgId, orgId), eq(tenant.orgId, orgId), eq(tenant.active, true)))
+          .orderBy(desc(lease.startDate), desc(lease.createdAt));
+
+        // Newest start first, so the first row seen for a customer is the current lease.
+        const current = new Map<string, (typeof rows)[number]>();
+        for (const row of rows) {
+          if (!current.has(row.tenantId)) current.set(row.tenantId, row);
+        }
+
+        const ending: { leaseId: string; tenantId: string; tenantName: string; endDate: string }[] = [];
+        for (const row of current.values()) {
+          if (row.status === "active" && row.endDate !== null && row.endDate <= date) {
+            ending.push({
+              leaseId: row.id,
+              tenantId: row.tenantId,
+              tenantName: row.tenantName,
+              endDate: row.endDate,
+            });
+          }
+        }
+        return ending.sort((a, b) => (a.endDate < b.endDate ? -1 : a.endDate > b.endDate ? 1 : 0));
       },
 
       async create(data: Omit<NewLease, "orgId">): Promise<Lease> {
@@ -979,6 +1121,87 @@ export function dal(orgId: string) {
           .where(and(eq(lease.id, id), eq(lease.orgId, orgId)))
           .returning();
         return rows[0] ?? null;
+      },
+    },
+
+    paymentReports: {
+      /**
+       * The customers' "ya pagué" claims still waiting for the owner, oldest
+       * first. Only active customers are listed.
+       */
+      async pending(): Promise<(PaymentReport & { tenantName: string; tenantAddress: string | null })[]> {
+        const rows = await db
+          .select({
+            report: paymentReport,
+            tenantName: tenant.name,
+            tenantAddress: tenant.address,
+          })
+          .from(paymentReport)
+          .innerJoin(tenant, eq(tenant.id, paymentReport.tenantId))
+          .where(
+            and(
+              eq(paymentReport.orgId, orgId),
+              eq(paymentReport.status, "pending"),
+              eq(tenant.orgId, orgId),
+              eq(tenant.active, true)
+            )
+          )
+          .orderBy(asc(paymentReport.createdAt));
+        return rows.map(({ report, tenantName, tenantAddress }) => ({
+          ...report,
+          tenantName,
+          tenantAddress,
+        }));
+      },
+
+      /** Marks a pending claim as rejected. Null when it is not a pending claim of this business. */
+      async reject(id: string, by: string): Promise<PaymentReport | null> {
+        const rows = await db
+          .update(paymentReport)
+          .set({ status: "rejected", resolvedAt: new Date(), resolvedBy: by })
+          .where(
+            and(
+              eq(paymentReport.id, id),
+              eq(paymentReport.orgId, orgId),
+              eq(paymentReport.status, "pending")
+            )
+          )
+          .returning();
+        return rows[0] ?? null;
+      },
+    },
+
+    reminders: {
+      /** When each customer was last sent a reminder from the app, by customer id. */
+      async lastByTenant(): Promise<Map<string, Date>> {
+        const rows = await db
+          .select({ tenantId: auditLog.entityId, lastAt: max(auditLog.createdAt) })
+          .from(auditLog)
+          .where(and(eq(auditLog.orgId, orgId), eq(auditLog.action, "reminder.opened")))
+          .groupBy(auditLog.entityId);
+        const byTenant = new Map<string, Date>();
+        for (const row of rows) {
+          if (row.lastAt) byTenant.set(row.tenantId, row.lastAt);
+        }
+        return byTenant;
+      },
+    },
+
+    organization: {
+      /** Replaces how customers pay this business. True when the organization row changed. */
+      async updatePayInfo(info: PayInfo): Promise<boolean> {
+        const rows = await db
+          .update(organization)
+          .set({
+            payBank: info.bank,
+            payHolder: info.holder,
+            payClabe: info.clabe,
+            payNote: info.note,
+            updatedAt: new Date(),
+          })
+          .where(eq(organization.id, orgId))
+          .returning({ id: organization.id });
+        return rows.length > 0;
       },
     },
 
@@ -1039,14 +1262,6 @@ export function dal(orgId: string) {
           .values({ orgId, name: trimmed })
           .returning();
         return rows[0];
-      },
-
-      async delete(id: string): Promise<boolean> {
-        const rows = await db
-          .delete(billType)
-          .where(and(eq(billType.id, id), eq(billType.orgId, orgId)))
-          .returning();
-        return rows.length > 0;
       },
     },
 
@@ -1611,11 +1826,6 @@ export function dal(orgId: string) {
         };
       },
 
-      /** `board(groupId).rows` — kept for callers that do not need `hasMore`. */
-      async forGroup(groupId: string): Promise<Announcement[]> {
-        return (await this.board(groupId)).rows;
-      },
-
       /** One non-deleted announcement, org-scoped. */
       async get(id: string): Promise<Announcement | null> {
         const rows = await db
@@ -1958,6 +2168,15 @@ export type PortalData = {
    * history is still good, only the board could not be loaded.
    */
   announcementsFailed: boolean;
+  /** How customers pay this business, from the organization row. */
+  pay: PayInfo;
+  /** The customer's open "ya pagué" claim, or null. */
+  pendingReport: PaymentReport | null;
+  /**
+   * The customer's latest claim when the owner rejected it less than 30 days
+   * ago, or null.
+   */
+  rejectedReport: PaymentReport | null;
 };
 
 export async function getPortalByToken(token: string): Promise<PortalData | null> {
@@ -1965,6 +2184,10 @@ export async function getPortalByToken(token: string): Promise<PortalData | null
     .select({
       tenant: tenant,
       ownerName: organization.name,
+      payBank: organization.payBank,
+      payHolder: organization.payHolder,
+      payClabe: organization.payClabe,
+      payNote: organization.payNote,
       groupId: tenantGroup.id,
       groupName: tenantGroup.name,
     })
@@ -1987,7 +2210,7 @@ export async function getPortalByToken(token: string): Promise<PortalData | null
 
   if (!rows[0]) return null;
 
-  const { tenant: t, ownerName, groupId, groupName } = rows[0];
+  const { tenant: t, ownerName, payBank, payHolder, payClabe, payNote, groupId, groupName } = rows[0];
 
   // Check expiry
   if (t.inviteRevokedAt) return null;
@@ -2039,7 +2262,7 @@ export async function getPortalByToken(token: string): Promise<PortalData | null
         )
     : Promise.resolve({ ok: true as const, rows: [] });
 
-  const [payments, bills, leases, documents, board] = await Promise.all([
+  const [payments, bills, leases, documents, board, latestReportRows] = await Promise.all([
     db
       .select()
       .from(rentPayment)
@@ -2098,7 +2321,18 @@ export async function getPortalByToken(token: string): Promise<PortalData | null
       )
       .orderBy(desc(document.createdAt)),
     announcementsQuery,
+    // The latest claim of any status: it decides both the open claim and a
+    // recent rejection, so one query serves both.
+    db
+      .select()
+      .from(paymentReport)
+      .where(and(eq(paymentReport.tenantId, t.id), eq(paymentReport.orgId, t.orgId)))
+      .orderBy(desc(paymentReport.createdAt))
+      .limit(1),
   ]);
+
+  const latestReport = latestReportRows[0] ?? null;
+  const rejectedWindowMs = 30 * 24 * 60 * 60 * 1000;
 
   return {
     tenant: { ...t, ownerName },
@@ -2110,6 +2344,14 @@ export async function getPortalByToken(token: string): Promise<PortalData | null
     announcements: board.ok ? board.rows.slice(0, PORTAL_BOARD_LIMIT) : [],
     announcementsHasMore: board.ok && board.rows.length > PORTAL_BOARD_LIMIT,
     announcementsFailed: !board.ok,
+    pay: { bank: payBank, holder: payHolder, clabe: payClabe, note: payNote },
+    pendingReport: latestReport?.status === "pending" ? latestReport : null,
+    rejectedReport:
+      latestReport?.status === "rejected" &&
+      latestReport.resolvedAt !== null &&
+      Date.now() - latestReport.resolvedAt.getTime() < rejectedWindowMs
+        ? latestReport
+        : null,
   };
 }
 
@@ -2166,22 +2408,18 @@ export async function getDocumentForPortalToken(
 }
 
 /**
- * Loads the data needed to render a rent receipt for an unauthenticated
- * portal visitor. Scoped to the tenant behind the invite token, and the
- * requested tenantId must match — never owner-scoped.
+ * One receipt for the customer behind the invite token. The payment must
+ * belong to that customer: a link can show only its own receipts.
  */
-export async function getReceiptDataForPortalToken(
+export async function getReceiptForPortal(
   token: string,
-  tenantId: string,
-  year: number,
-  month: number
-): Promise<{ tenant: Tenant; ownerName: string; ownerEmail: string; payment: RentPayment } | null> {
+  paymentId: string
+): Promise<{ tenant: Tenant; ownerName: string; businessType: string; payment: RentPayment } | null> {
   const rows = await db
-    .select({ tenant, ownerName: organization.name, ownerEmail: user.email })
+    .select({ tenant, ownerName: organization.name, businessType: organization.businessType })
     .from(tenant)
     .innerJoin(organization, eq(tenant.orgId, organization.id))
-    .innerJoin(user, eq(user.organizationId, organization.id))
-    .where(and(eq(tenant.inviteToken, token), eq(tenant.active, true), eq(tenant.id, tenantId)))
+    .where(and(eq(tenant.inviteToken, token), eq(tenant.active, true)))
     .limit(1);
   const row = rows[0];
   if (!row) return null;
@@ -2190,69 +2428,55 @@ export async function getReceiptDataForPortalToken(
   const paymentRows = await db
     .select()
     .from(rentPayment)
-    .where(
-      and(
-        eq(rentPayment.tenantId, tenantId),
-        eq(rentPayment.periodYear, year),
-        eq(rentPayment.periodMonth, month)
-      )
-    )
+    .where(and(eq(rentPayment.id, paymentId), eq(rentPayment.tenantId, row.tenant.id)))
     .limit(1);
   const payment = paymentRows[0];
   if (!payment) return null;
 
-  return { tenant: row.tenant, ownerName: row.ownerName, ownerEmail: row.ownerEmail, payment };
+  return { tenant: row.tenant, ownerName: row.ownerName, businessType: row.businessType, payment };
 }
 
 /**
- * Tenant-side confirmation of a paid rent period, submitted from the
- * public portal. Scoped to the tenant behind the invite token — never
- * owner-scoped, since the caller has no session.
- *
- * Guarded against overwriting an already owner-verified acknowledgment:
- * without the `acknowledgmentVerifiedAt IS NULL` condition, a tenant could
- * resubmit (e.g. correct a typo in their name) *after* the owner already
- * verified the original claim, silently changing what the owner's
- * verification now points at while leaving `acknowledgmentVerifiedAt` set
- * to the old timestamp — a second source of truth going stale. Once
- * verified, the claim is locked; the owner must `rejectAcknowledgment`
- * (which clears everything, including the verified timestamp) before the
- * tenant can resubmit. Zero rows affected here is treated as rejection by
- * the caller, matching the "guarded UPDATE, zero rows = reject" pattern
- * used elsewhere in this file.
+ * A customer's "ya pagué" claim against the oldest obligation that is still
+ * owed. One open claim per customer: a second one is `pending-exists`.
  */
-export async function acknowledgePaymentByToken(
+export async function createPaymentReportByToken(
   token: string,
-  year: number,
-  month: number,
-  params: { name: string; comment: string | null; ipAddress: string | null }
-): Promise<RentPayment | null> {
+  p: { amountCentavos: number; paidOn: string; method: string; reference: string | null }
+): Promise<
+  | { ok: true; report: PaymentReport }
+  | { ok: false; reason: "not-found" | "pending-exists" | "nothing-owed" }
+> {
   const rows = await db
-    .select({ id: tenant.id, inviteRevokedAt: tenant.inviteRevokedAt })
+    .select({ tenant })
     .from(tenant)
     .where(and(eq(tenant.inviteToken, token), eq(tenant.active, true)))
     .limit(1);
-  const t = rows[0];
-  if (!t) return null;
-  if (t.inviteRevokedAt) return null;
+  const t = rows[0]?.tenant;
+  if (!t) return { ok: false, reason: "not-found" };
+  if (t.inviteRevokedAt) return { ok: false, reason: "not-found" };
 
-  const updated = await db
-    .update(rentPayment)
-    .set({
-      acknowledgedAt: new Date(),
-      acknowledgedByName: params.name,
-      acknowledgmentComment: params.comment,
-      acknowledgmentIp: params.ipAddress,
+  const payments = await db
+    .select()
+    .from(rentPayment)
+    .where(and(eq(rentPayment.tenantId, t.id), eq(rentPayment.orgId, t.orgId)));
+  const next = accountFor(t, payments, todayMX()).next;
+  if (next === null) return { ok: false, reason: "nothing-owed" };
+
+  const inserted = await db
+    .insert(paymentReport)
+    .values({
+      orgId: t.orgId,
+      tenantId: t.id,
+      dueDate: next.dueDate,
+      amountCentavos: p.amountCentavos,
+      paidOn: p.paidOn,
+      method: p.method,
+      reference: p.reference,
     })
-    .where(
-      and(
-        eq(rentPayment.tenantId, t.id),
-        eq(rentPayment.periodYear, year),
-        eq(rentPayment.periodMonth, month),
-        sql`${rentPayment.paidAt} IS NOT NULL`,
-        sql`${rentPayment.acknowledgmentVerifiedAt} IS NULL`
-      )
-    )
+    .onConflictDoNothing()
     .returning();
-  return updated[0] ?? null;
+  const report = inserted[0];
+  if (!report) return { ok: false, reason: "pending-exists" };
+  return { ok: true, report };
 }
