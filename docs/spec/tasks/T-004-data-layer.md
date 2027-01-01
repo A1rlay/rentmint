@@ -6,18 +6,18 @@
 
 ## Read first
 - docs/spec/reference/contracts.md §Data layer additions
-- lib/dal.ts: lines 200 to 290 (`atomic`), the `payments` and `leases` sections, `timeline`, and everything from `getPortalByToken` to the end
+- lib/dal.ts: lines 200 to 290 (`atomic`), the `payments` and `leases` sections, `timeline`, `auditLog` use in `timeline`, and everything from `getPortalByToken` to the end
 
 ## Files
 | Path | Action | Must export |
 |---|---|---|
-| lib/dal.ts | EDIT: add the functions in their sections, edit `timeline` and `getPortalByToken` | `RegisterParams`, `RegisterResult`, `UndoResult`, `OpeningRow`, `getReceiptForPortal`, `createPaymentReportByToken` |
+| lib/dal.ts | EDIT: add the functions in their sections, edit `getPortalByToken` and `getOrAssignReceiptNumber` | `RegisterParams`, `RegisterResult`, `UndoResult`, `OpeningRow`, `getReceiptForPortal`, `createPaymentReportByToken` |
 
 ## Spec
 1. `forActiveTenants`: one query, `rent_payment` inner join `tenant` on id with `tenant.active = true`, both filtered by `orgId`. Group in memory by `tenantId`. Customers without rows are simply absent from the map.
-2. `movements(from)`: `payment_transaction` where `org_id = orgId`, `reversed_at IS NULL`, `received_at >= from`, `source <> 'apertura'`. Archived customers are included: that money was collected.
+2. `movements(from)`: `payment_transaction` where `org_id = orgId`, `reversed_at IS NULL`, `received_at >= from`. No filter on `source`: imported history (`migracion`) is collected money too, and payments settled before the account existed have no ledger rows. Archived customers are included: that money was collected.
 3. `register`: run the SQL in Exact values through `atomic(...)`, statements in that order, leaving out the one marked optional when its condition is false. `receivedAt` is passed as `p.receivedAt.toISOString()` cast `::timestamp`. Statement 5 gives the row, statement 6 the reasons; find them by position counted from the end, because 0, 1 and 4 are optional. First match wins: `recorded` true: load the row by id and org and return `{ ok: true, payment, replayed }` with `replayed` true when statement 2 returned no row; `paid_at` not null: `already-settled`; `id_used` or `report_closed`: `changed`; no row and `p.target.paymentId !== null`: `not-found`; else `too-much`. Compare booleans with the file's `bool()` helper.
-4. Before `register` touches the database: if `p.target.paymentId === null`, the target id used in every later statement is found by the natural key, as the SQL shows. Never trust `paymentId` alone: every statement also filters by `org_id` and `tenant_id`.
+4. Statements find the obligation only by `org_id`, `tenant_id` and KEY. `p.target.paymentId` is used for two things: whether statement 1 runs, and the `not-found` rule above.
 5. `undo`: load the row by id and org. No row: `not-found`. `paidAt === null` and `(paidAmountCentavos ?? 0) === 0`: `not-paid`. Else `atomic` of the three UNDO statements, and return `voidedReceipt = previous.receiptNumber` and `previous`.
 6. `receiptNumberFor(paymentId)`: the logic of `getOrAssignReceiptNumber`, found by id and org instead of by month, and returning null when the row has no `paidAt` or its `paymentMethod` is `opening`. Make `getOrAssignReceiptNumber` find its row and then call `this.receiptNumberFor(row.id)` after its own "no row" check, so the numbering code exists once. The UPDATE that stores the number also requires `paid_at IS NOT NULL`; when it changes no row, return the re-read `receipt_number` or null, never the number that was not stored.
 7. `createOpening(tenantId, rows)`: empty list returns 0. One multi-row insert into `rent_payment` with the row's fields, `paidAmountCentavos = expectedAmountCentavos`, `paidAt = fromZonedTime(dueDate + "T12:00:00", TIMEZONE)`, `paymentMethod: "opening"`. `onConflictDoNothing()`. No ledger rows. Returns `rows.length`. `settleOpening(ids: string[])`: empty list returns 0; update rows with those ids, this org and `paid_at IS NULL`: `paid_amount_centavos = expected_amount_centavos`, `payment_method = 'opening'`, `paid_at = ("due_date" + time '12:00') AT TIME ZONE ${TIMEZONE} AT TIME ZONE 'UTC'`; returns the number of rows changed.
