@@ -128,7 +128,7 @@ export default function MonthPanel({ strip, customer, customerPlural }: Props) {
             <i style={{ transform: `scaleX(${ratio})` }} />
           </div>
           <p className="rm-small rm-muted">
-            de <span className="rm-money">{formatPesos(strip.expectedCentavos)}</span> esperados
+            de <span className="rm-money">{formatPesos(strip.expectedCentavos)}</span> que vencen en {monthName}
           </p>
         </div>
         <div>

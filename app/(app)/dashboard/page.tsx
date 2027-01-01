@@ -2,11 +2,13 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { addDays } from "date-fns";
+import { fromZonedTime } from "date-fns-tz";
 import { requireApprovedSession } from "@/lib/session";
 import { copyFor } from "@/lib/verticals";
 import { dalFor } from "@/lib/dal";
 import { accountFor } from "@/lib/ledger";
 import {
+  TIMEZONE,
   differenceInCalendarDays,
   format,
   formatES,
@@ -50,6 +52,7 @@ function laterSummary(names: string[]): string {
 
 function endingText(endDate: string, days: number): string {
   const date = formatES(parseISO(endDate), "d 'de' MMMM");
+  if (days === 1) return `${date}, mañana`;
   if (days > 0) return `${date}, en ${days} días`;
   if (days === 0) return "Termina hoy";
   return `Terminó el ${date}`;
@@ -104,8 +107,9 @@ export default async function CobranzaPage() {
   const scoped = dalFor(session);
   const today = todayMX();
   const contractsUntil = format(addDays(parseISO(today), CONTRACT_WINDOW_DAYS), "yyyy-MM-dd");
+  const monthStart = fromZonedTime(`${today.slice(0, 7)}-01T00:00:00`, TIMEZONE);
 
-  const [tenants, paymentsByTenant, groups, lastReminders, reports, endings] =
+  const [tenants, paymentsByTenant, groups, lastReminders, reports, endings, received] =
     await Promise.all([
       scoped.tenants.list(),
       scoped.payments.forActiveTenants(),
@@ -113,6 +117,7 @@ export default async function CobranzaPage() {
       scoped.reminders.lastByTenant(),
       scoped.paymentReports.pending(),
       scoped.leases.endingBy(contractsUntil),
+      scoped.payments.receivedSince(monthStart),
     ]);
 
   const head = (
@@ -263,28 +268,10 @@ export default async function CobranzaPage() {
     }))
     .sort((a, b) => (a.endDate < b.endDate ? -1 : a.endDate > b.endDate ? 1 : 0));
 
-  const monthKey = today.slice(0, 7);
-  const collected = customers
-    .flatMap(({ tenant, account }) =>
-      account.obligations.flatMap((o) => {
-        if (o.paidAt === null || o.paymentId === null || o.state === "opening") return [];
-        if (formatInAppTZ(o.paidAt, "yyyy-MM") !== monthKey) return [];
-        return [
-          {
-            tenant,
-            paymentId: o.paymentId,
-            paidAt: o.paidAt,
-            method: o.method,
-            centavos: o.paidCentavos,
-          },
-        ];
-      })
-    )
-    .sort((a, b) => b.paidAt.getTime() - a.paidAt.getTime());
-  const collectedTotal = collected.reduce((total, c) => total + c.centavos, 0);
+  const receivedTotal = received.reduce((total, r) => total + r.amountCentavos, 0);
   const monthName = formatES(parseISO(today), "LLLL");
 
-  const asideCount = (endingRows.length > 0 ? 1 : 0) + (collected.length > 0 ? 1 : 0);
+  const asideCount = (endingRows.length > 0 ? 1 : 0) + (received.length > 0 ? 1 : 0);
 
   return (
     <>
@@ -333,36 +320,44 @@ export default async function CobranzaPage() {
                 ))}
               </section>
             )}
-            {collected.length > 0 && (
+            {received.length > 0 && (
               <section className="rm-panel rm-panel--pad">
                 <div className="rm-panel__head">
-                  <h2 className="rm-h2">Cobrado de {monthName}</h2>
-                  <b className="rm-money rm-ink-success">{formatPesos(collectedTotal)}</b>
+                  <h2 className="rm-h2">Recibido en {monthName}</h2>
+                  <b className="rm-money rm-ink-success">{formatPesos(receivedTotal)}</b>
                 </div>
-                {collected.slice(0, COLLECTED_SHOWN).map((c) => {
-                  const date = formatInAppTZ(c.paidAt, "d MMM");
-                  const method = methodLabel(c.method);
+                {received.slice(0, COLLECTED_SHOWN).map((r) => {
+                  const parts = [
+                    formatInAppTZ(r.receivedAt, "d MMM"),
+                    methodLabel(r.method),
+                    r.settled ? null : "abono",
+                  ];
                   return (
-                    <div className="rm-note" key={c.paymentId}>
+                    <div className="rm-note" key={r.id}>
                       <span className="rm-avatar" aria-hidden="true">
-                        {initials(c.tenant.name)}
+                        {initials(r.tenantName)}
                       </span>
                       <div>
-                        <Link href={`/tenants/${c.tenant.id}`} className="rm-row__name">
-                          {c.tenant.name}
+                        <Link href={`/tenants/${r.tenantId}`} className="rm-row__name">
+                          {r.tenantName}
                         </Link>
                         <span className="rm-small rm-muted">
-                          {method === null ? date : `${date} · ${method}`}
+                          {parts.filter((part): part is string => part !== null).join(" · ")}
                         </span>
                       </div>
-                      <a
-                        className="rm-link"
-                        href={`/recibo/${c.paymentId}`}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                      >
-                        Recibo
-                      </a>
+                      <div>
+                        <b className="rm-money">{formatPesos(r.amountCentavos)}</b>
+                        {r.settled && (
+                          <a
+                            className="rm-link"
+                            href={`/recibo/${r.paymentId}`}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                          >
+                            Recibo
+                          </a>
+                        )}
+                      </div>
                     </div>
                   );
                 })}

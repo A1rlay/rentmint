@@ -882,6 +882,62 @@ export function dal(orgId: string) {
       },
 
       /**
+       * Every live movement received since `from`, newest first, with the
+       * customer's name and whether its obligation is settled.
+       */
+      async receivedSince(from: Date): Promise<
+        {
+          id: string;
+          paymentId: string;
+          tenantId: string;
+          tenantName: string;
+          amountCentavos: number;
+          receivedAt: Date;
+          method: string | null;
+          settled: boolean;
+        }[]
+      > {
+        const rows = await db
+          .select({
+            id: paymentTransaction.id,
+            paymentId: paymentTransaction.paymentId,
+            tenantId: paymentTransaction.tenantId,
+            tenantName: tenant.name,
+            amountCentavos: paymentTransaction.amountCentavos,
+            receivedAt: paymentTransaction.receivedAt,
+            method: paymentTransaction.method,
+            paidAt: rentPayment.paidAt,
+          })
+          .from(paymentTransaction)
+          .innerJoin(
+            tenant,
+            and(eq(tenant.id, paymentTransaction.tenantId), eq(tenant.orgId, orgId))
+          )
+          .innerJoin(
+            rentPayment,
+            and(eq(rentPayment.id, paymentTransaction.paymentId), eq(rentPayment.orgId, orgId))
+          )
+          .where(
+            and(
+              eq(paymentTransaction.orgId, orgId),
+              isNull(paymentTransaction.reversedAt),
+              gte(paymentTransaction.receivedAt, from)
+            )
+          )
+          .orderBy(desc(paymentTransaction.receivedAt), desc(paymentTransaction.createdAt));
+        return rows.map((r) => ({
+          id: r.id,
+          paymentId: r.paymentId,
+          tenantId: r.tenantId,
+          tenantName: r.tenantName,
+          amountCentavos: r.amountCentavos,
+          receivedAt: r.receivedAt,
+          method: r.method,
+          settled: r.paidAt !== null,
+        }));
+      },
+
+      /**
        * Registers one movement of money against one obligation.
        *
        * Every statement runs in ONE `db.batch()` (one Postgres transaction), so

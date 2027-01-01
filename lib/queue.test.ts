@@ -148,15 +148,40 @@ describe("lib/queue", () => {
     expect(queue.overdue.map((r) => r.daysLate)).toEqual([61, 17, 12]);
   });
 
-  it("keeps a customer both overdue and due today only in overdue, with both amounts", () => {
+  it("keeps a customer both overdue and due today only in overdue, with today's amount apart", () => {
     const queue = buildQueue(
       [item("Ana", [due("o", "2026-12-01"), due("t", TODAY)])],
       TODAY
     );
     expect(queue.overdue).toHaveLength(1);
     expect(queue.today).toEqual([]);
-    expect(queue.overdue[0].owedCentavos).toBe(1700000);
-    expect(queue.overdue[0].count).toBe(2);
+    expect(queue.overdue[0].owedCentavos).toBe(850000);
+    expect(queue.overdue[0].count).toBe(1);
+    expect(queue.overdue[0].todayCentavos).toBe(850000);
+  });
+
+  it("counts three overdue payments and one due today as one overdue row", () => {
+    const queue = buildQueue(
+      [
+        item("Ana", [
+          due("o1", "2026-10-01", { expectedAmountCentavos: 150000 }),
+          due("o2", "2026-11-01", { expectedAmountCentavos: 150000 }),
+          due("o3", "2026-12-01", { expectedAmountCentavos: 150000 }),
+          due("t", TODAY, { expectedAmountCentavos: 150000 }),
+        ]),
+      ],
+      TODAY
+    );
+    expect(queue.overdue).toHaveLength(1);
+    expect(queue.today).toEqual([]);
+    expect(queue.overdue[0].owedCentavos).toBe(450000);
+    expect(queue.overdue[0].count).toBe(3);
+    expect(queue.overdue[0].todayCentavos).toBe(150000);
+  });
+
+  it("sets todayCentavos to 0 for a row that is not overdue", () => {
+    const queue = buildQueue([item("Ana", [due("t", TODAY)])], TODAY);
+    expect(queue.today[0].todayCentavos).toBe(0);
   });
 
   it("builds a wa.me link for a 10-digit local number with 52 in front", () => {

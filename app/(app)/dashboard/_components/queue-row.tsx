@@ -44,6 +44,9 @@ export default function QueueRowItem({ row, today, kind }: Props) {
   if (kind === "overdue") {
     ink = "rm-ink-danger";
     note = reminderNote(row.lastReminderAt, today);
+    if (row.todayCentavos > 0) {
+      note = `Hoy vence otro de ${formatPesos(row.todayCentavos)} · ${note}`;
+    }
     reason =
       row.count > 1
         ? `${row.count} pagos · el más viejo venció ${daysAgoLabel(row.daysLate)}`

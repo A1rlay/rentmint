@@ -733,3 +733,8 @@ dialog.rm-sheet form { display: contents; }
 /* The month strip has as many columns as the month has days. */
 .rm-strip__plot, .rm-strip__axis { grid-template-columns: repeat(4, minmax(0, 1.3fr)) 10px repeat(var(--days, 31), minmax(0, 1fr)); }
 .rm-strip__plot[data-plain], .rm-strip__axis[data-plain] { grid-template-columns: repeat(var(--days, 31), minmax(0, 1fr)); }
+
+/* The page takes the focus when a sheet closes and its row is gone; it is a place, not a control. */
+#contenido:focus, #contenido:focus-visible { outline: none; }
+/* A legend does not take the gap of its grid. */
+.rm-sheet__body .rm-legend { margin-bottom: var(--s-2); }

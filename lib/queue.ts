@@ -18,6 +18,7 @@ export type QueueRow = QueueInput & {
   oldest: Obligation;
   count: number;
   daysLate: number;
+  todayCentavos: number;
 };
 export type Queue = {
   overdue: QueueRow[];
@@ -54,13 +55,14 @@ function rowFor(
   oldest: Obligation,
   owedCentavos: number,
   count: number,
-  today: string
+  today: string,
+  todayCentavos: number
 ): QueueRow {
   const daysLate = Math.max(
     differenceInCalendarDays(parseISO(today), parseISO(oldest.dueDate)),
     0
   );
-  return { ...item, owedCentavos, oldest, count, daysLate };
+  return { ...item, owedCentavos, oldest, count, daysLate, todayCentavos };
 }
 
 export function buildQueue(items: readonly QueueInput[], today: string): Queue {
@@ -76,23 +78,23 @@ export function buildQueue(items: readonly QueueInput[], today: string): Queue {
     const unsettled = account.obligations.filter((o) => o.paidAt === null);
 
     if (account.overdue.length > 0) {
-      const count = unsettled.filter((o) => o.dueDate <= today).length;
       queue.overdue.push(
         rowFor(
           item,
           account.overdue[0],
-          account.overdueCentavos + account.dueTodayCentavos,
-          count,
-          today
+          account.overdueCentavos,
+          account.overdue.length,
+          today,
+          account.dueTodayCentavos
         )
       );
     } else if (account.dueTodayCentavos > 0) {
       const count = unsettled.filter((o) => o.dueDate === today).length;
-      queue.today.push(rowFor(item, next, account.dueTodayCentavos, count, today));
+      queue.today.push(rowFor(item, next, account.dueTodayCentavos, count, today, 0));
     } else if (account.daysUntilNext !== null && account.daysUntilNext >= 1 && account.daysUntilNext <= 7) {
-      queue.week.push(rowFor(item, next, next.owedCentavos, 1, today));
+      queue.week.push(rowFor(item, next, next.owedCentavos, 1, today, 0));
     } else {
-      queue.later.push(rowFor(item, next, next.owedCentavos, 1, today));
+      queue.later.push(rowFor(item, next, next.owedCentavos, 1, today, 0));
     }
   }
 
