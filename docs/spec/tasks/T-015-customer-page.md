@@ -33,7 +33,7 @@ One page per customer: what they owe now, every payment of their plan in one com
 
 ### Page
 6. Load only what the tab needs, as today, plus `accountFor`. Tabs: `pagos` Pagos, `recibos` Servicios, `contrato` Contrato, `actividad` Actividad. `comunicaciones` and `cronologia` open `actividad`; any other value opens `pagos`. Tabs are `rm-tabs` links with `aria-current`.
-7. Head `rm-who`: the photo (as today, 64 px, round) or the initials in `rm-avatar rm-avatar--lg`; the name; then address, group link and phone link (`tel:`), each only when it exists.
+7. Head `rm-who`: the photo (as today: `size-16`, `rounded-full`) or the initials in `rm-avatar rm-avatar--lg`; the name; then address, group link and phone link (`tel:`), each only when it exists.
 8. `rm-owe`:
    - `Debe ahora`: `overdueCentavos + dueTodayCentavos`; danger ink when something is overdue; at 0 no danger ink. Under it, first match: both: `{n} vencidos y el de hoy` (`1 vencido y el de hoy`); overdue: `{n} pagos · el más viejo venció hace {d} días` or `1 pago · venció hace {d} días` (`venció ayer` when 1); only today: `Vence hoy`; nothing: `Al corriente`.
    - `Después`: with `paymentCount`: `laterCentavos` and `{n} pagos, hasta el {d 'de' MMMM 'de' yyyy}` (`1 pago, el …`), or `$0` and `No queda nada por pagar`. Without: the owed amount of the first obligation after today and `{obligationName}, vence el {d 'de' MMMM}`; without one, this block is left out.
