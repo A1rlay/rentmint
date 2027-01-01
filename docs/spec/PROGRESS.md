@@ -33,5 +33,5 @@
 - [x] T-020 Remove what the new screens replaced
 
 ## Fixes
-- [ ] F-001 A new amount applies from a chosen payment: logic and save
+- [x] F-001 A new amount applies from a chosen payment: logic and save
 - [x] F-002 A new amount applies from a chosen payment: screens

@@ -950,6 +950,25 @@ export function dal(orgId: string) {
         return rows.length;
       },
 
+      /**
+       * New amount for unpaid obligations. One that received money meanwhile keeps its amount.
+       */
+      async reprice(tenantId: string, ids: string[], expectedAmountCentavos: number): Promise<void> {
+        if (ids.length === 0) return;
+        await db
+          .update(rentPayment)
+          .set({ expectedAmountCentavos, updatedAt: new Date() })
+          .where(
+            and(
+              eq(rentPayment.tenantId, tenantId),
+              eq(rentPayment.orgId, orgId),
+              inArray(rentPayment.id, ids),
+              isNull(rentPayment.paidAt),
+              sql`COALESCE(${rentPayment.paidAmountCentavos}, 0) = 0`
+            )
+          );
+      },
+
       /** Every obligation of the business, archived customers included, by customer name then due date. */
       async exportRows(): Promise<
         { tenant: Pick<Tenant, "name" | "address" | "active" | "paymentCount">; payment: RentPayment }[]
