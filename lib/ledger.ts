@@ -76,7 +76,7 @@ export type Account = {
   dueTodayCentavos: number;
   laterCentavos: number | null; // unsettled with dueDate > today; null when paymentCount is null
   daysUntilNext: number | null; // negative when late
-  punctuality: number | null; // percent settled on time, ignoring "opening"; null with none
+  punctuality: number | null; // settled on time / (settled on time or late + overdue), ignoring "opening"; null when 0
   progress: { paid: number; total: number } | null; // null when perpetual
 };
 
@@ -279,6 +279,8 @@ export function accountFor(
   const settledOnTime = obligations.filter((o) => o.state === "settled").length;
   const settledLate = obligations.filter((o) => o.state === "settled-late").length;
   const settledTotal = settledOnTime + settledLate;
+  const overdueWithBalance = overdue.filter((o) => o.owedCentavos > 0).length;
+  const punctualityBase = settledTotal + overdueWithBalance;
 
   return {
     obligations,
@@ -292,7 +294,9 @@ export function accountFor(
         ? null
         : differenceInCalendarDays(parseISO(next.dueDate), parseISO(today)),
     punctuality:
-      settledTotal === 0 ? null : Math.round((100 * settledOnTime) / settledTotal),
+      punctualityBase === 0
+        ? null
+        : Math.round((100 * settledOnTime) / punctualityBase),
     progress:
       tenant.paymentCount === null
         ? null

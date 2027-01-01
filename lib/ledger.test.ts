@@ -172,6 +172,46 @@ describe("lib/ledger", () => {
     expect(acc.punctuality).toBe(50);
   });
 
+  it("18 on time and 3 overdue give 86 percent", () => {
+    const rows = [
+      ...monthlyPaid([2025, 6], [2026, 11], 28),
+      unpaid({ dueDate: "2026-10-28" }),
+      unpaid({ dueDate: "2026-11-28" }),
+      unpaid({ dueDate: "2026-12-28" }),
+    ];
+    const acc = accountFor(tenant({ paymentCount: 21 }), rows, TODAY);
+    expect(acc.punctuality).toBe(86);
+  });
+
+  it("2 on time, 1 late and 1 overdue give 50 percent", () => {
+    const rows = [
+      settled({ dueDate: "2026-08-07" }),
+      settled({ dueDate: "2026-09-07" }),
+      settled({ dueDate: "2026-10-07", paidAt: new Date("2026-10-10T18:00:00Z") }),
+      unpaid({ dueDate: "2026-11-07" }),
+    ];
+    const acc = accountFor(tenant({ paymentCount: 4 }), rows, TODAY);
+    expect(acc.punctuality).toBe(50);
+  });
+
+  it("nothing paid and 1 overdue give 0 percent", () => {
+    const rows = [unpaid({ dueDate: "2026-12-07" })];
+    const acc = accountFor(tenant({ paymentCount: 1 }), rows, TODAY);
+    expect(acc.punctuality).toBe(0);
+  });
+
+  it("nothing paid and nothing overdue give null", () => {
+    const rows = [unpaid({ dueDate: "2027-02-07" })];
+    const acc = accountFor(tenant({ paymentCount: 1 }), rows, TODAY);
+    expect(acc.punctuality).toBeNull();
+  });
+
+  it("an obligation due today and unpaid does not count", () => {
+    const rows = [settled({ dueDate: "2026-12-01" }), unpaid({ dueDate: TODAY })];
+    const acc = accountFor(tenant({ paymentCount: 2 }), rows, TODAY);
+    expect(acc.punctuality).toBe(100);
+  });
+
   it("the late fee is 0 when received on the last grace day and 5 percent the day after", () => {
     const t = tenant({
       rentSince: "2026-12-28",

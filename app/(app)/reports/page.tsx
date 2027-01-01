@@ -230,7 +230,7 @@ export default async function ReportsPage() {
         <section className="rm-panel rm-panel--pad">
           <div className="rm-panel__head">
             <h2 className="rm-h2">Quién paga a tiempo</h2>
-            <span className="rm-small rm-muted">Pagos hechos a tiempo</span>
+            <span className="rm-small rm-muted">Pagos a tiempo</span>
           </div>
           {punctual.length === 0 ? (
             <p className="rm-muted">Se llena cuando registres los primeros pagos.</p>

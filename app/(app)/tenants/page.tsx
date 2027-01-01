@@ -38,6 +38,14 @@ function statusOf(
   return { tone: "neutral", status: "Al corriente", owes: false };
 }
 
+function nextLabelOf(account: Account, today: string): string {
+  const upcoming = account.obligations.find(
+    (o) => o.paidAt === null && o.dueDate >= today
+  );
+  if (upcoming) return formatES(parseISO(upcoming.dueDate), "d MMM");
+  return account.overdue.length === 0 ? "Sin pagos pendientes" : "—";
+}
+
 export default async function TenantsPage() {
   const session = await requireApprovedSession();
   const copy = copyFor(session.org.businessType);
@@ -63,9 +71,7 @@ export default async function TenantsPage() {
       subject: tenant.address ?? "",
       group: tenant.groupId === null ? null : groupNames.get(tenant.groupId) ?? null,
       ...statusOf(account, today, reportedIds.has(tenant.id)),
-      next: account.next
-        ? formatES(parseISO(account.next.dueDate), "d MMM")
-        : "Sin pagos pendientes",
+      next: nextLabelOf(account, today),
       onTime: account.punctuality,
       paidCount: account.progress
         ? `${account.progress.paid} de ${account.progress.total}`
@@ -116,7 +122,7 @@ export default async function TenantsPage() {
           rows={rows}
           groups={groups.map((g) => g.name)}
           customerLabel={customerLabel}
-          amountLabel={copy.amountLabel}
+          amountLabel="Pago"
         />
       )}
     </div>

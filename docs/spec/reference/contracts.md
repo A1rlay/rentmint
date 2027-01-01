@@ -24,7 +24,7 @@ export type Account = {
   dueTodayCentavos: number;
   laterCentavos: number | null;  // unsettled with dueDate > today; null when paymentCount is null
   daysUntilNext: number | null;  // negative when late
-  punctuality: number | null;    // percent settled on time, ignoring "opening"; null with none
+  punctuality: number | null;    // settled on time / (settled on time or late + overdue with a balance), ignoring "opening"; null when that divisor is 0
   progress: { paid: number; total: number } | null; // null when perpetual
 };
 export function obligationsFor(tenant: LedgerTenant, rows: readonly LedgerRow[], today: string): Obligation[];
