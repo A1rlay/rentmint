@@ -4,7 +4,7 @@ import { monthStrip } from "@/lib/month";
 
 export default function AuthSide() {
   return (
-    <div className="rm-auth__side rm-band" aria-hidden="true" inert>
+    <div className="rm-auth__side" aria-hidden="true" inert>
       <p className="rm-title">Así se ve tu mes</p>
       <MonthPanel
         strip={monthStrip(exampleItems([]), EXAMPLE_TODAY)}

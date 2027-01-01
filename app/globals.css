@@ -719,3 +719,6 @@ dialog.rm-sheet form { display: contents; }
 #contenido:focus, #contenido:focus-visible { outline: none; }
 /* A legend does not take the gap of its grid. */
 .rm-sheet__body .rm-legend { margin-bottom: var(--s-2); }
+
+/* The side of the sign-in screen is the same pale wash as the app, not a dark panel. */
+.rm-auth__side { background: var(--brand-tint); color: var(--fg); }

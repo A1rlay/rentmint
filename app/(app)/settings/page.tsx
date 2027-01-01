@@ -23,33 +23,35 @@ export default async function SettingsPage({ searchParams }: Props) {
 
       {/* Feedback */}
       {error && (
-        <div role="alert" className="rounded-lg border alert-error px-4 py-3 text-sm">
+        <div role="alert" className="rm-error">
           {error}
         </div>
       )}
       {success === "pay" && (
-        <div role="status" className="rounded-lg border badge-paid px-4 py-3 text-sm">
+        <div role="status" className="rm-sent">
           Datos de cobro guardados.
         </div>
       )}
       {success === "name" && (
-        <div role="status" className="rounded-lg border badge-paid px-4 py-3 text-sm">
+        <div role="status" className="rm-sent">
           Nombre actualizado.
         </div>
       )}
       {success === "password" && (
-        <div role="status" className="rounded-lg border badge-paid px-4 py-3 text-sm">
+        <div role="status" className="rm-sent">
           Contraseña cambiada. Se cerró la sesión en tus otros dispositivos.
         </div>
       )}
 
       {/* How they get paid */}
-      <section id="cobro" className="rm-panel rm-panel--pad">
-        <h2 className="rm-h2">Cómo te pagan</h2>
-        <p className="rm-muted">
-          Tus {copy.customerPlural} lo ven en su página y va en los recordatorios de WhatsApp.
-        </p>
-        <form action={updatePayInfo}>
+      <section id="cobro" className="rm-panel rm-panel--pad grid gap-4">
+        <div>
+          <h2 className="rm-h2">Cómo te pagan</h2>
+          <p className="rm-muted">
+            Tus {copy.customerPlural} lo ven en su página y va en los recordatorios de WhatsApp.
+          </p>
+        </div>
+        <form action={updatePayInfo} className="grid gap-4">
           <div className="rm-field">
             <label htmlFor="payBank">Banco</label>
             <input
@@ -98,7 +100,7 @@ export default async function SettingsPage({ searchParams }: Props) {
               className="rm-input"
             />
           </div>
-          <button type="submit" className="rm-btn rm-btn--primary">
+          <button type="submit" className="rm-btn rm-btn--primary justify-self-start">
             Guardar
           </button>
         </form>
@@ -106,9 +108,9 @@ export default async function SettingsPage({ searchParams }: Props) {
       </section>
 
       {/* Update name */}
-      <section className="rm-panel rm-panel--pad">
+      <section className="rm-panel rm-panel--pad grid gap-4">
         <h2 className="rm-h2">Tu nombre</h2>
-        <form action={updateName}>
+        <form action={updateName} className="grid gap-4">
           <div className="rm-field">
             <label htmlFor="settings-name">Nombre completo</label>
             <input
@@ -126,16 +128,16 @@ export default async function SettingsPage({ searchParams }: Props) {
               {copy.customerPlural} ven el nombre de tu negocio: «{session.org.name}».
             </p>
           </div>
-          <button type="submit" className="rm-btn rm-btn--primary">
+          <button type="submit" className="rm-btn rm-btn--primary justify-self-start">
             Guardar nombre
           </button>
         </form>
       </section>
 
       {/* Change password */}
-      <section className="rm-panel rm-panel--pad">
+      <section className="rm-panel rm-panel--pad grid gap-4">
         <h2 className="rm-h2">Cambiar contraseña</h2>
-        <form action={changePassword}>
+        <form action={changePassword} className="grid gap-4">
           <div className="rm-field">
             <label htmlFor="settings-current-password">Contraseña actual</label>
             <input
@@ -175,7 +177,7 @@ export default async function SettingsPage({ searchParams }: Props) {
           <p className="rm-small rm-muted">
             Al cambiarla se cierra la sesión en tus otros dispositivos.
           </p>
-          <button type="submit" className="rm-btn rm-btn--primary">
+          <button type="submit" className="rm-btn rm-btn--primary justify-self-start">
             Cambiar contraseña
           </button>
         </form>
@@ -183,7 +185,7 @@ export default async function SettingsPage({ searchParams }: Props) {
 
       {/* Appearance — a device setting, not an account one: it is stored in
           this browser, so it needs no form and no server action. */}
-      <section className="rm-panel rm-panel--pad">
+      <section className="rm-panel rm-panel--pad grid gap-4">
         <h2 className="rm-h2">Apariencia</h2>
         <ThemePicker />
         <p className="rm-muted">
@@ -194,13 +196,15 @@ export default async function SettingsPage({ searchParams }: Props) {
       </section>
 
       {/* Sign out */}
-      <section className="rm-panel rm-panel--pad">
-        <h2 className="rm-h2">Sesión</h2>
-        <p className="rm-muted">
-          Entraste como {user.email}. Cerrar sesión no borra nada.
-        </p>
-        <form action={signOut}>
-          <button type="submit" className="rm-btn rm-btn--line">
+      <section className="rm-panel rm-panel--pad grid gap-4">
+        <div>
+          <h2 className="rm-h2">Sesión</h2>
+          <p className="rm-muted">
+            Entraste como {user.email}. Cerrar sesión no borra nada.
+          </p>
+        </div>
+        <form action={signOut} className="grid gap-4">
+          <button type="submit" className="rm-btn rm-btn--line justify-self-start">
             Cerrar sesión
           </button>
         </form>

@@ -61,7 +61,7 @@ export default async function SignupPage({ searchParams }: Props) {
               </p>
             )}
             <fieldset className="rm-picks">
-              <legend className="rm-legend">¿Qué tipo de cuenta necesitas?</legend>
+              <legend className="rm-legend mb-2">¿Qué tipo de cuenta necesitas?</legend>
               {ACCOUNT_TYPES.map((t, i) => (
                 <label key={t.value} className="rm-pick">
                   <input
@@ -72,8 +72,8 @@ export default async function SignupPage({ searchParams }: Props) {
                     defaultChecked={i === 0}
                   />
                   <span>
-                    <span>{t.label}</span>
-                    <span className="rm-small rm-muted">{t.hint}</span>
+                    <span className="rm-row__name block">{t.label}</span>
+                    <span className="rm-row__sub block">{t.hint}</span>
                   </span>
                 </label>
               ))}

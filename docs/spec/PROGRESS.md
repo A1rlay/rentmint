@@ -25,7 +25,7 @@
 - [x] T-028 One payment that covers several obligations
 - [x] T-017 Reports
 - [x] T-018 Account, sign-in and the first customer
-- [ ] T-029 Space in Cuenta and sign-up, and a calm sign-in
+- [x] T-029 Space in Cuenta and sign-up, and a calm sign-in
 - [ ] T-021 The small pages in the same look (Grupos done)
 - [ ] T-030 The customer form and tabs in the same look
 - [ ] T-031 A pale public page and tidy group rows
