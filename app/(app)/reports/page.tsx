@@ -170,27 +170,29 @@ export default async function ReportsPage() {
             </div>
           </div>
 
-          <table className="sr-only">
-            <caption>Cobrado y esperado por mes</caption>
-            <thead>
-              <tr>
-                <th scope="col">Mes</th>
-                <th scope="col">Cobrado</th>
-                <th scope="col">Esperado</th>
-              </tr>
-            </thead>
-            <tbody>
-              {rows.map((r) => (
-                <tr key={`${r.year}-${r.month}`}>
-                  <th scope="row">
-                    {formatES(new Date(r.year, r.month - 1, 1), "MMMM yyyy")}
-                  </th>
-                  <td>{formatPesos(r.collectedCentavos)}</td>
-                  <td>{formatPesos(r.expectedCentavos)}</td>
+          <div className="sr-only">
+            <table>
+              <caption>Cobrado y esperado por mes</caption>
+              <thead>
+                <tr>
+                  <th scope="col">Mes</th>
+                  <th scope="col">Cobrado</th>
+                  <th scope="col">Esperado</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={`${r.year}-${r.month}`}>
+                    <th scope="row">
+                      {formatES(new Date(r.year, r.month - 1, 1), "MMMM yyyy")}
+                    </th>
+                    <td>{formatPesos(r.collectedCentavos)}</td>
+                    <td>{formatPesos(r.expectedCentavos)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </section>
 
         <section className="rm-panel rm-panel--pad">
