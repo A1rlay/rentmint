@@ -39,10 +39,12 @@ export default function GlobalError({
   }, []);
 
   return (
-    <html lang="es" className="h-full" suppressHydrationWarning>
-      <body
-        className={`${marketingFontVars} min-h-full flex flex-col bg-background text-foreground`}
-      >
+    <html
+      lang="es"
+      className={`${marketingFontVars} h-full`}
+      suppressHydrationWarning
+    >
+      <body className="min-h-full flex flex-col bg-background text-foreground">
         <title>Problema al cargar · RentMind</title>
         <div className="min-h-screen flex items-center justify-center bg-muted px-4 py-10">
           <ErrorState
