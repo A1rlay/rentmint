@@ -119,13 +119,13 @@ function GroupCard({
   customerPlural: string;
 }) {
   return (
-    <Link href={`/groups/${group.id}`} className="rm-row">
+    <Link href={`/groups/${group.id}`} className="rm-row rm-row--simple">
       <span aria-hidden="true" className="rm-avatar">
         <IconUsers className="rm-icon" />
       </span>
       <span className="min-w-0">
         <span className="rm-row__name break-words">{group.name}</span>
-        <span className="rm-row__sub">
+        <span className="rm-row__sub whitespace-normal">
           {/* A zero is the next step, so it is worded as one: a group with
               nobody in it reaches nobody, and that should be visible from the
               list without opening the group. */}

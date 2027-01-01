@@ -722,3 +722,13 @@ dialog.rm-sheet form { display: contents; }
 
 /* The side of the sign-in screen is the same pale wash as the app, not a dark panel. */
 .rm-auth__side { background: var(--brand-tint); color: var(--fg); }
+
+/* The public page stays pale: the section about the customer's link is a light tint, not a dark band. */
+.rm-band { --band-fg: var(--fg); --band-muted: var(--fg-muted); --band-line: var(--brand-tint-line); background: var(--brand-tint); }
+@media (max-width: 767px) { .rm-phone { height: 684px; } }
+
+/* A row with a name and at most one action: the name takes the space, the action sits at the right edge. */
+.rm-row.rm-row--simple { grid-template-columns: 40px minmax(0, 1fr) auto; }
+
+/* Room above the first line of a long text field. */
+textarea.rm-input { padding-block: 12px; }

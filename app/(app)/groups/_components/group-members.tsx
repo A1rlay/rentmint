@@ -7,6 +7,7 @@ import { addTenantsToGroup, removeTenantFromGroup } from "@/app/(app)/groups/act
 import { BULK_ASSIGN_MAX, GROUP_ERRORS } from "@/lib/groups";
 import { useConfirm } from "@/lib/confirm";
 import { useToast } from "@/lib/toast";
+import { initials } from "@/lib/money";
 import { IconUsers } from "@/app/_components/icons";
 import { plural } from "./board-format";
 import { settle } from "./run-action";
@@ -331,10 +332,10 @@ function MemberItem({
   return (
     <li
       aria-busy={pending || undefined}
-      className={`rm-row ${pending ? "opacity-60" : ""}`}
+      className={`rm-row rm-row--simple ${pending ? "opacity-60" : ""}`}
     >
       <span aria-hidden="true" className="rm-avatar">
-        {member.name.charAt(0).toUpperCase()}
+        {initials(member.name)}
       </span>
       <span className="min-w-0">
         <Link href={`/tenants/${member.id}`} className="rm-row__name break-words">

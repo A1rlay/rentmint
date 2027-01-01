@@ -223,7 +223,7 @@ export default async function GroupDetailPage({ params }: Props) {
 
   return (
     <div className="grid gap-8 max-w-3xl">
-      <Link href="/groups" className="rm-btn rm-btn--quiet justify-self-start">
+      <Link href="/groups" className="rm-link inline-flex items-center gap-2 justify-self-start">
         <IconArrowLeft className="rm-icon" />
         Grupos
       </Link>
