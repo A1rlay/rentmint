@@ -24,7 +24,7 @@
 - [x] T-026 The customer is told the truth about their notice
 - [ ] T-028 One payment that covers several obligations
 - [x] T-017 Reports
-- [ ] T-018 Account, sign-in and the first customer
+- [x] T-018 Account, sign-in and the first customer
 - [ ] T-021 Grupos, the forms and the small pages in the same look
 - [ ] T-019 The public page
 - [ ] T-020 Remove what the new screens replaced

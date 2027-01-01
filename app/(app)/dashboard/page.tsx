@@ -345,7 +345,7 @@ export default async function CobranzaPage() {
                           {parts.filter((part): part is string => part !== null).join(" · ")}
                         </span>
                       </div>
-                      <div>
+                      <span className="ml-auto grid justify-items-end">
                         <b className="rm-money">{formatPesos(r.amountCentavos)}</b>
                         {r.settled && (
                           <a
@@ -357,7 +357,7 @@ export default async function CobranzaPage() {
                             Recibo
                           </a>
                         )}
-                      </div>
+                      </span>
                     </div>
                   );
                 })}

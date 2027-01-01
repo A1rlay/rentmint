@@ -9,7 +9,7 @@ import {
   buildSchedule,
   type Frequency,
 } from "@/lib/schedule";
-import { parsePesosToCentavos } from "@/lib/dates";
+import { parsePesosToCentavos, todayMX } from "@/lib/dates";
 import TenantPhotoInput from "./tenant-photo-input";
 import SchedulePreview, { type SchedulePreviewState } from "./schedule-preview";
 
@@ -348,6 +348,21 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
             </div>
           )}
         </div>
+
+        {/* Only on create, and only when the first payment is already past: the
+            server then writes the past as settled. Not rendered at all otherwise,
+            so nothing is sent. */}
+        {!defaultValues && firstDue !== "" && firstDue < todayMX() && (
+          <div className="space-y-1">
+            <label className="flex items-center gap-2 text-sm text-foreground">
+              <input type="checkbox" name="openingSettled" defaultChecked className="h-4 w-4" />
+              Los pagos anteriores a hoy ya están pagados
+            </label>
+            <p className="text-xs text-muted-foreground">
+              Empiezas sin deudas viejas. Quítalo si te debe alguno.
+            </p>
+          </div>
+        )}
 
         {/* The moment of value: the operator watches their real plan appear. */}
         <SchedulePreview state={preview} />
