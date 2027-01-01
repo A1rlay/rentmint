@@ -15,7 +15,7 @@ export default async function ArchivedTenantsPage() {
 
   return (
     <div className="grid gap-6 max-w-5xl">
-      <Link href="/tenants" className="rm-btn rm-btn--quiet justify-self-start">
+      <Link href="/tenants" className="rm-link inline-flex items-center gap-2 justify-self-start">
         <IconArrowLeft className="rm-icon" />
         {copy.customerPlural[0].toUpperCase() + copy.customerPlural.slice(1)}
       </Link>
