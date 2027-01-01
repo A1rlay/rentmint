@@ -26,6 +26,7 @@
 - [x] T-017 Reports
 - [x] T-018 Account, sign-in and the first customer
 - [ ] T-029 Space in Cuenta and sign-up, and a calm sign-in
-- [ ] T-021 Grupos, the forms and the small pages in the same look
+- [ ] T-021 The small pages in the same look (Grupos done)
+- [ ] T-030 The customer form and tabs in the same look
 - [ ] T-019 The public page
 - [ ] T-020 Remove what the new screens replaced
