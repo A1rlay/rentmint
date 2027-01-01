@@ -16,6 +16,7 @@
 - [x] T-023 The payment sheet outlives the row that opened it
 - [ ] T-013 Cobranza, the first screen
 - [x] T-014 The directory of customers
+- [ ] T-024 "Paga a tiempo" counts what is overdue
 - [ ] T-015 The customer page
 - [ ] T-016 The customer's page
 - [x] T-017 Reports
