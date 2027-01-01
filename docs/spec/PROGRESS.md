@@ -6,12 +6,14 @@
 - [x] T-007 Late starters, and the late fee in the reminder
 - [x] T-004 Data layer for payments, reports and reminders
 - [x] T-005 Server actions for collecting
-- [ ] T-006 Receipts for every plan, and one CSV
+- [x] T-006 Receipts for every plan, and one CSV
 ## Slice 2: the new look
 - [x] T-010 The new look: tokens, type, mark and navigation
 - [x] T-009 The typeface must reach the page
 - [x] T-011 The payment sheet and the reminder button
 - [x] T-012 The data of the month strip
+- [ ] T-022 A receipt number belongs to its business
+- [ ] T-023 The payment sheet outlives the row that opened it
 - [ ] T-013 Cobranza, the first screen
 - [ ] T-014 The directory of customers
 - [ ] T-015 The customer page
