@@ -429,7 +429,7 @@ export const rentPayment = pgTable(
     paymentReference: text("payment_reference"),
     note: text("note"),
     // Permanent, sequential, never reissued once assigned — see receiptCounter
-    receiptNumber: text("receipt_number").unique(),
+    receiptNumber: text("receipt_number"),
     // Tenant-side confirmation via the public portal (simple e-signature).
     // Not authoritative on its own — a tenant claim only counts once the
     // owner verifies it below.
@@ -457,6 +457,8 @@ export const rentPayment = pgTable(
     uniqueIndex("rent_payment_tenant_numero_unique")
       .on(t.tenantId, t.numero)
       .where(sql`${t.numero} IS NOT NULL`),
+    // Receipts are counted per business, so the number is unique per business.
+    uniqueIndex("rent_payment_org_receipt_unique").on(t.orgId, t.receiptNumber),
     index("rent_payment_org_tenant_idx").on(t.orgId, t.tenantId),
     index("rent_payment_org_paid_idx").on(t.orgId, t.paidAt),
     // Non-monthly agreements are listed and paged by due date, never by period.

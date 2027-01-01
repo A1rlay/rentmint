@@ -12,7 +12,7 @@
 - [x] T-009 The typeface must reach the page
 - [x] T-011 The payment sheet and the reminder button
 - [x] T-012 The data of the month strip
-- [ ] T-022 A receipt number belongs to its business
+- [x] T-022 A receipt number belongs to its business
 - [ ] T-023 The payment sheet outlives the row that opened it
 - [ ] T-013 Cobranza, the first screen
 - [ ] T-014 The directory of customers
