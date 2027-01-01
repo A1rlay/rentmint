@@ -9,7 +9,7 @@ import {
   buildSchedule,
   type Frequency,
 } from "@/lib/schedule";
-import { parsePesosToCentavos, todayMX } from "@/lib/dates";
+import { formatMXN, parsePesosToCentavos, todayMX } from "@/lib/dates";
 import TenantPhotoInput from "./tenant-photo-input";
 import SchedulePreview, { type SchedulePreviewState } from "./schedule-preview";
 
@@ -25,6 +25,10 @@ type Props = {
    * group untouched on save (contract §4).
    */
   groups?: { id: string; name: string }[];
+  /** Payments a new amount can start from, in order. Empty on create. */
+  rentStarts?: { dueDate: string; label: string }[];
+  /** The start that is preselected when the form opens. */
+  defaultRentStart?: string | null;
 };
 
 const FIELD = "rm-input";
@@ -35,7 +39,14 @@ const ANCHOR_PRESETS = [
   { a: 15, b: 31, label: "Los días 15 y último" },
 ] as const;
 
-export default function TenantForm({ action, defaultValues, copy, groups = [] }: Props) {
+export default function TenantForm({
+  action,
+  defaultValues,
+  copy,
+  groups = [],
+  rentStarts = [],
+  defaultRentStart = null,
+}: Props) {
   const [state, formAction, pending] = useActionState(action, {});
   // Controlled, so a refused save does not snap the choice back. A group id
   // that is not among the options (its group was archived) reads as "none".
@@ -66,8 +77,24 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
   );
   const [downPayment, setDownPayment] = useState("");
   const [assetValue, setAssetValue] = useState("");
+  const [rentFrom, setRentFrom] = useState(defaultRentStart ?? "");
 
   const anchors = ANCHOR_PRESETS[anchorPreset];
+
+  /**
+   * The amount typed on an existing customer, when it is a real change. Null
+   * on create, on bad text, and when the amount is unchanged: then no payment
+   * is repriced and no "desde qué pago" question is asked.
+   */
+  let newAmount: number | null = null;
+  if (defaultValues) {
+    try {
+      const typed = parsePesosToCentavos(amount);
+      if (typed > 0 && typed !== defaultValues.rentAmountCentavos) newAmount = typed;
+    } catch {
+      newAmount = null;
+    }
+  }
 
   /**
    * The live preview. `buildSchedule` is a pure function over integers and
@@ -347,6 +374,22 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
           )}
         </div>
 
+        {newAmount !== null && rentStarts.length > 0 && (
+          <div className="rm-field">
+            <label htmlFor="rentFrom">¿Desde qué pago aplica el nuevo monto?</label>
+            <select id="rentFrom" name="rentFrom" className="rm-input rm-select"
+              value={rentFrom} onChange={(e) => setRentFrom(e.target.value)}
+              aria-describedby="rentFrom-hint">
+              {rentStarts.map((s) => (
+                <option key={s.dueDate} value={s.dueDate}>{s.label}</option>
+              ))}
+            </select>
+            <p id="rentFrom-hint" className="rm-small rm-muted" role="status">
+              Ese pago y los siguientes serán de {formatMXN(newAmount)}. Los anteriores se quedan como están.
+            </p>
+          </div>
+        )}
+
         {/* Only on create, and only when the first payment is already past: the
             server then writes the past as settled. Not rendered at all otherwise,
             so nothing is sent. */}
@@ -362,8 +405,10 @@ export default function TenantForm({ action, defaultValues, copy, groups = [] }:
           </div>
         )}
 
-        {/* The moment of value: the operator watches their real plan appear. */}
-        <SchedulePreview state={preview} />
+        {/* The moment of value: the operator watches their real plan appear.
+            Not for an existing customer: their plan is on their page, and this
+            preview would show past months at the new amount. */}
+        {!defaultValues && <SchedulePreview state={preview} />}
       </fieldset>
 
       {/* ── Collection options, collapsed ──────────────────────────────── */}

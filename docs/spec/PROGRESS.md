@@ -34,4 +34,4 @@
 
 ## Fixes
 - [ ] F-001 A new amount applies from a chosen payment: logic and save
-- [ ] F-002 A new amount applies from a chosen payment: screens
+- [x] F-002 A new amount applies from a chosen payment: screens
