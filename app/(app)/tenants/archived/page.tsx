@@ -17,11 +17,11 @@ export default async function ArchivedTenantsPage() {
     <div className="space-y-6 max-w-4xl mx-auto">
       <div className="flex items-center gap-4">
         <Link
-          href="/dashboard"
+          href="/tenants"
           className="inline-flex items-center gap-1.5 -ml-2 px-2 min-h-11 rounded-lg text-sm text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
         >
           <IconArrowLeft className="h-4 w-4" />
-          Inicio
+          {copy.customerPlural[0].toUpperCase() + copy.customerPlural.slice(1)}
         </Link>
       </div>
 
