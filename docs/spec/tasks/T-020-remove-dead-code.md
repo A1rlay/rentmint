@@ -1,5 +1,5 @@
 # T-020 — Remove what the new screens replaced
-**Depends on:** T-014, T-015, T-016, T-017, T-018, T-019     **Layer:** frontend     **Size:** S     **Owner:** lead
+**Depends on:** T-014, T-015, T-016, T-017, T-018, T-019, T-021     **Layer:** frontend     **Size:** S     **Owner:** lead
 
 ## Goal
 No code, route or style is left that no screen uses, and the README describes the product that exists.

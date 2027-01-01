@@ -9,6 +9,7 @@
 - [ ] T-006 Receipts for every plan, and one CSV
 ## Slice 2: the new look
 - [x] T-010 The new look: tokens, type, mark and navigation
+- [ ] T-009 The typeface must reach the page
 - [ ] T-011 The payment sheet and the reminder button
 - [x] T-012 The data of the month strip
 - [ ] T-013 Cobranza, the first screen
@@ -17,5 +18,6 @@
 - [ ] T-016 The customer's page
 - [ ] T-017 Reports
 - [ ] T-018 Account, sign-in and the first customer
+- [ ] T-021 Grupos, the forms and the small pages in the same look
 - [ ] T-019 The public page
 - [ ] T-020 Remove what the new screens replaced
