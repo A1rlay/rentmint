@@ -20,6 +20,7 @@
 - [x] T-024 "Paga a tiempo" counts what is overdue
 - [x] T-015 The customer page
 - [x] T-016 The customer's page
+- [ ] T-026 The customer is told the truth about their notice
 - [x] T-017 Reports
 - [ ] T-018 Account, sign-in and the first customer
 - [ ] T-021 Grupos, the forms and the small pages in the same look
