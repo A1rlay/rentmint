@@ -729,3 +729,7 @@ dialog.rm-sheet { width: 100%; max-width: none; height: auto; }
 dialog.rm-sheet::backdrop { background: var(--scrim); animation: rm-fade var(--dur-2) var(--ease-out); }
 dialog.rm-sheet form { display: contents; }
 @media (min-width: 768px) { dialog.rm-sheet { width: 488px; } }
+
+/* The month strip has as many columns as the month has days. */
+.rm-strip__plot, .rm-strip__axis { grid-template-columns: repeat(4, minmax(0, 1.3fr)) 10px repeat(var(--days, 31), minmax(0, 1fr)); }
+.rm-strip__plot[data-plain], .rm-strip__axis[data-plain] { grid-template-columns: repeat(var(--days, 31), minmax(0, 1fr)); }
