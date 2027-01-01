@@ -54,7 +54,7 @@ export default function TenantPhotoInput({ currentPhotoUrl, label }: Props) {
         <button
           type="button"
           onClick={() => inputRef.current?.click()}
-          className="rm-btn rm-btn--quiet"
+          className="rm-btn rm-btn--line"
         >
           {preview ? "Cambiar foto" : "Seleccionar foto"}
         </button>

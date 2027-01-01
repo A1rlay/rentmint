@@ -272,14 +272,7 @@ function BillRow({
           >
             {isImage ? <IconImage className="h-5 w-5" /> : <IconDocument className="h-5 w-5" />}
           </button>
-        ) : (
-          <span
-            title="Sin archivo adjunto"
-            className="w-10 h-10 rounded-lg border border-card-border flex-shrink-0 flex items-center justify-center rm-small rm-muted"
-          >
-            N/A
-          </span>
-        )}
+        ) : null}
 
         <button
           type="button"

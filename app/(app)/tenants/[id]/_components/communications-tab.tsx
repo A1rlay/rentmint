@@ -82,7 +82,7 @@ export default function CommunicationsTab({
           </button>
         </div>
       ) : (
-        <div className="rm-panel rm-panel--pad">
+        <div>
           {communications.map((c) => (
             <CommunicationRow
               key={c.id}
@@ -195,7 +195,7 @@ function AddCommunicationForm({
   return (
     <form
       action={formAction}
-      className="rm-panel rm-panel--pad grid gap-4"
+      className="grid gap-4"
     >
       {state?.error && (
         <div className="rm-error">{state.error}</div>
