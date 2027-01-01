@@ -22,6 +22,7 @@
 - [x] T-027 Customer page: the link and the small parts
 - [x] T-016 The customer's page
 - [x] T-026 The customer is told the truth about their notice
+- [ ] T-028 One payment that covers several obligations
 - [x] T-017 Reports
 - [ ] T-018 Account, sign-in and the first customer
 - [ ] T-021 Grupos, the forms and the small pages in the same look
