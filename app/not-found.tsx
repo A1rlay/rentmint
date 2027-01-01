@@ -7,23 +7,18 @@ export const metadata = { title: "Página no encontrada · RentMind" };
 export default function NotFound() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-muted px-4 py-10">
-      <div className="w-full max-w-md bg-card border border-card-border rounded-2xl shadow-sm p-8 space-y-5 text-center">
+      <div className="rm-panel rm-panel--pad grid w-full max-w-md gap-5 text-center">
         <div className="flex justify-center">
           <Logo className="h-12 w-auto" />
         </div>
-        <div className="space-y-2">
-          <h1 className="text-lg font-semibold text-foreground">
-            No encontramos esta página
-          </h1>
-          <p className="text-sm text-muted-foreground">
-            Revisa que la dirección esté completa. Si te compartieron un
-            enlace, pide que te lo envíen de nuevo.
+        <div className="grid gap-2">
+          <h1 className="rm-h2">No encontramos esta página</h1>
+          <p className="rm-muted">
+            Revisa que la dirección esté completa. Si te compartieron un enlace, pide que te lo
+            envíen de nuevo.
           </p>
         </div>
-        <Link
-          href="/"
-          className="inline-flex items-center justify-center rounded-lg bg-primary text-primary-foreground px-5 py-2.5 text-sm font-semibold hover:opacity-90 transition-opacity"
-        >
+        <Link href="/" className="rm-btn rm-btn--primary justify-self-center">
           Ir al inicio
         </Link>
       </div>

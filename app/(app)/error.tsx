@@ -30,11 +30,8 @@ export default function AppError({
         onRetry={() => unstable_retry()}
         digest={error.digest}
         secondary={
-          <Link
-            href="/dashboard"
-            className="text-sm font-medium underline underline-offset-2"
-          >
-            Ir al inicio
+          <Link href="/dashboard" className="rm-link">
+            Ir a Cobranza
           </Link>
         }
       />

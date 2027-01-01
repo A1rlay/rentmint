@@ -14,18 +14,18 @@ export default function PortalLoading() {
       >
         <span className="sr-only">Cargando tu información…</span>
         <div aria-hidden="true" className="space-y-6 motion-safe:animate-pulse">
-          <div className="app-card p-6 flex items-center gap-4">
+          <div className="rm-panel rm-panel--pad flex items-center gap-4">
             <div className="h-16 w-16 rounded-full bg-muted flex-shrink-0" />
             <div className="flex-1 space-y-2">
               <div className="h-5 w-1/2 rounded bg-muted" />
               <div className="h-4 w-2/3 rounded bg-muted" />
             </div>
           </div>
-          <div className="app-card p-6 space-y-3">
+          <div className="rm-panel rm-panel--pad space-y-3">
             <div className="h-4 w-1/3 rounded bg-muted" />
             <div className="h-7 w-1/2 rounded bg-muted" />
           </div>
-          <div className="app-card p-6 space-y-3">
+          <div className="rm-panel rm-panel--pad space-y-3">
             <div className="h-4 rounded bg-muted" />
             <div className="h-4 rounded bg-muted" />
             <div className="h-4 w-3/4 rounded bg-muted" />
