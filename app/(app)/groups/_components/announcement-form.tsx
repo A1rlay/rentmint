@@ -11,7 +11,7 @@ import {
 import { useToast } from "@/lib/toast";
 import { settle } from "./run-action";
 import { CharCounter, FormError } from "./form-bits";
-import { BTN_PRIMARY, BTN_SECONDARY, FIELD, LABEL, OPTIONAL } from "./ui";
+import { BTN_PRIMARY, BTN_SECONDARY, FIELD, OPTIONAL } from "./ui";
 
 type Props =
   | {
@@ -108,9 +108,9 @@ export default function AnnouncementForm(props: Props) {
   const bodyInvalid = error !== null && BODY_ERRORS.includes(error);
 
   return (
-    <form action={formAction} className="space-y-4">
-      <div className="space-y-1">
-        <label htmlFor={`${uid}-title`} className={LABEL}>
+    <form action={formAction} className="grid gap-4">
+      <div className="rm-field">
+        <label htmlFor={`${uid}-title`}>
           Título <span className={OPTIONAL}>(opcional)</span>
         </label>
         <input
@@ -132,8 +132,8 @@ export default function AnnouncementForm(props: Props) {
         <CharCounter id={`${uid}-title-count`} value={title} max={ANNOUNCEMENT_TITLE_MAX} />
       </div>
 
-      <div className="space-y-1">
-        <label htmlFor={`${uid}-body`} className={LABEL}>
+      <div className="rm-field">
+        <label htmlFor={`${uid}-body`}>
           Texto del aviso
         </label>
         <textarea
@@ -151,10 +151,10 @@ export default function AnnouncementForm(props: Props) {
           aria-invalid={bodyInvalid ? true : undefined}
           aria-describedby={`${uid}-body-hint ${uid}-body-count${bodyInvalid ? ` ${uid}-error` : ""}`}
           placeholder="Ej. El sábado 12 no habrá agua de 9 a 14 h por mantenimiento de la cisterna."
-          className={`${FIELD} resize-y`}
+          className={`${FIELD} py-3 resize-y`}
         />
         <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-          <p id={`${uid}-body-hint`} className="text-xs text-muted-foreground">
+          <p id={`${uid}-body-hint`} className="rm-small rm-muted">
             {editing
               ? "Quien ya lo leyó no recibe aviso del cambio; el aviso mostrará la fecha de edición."
               : "Lo lee todo el grupo: no escribas aquí adeudos ni datos de una sola persona. Solo texto, sin fotos; los enlaces se muestran como texto."}
@@ -164,7 +164,7 @@ export default function AnnouncementForm(props: Props) {
       </div>
 
       {!editing && (
-        <label className="flex items-center gap-2.5 min-h-11 text-sm text-foreground">
+        <label className="flex items-center gap-2.5 min-h-11">
           <input
             type="checkbox"
             name="pinned"
@@ -175,11 +175,11 @@ export default function AnnouncementForm(props: Props) {
               edited();
               setPinned(e.target.checked);
             }}
-            className="h-5 w-5 flex-shrink-0 accent-[var(--brand-solid)]"
+            className="h-5 w-5 flex-shrink-0 accent-primary"
           />
           <span>
             Fijar arriba
-            <span id={`${uid}-pin-hint`} className="block text-xs text-muted-foreground">
+            <span id={`${uid}-pin-hint`} className="rm-small rm-muted block">
               {canPin
                 ? `Se queda al inicio aunque publiques otros después. Puedes fijar hasta ${PINNED_MAX} por grupo${
                     pinsLeft < PINNED_MAX

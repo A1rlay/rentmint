@@ -11,7 +11,7 @@ import { IconUsers } from "@/app/_components/icons";
 import { plural } from "./board-format";
 import { settle } from "./run-action";
 import { FormError } from "./form-bits";
-import { BTN_PRIMARY, BTN_QUIET_DANGER, BTN_SECONDARY, FIELD, LABEL } from "./ui";
+import { BTN_PRIMARY, BTN_QUIET_DANGER, BTN_SECONDARY, FIELD } from "./ui";
 
 export type MemberRow = {
   id: string;
@@ -104,15 +104,15 @@ export default function GroupMembers({
   }
 
   return (
-    <div className="space-y-4">
+    <div className="grid gap-4">
       {members.length === 0 ? (
         !open && (
-          <div className="app-card px-4 py-10 text-center text-muted-foreground">
-            <IconUsers className="h-8 w-8 mx-auto mb-3" />
-            <p className="font-medium text-foreground">Este grupo aún no tiene {customerPlural}</p>
+          <div className="rm-panel rm-empty rm-muted">
+            <IconUsers className="rm-icon" />
+            <p className="rm-h2 text-foreground">Este grupo aún no tiene {customerPlural}</p>
             {candidates.length > 0 ? (
               <>
-                <p className="text-sm mt-1">
+                <p className="rm-muted mt-1">
                   Agrega a quienes deban leer tus avisos. Puedes marcar a varios a la vez.
                 </p>
                 <button
@@ -129,7 +129,7 @@ export default function GroupMembers({
               // back, and the way from there into this group is said here so
               // the owner does not have to come back to finish.
               <>
-                <p className="text-sm mt-1">
+                <p className="rm-muted mt-1">
                   Para llenarlo primero necesitas registrar a tus {customerPlural}. Al registrar a
                   cada uno podrás elegir «{groupName}» en el campo Grupo del mismo formulario.
                 </p>
@@ -141,7 +141,7 @@ export default function GroupMembers({
           </div>
         )
       ) : (
-        <ul className="app-card divide-y divide-card-border">
+        <ul className="rm-panel">
           {members.map((m) => (
             <MemberItem
               key={m.id}
@@ -161,33 +161,33 @@ export default function GroupMembers({
             ref={openButton}
             type="button"
             onClick={() => setOpen(true)}
-            className={BTN_SECONDARY}
+            className={`${BTN_SECONDARY} justify-self-start`}
           >
             Agregar {customerPlural}
           </button>
         ) : (
-          <p className="text-sm text-muted-foreground">
+          <p className="rm-muted">
             Todos tus {customerPlural} activos ya están en este grupo.{" "}
-            <Link href="/tenants/new" className="text-primary font-medium underline">
+            <Link href="/tenants/new" className="rm-link">
               Registrar otro {customer}
             </Link>
           </p>
         ))}
 
       {open && (
-        <form action={addAction} className="app-card p-4 space-y-4">
-          <fieldset className="space-y-3">
-            <legend className="text-base font-semibold text-foreground">
+        <form action={addAction} className="rm-panel rm-panel--pad grid gap-4">
+          <fieldset className="grid gap-3">
+            <legend className="rm-h2">
               Agregar {customerPlural} a «{groupName}»
             </legend>
-            <p className="text-sm text-muted-foreground">
+            <p className="rm-muted">
               Cada {customer} puede estar en un solo grupo: si eliges a alguien que ya está en
               otro, saldrá de ese y dejará de ver sus avisos.
             </p>
 
             {candidates.length > SEARCH_FROM && (
-              <div className="space-y-1">
-                <label htmlFor={`${uid}-q`} className={LABEL}>
+              <div className="rm-field">
+                <label htmlFor={`${uid}-q`}>
                   Buscar por nombre o dirección
                 </label>
                 <input
@@ -206,12 +206,12 @@ export default function GroupMembers({
             )}
 
             {visible.length === 0 ? (
-              <p className="text-sm text-muted-foreground py-2">
+              <p className="rm-muted py-2">
                 Ningún {customer} coincide con «{query.trim()}». Borra la búsqueda para ver a
                 todos.
               </p>
             ) : (
-              <ul className="max-h-80 overflow-y-auto rounded-lg border border-card-border divide-y divide-card-border">
+              <ul className="max-h-80 overflow-y-auto divide-y divide-card-border">
                 {visible.map((c) => {
                   const checked = selected.includes(c.id);
                   return (
@@ -221,19 +221,19 @@ export default function GroupMembers({
                           type="checkbox"
                           checked={checked}
                           onChange={(e) => toggle(c.id, e.target.checked)}
-                          className="h-5 w-5 flex-shrink-0 accent-[var(--brand-solid)]"
+                          className="h-5 w-5 flex-shrink-0 accent-primary"
                         />
                         <span className="min-w-0 flex-1">
-                          <span className="block text-sm font-medium text-foreground [overflow-wrap:anywhere]">
+                          <span className="rm-row__name break-words">
                             {c.name}
                           </span>
                           {c.address && (
-                            <span className="block text-xs text-muted-foreground [overflow-wrap:anywhere]">
+                            <span className="rm-small rm-muted block break-words">
                               {c.address}
                             </span>
                           )}
                           {c.currentGroupName && (
-                            <span className="block text-xs text-muted-foreground">
+                            <span className="rm-small rm-muted block">
                               Está en «{c.currentGroupName}»: al agregarlo saldrá de ese grupo
                             </span>
                           )}
@@ -246,7 +246,7 @@ export default function GroupMembers({
             )}
           </fieldset>
 
-          <p className="text-sm text-muted-foreground" aria-live="polite">
+          <p className="rm-muted" aria-live="polite">
             {selected.length === 0
               ? "Marca a quién quieres agregar."
               : `${selected.length} ${plural(selected.length, "seleccionado", "seleccionados")}.`}
@@ -331,43 +331,30 @@ function MemberItem({
   return (
     <li
       aria-busy={pending || undefined}
-      className={`flex items-center gap-3 px-4 py-2 ${pending ? "opacity-60" : ""}`}
+      className={`rm-row ${pending ? "opacity-60" : ""}`}
     >
-      <span
-        aria-hidden="true"
-        className="w-9 h-9 rounded-full bg-muted flex items-center justify-center text-sm font-bold text-muted-foreground flex-shrink-0"
-      >
+      <span aria-hidden="true" className="rm-avatar">
         {member.name.charAt(0).toUpperCase()}
       </span>
-      <span className="min-w-0 flex-1">
-        <Link
-          href={`/tenants/${member.id}`}
-          className="inline-flex items-center min-h-11 text-sm font-medium text-foreground hover:underline [overflow-wrap:anywhere]"
-        >
+      <span className="min-w-0">
+        <Link href={`/tenants/${member.id}`} className="rm-row__name break-words">
           {member.name}
         </Link>
-        {member.address && (
-          <span className="block -mt-2 pb-1 text-xs text-muted-foreground truncate">
-            {member.address}
-          </span>
-        )}
+        {member.address && <span className="rm-row__sub">{member.address}</span>}
         {/* The dead end between "published" and "seen": without a working
             link this person reads nothing. Said in words on the row, with the
             place where it is fixed — the link card lives on their own page. */}
         {!member.hasLink && (
-          <span className="flex flex-wrap items-center gap-x-2 gap-y-0.5 pb-1.5 text-xs">
-            <span
-              data-tone="warning"
-              className="inline-flex items-center rounded-full border px-2 py-0.5 font-semibold tone-surface"
-            >
+          <span className="rm-small flex flex-wrap items-center gap-x-2 gap-y-0.5">
+            <span data-tone="warning" className="rm-status">
               Sin enlace del portal
             </span>
-            <span className="text-muted-foreground">
+            <span className="rm-muted">
               No verá los avisos hasta tenerlo.{" "}
               <Link
                 href={`/tenants/${member.id}`}
                 aria-label={`Generar el enlace del portal de ${member.name}`}
-                className="text-primary font-medium underline"
+                className="rm-link"
               >
                 Generar enlace
               </Link>

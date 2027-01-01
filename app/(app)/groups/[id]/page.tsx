@@ -78,13 +78,13 @@ export default async function GroupDetailPage({ params }: Props) {
 
   // ── Avisos ───────────────────────────────────────────────────────────────
   const avisos = (
-    <section aria-labelledby="avisos" className="space-y-4">
+    <section aria-labelledby="avisos" className="grid gap-4">
       <div>
-        <h2 id="avisos" className="app-title text-xl text-foreground">
+        <h2 id="avisos" className="rm-h2">
           Avisos
         </h2>
         {!archived && (
-          <p className="text-sm text-muted-foreground mt-1">
+          <p className="rm-muted mt-1">
             Cada {copy.customer} del grupo los ve en su portal al abrir su enlace. RentMind no
             les envía notificación: si algo es urgente, avísales también por WhatsApp.
           </p>
@@ -92,36 +92,36 @@ export default async function GroupDetailPage({ params }: Props) {
       </div>
 
       {!archived && (
-        <div className="app-card p-4 sm:p-5 space-y-4">
+        <div className="rm-panel rm-panel--pad grid gap-4">
           {/* Nobody would read it — said before the owner writes, with the way
               out. Never a block: a board is not a mailbox, so an aviso left
               ready is seen by whoever joins later. */}
           {noMembers ? (
-            <p data-tone="warning" className="rounded-lg border px-3 py-2 text-sm tone-surface">
+            <p className="rm-ink-warning">
               Todavía no hay nadie en este grupo, así que por ahora nadie verá lo que publiques.
               Puedes dejar un aviso listo —lo verá cada {copy.customer} que agregues después— o{" "}
-              <a href="#integrantes" className="font-semibold underline">
+              <a href="#integrantes" className="rm-link">
                 agregar primero a tus {copy.customerPlural}
               </a>
               .
             </p>
           ) : withoutLink === memberRows.length && withoutLink > 0 ? (
-            <p data-tone="warning" className="rounded-lg border px-3 py-2 text-sm tone-surface">
+            <p className="rm-ink-warning">
               {withoutLink === 1
                 ? `El único ${copy.customer} de este grupo no tiene`
                 : `Ninguno de los ${withoutLink} ${copy.customerPlural} de este grupo tiene`}{" "}
               un enlace del portal activo, así que nadie verá el aviso todavía.{" "}
-              <a href="#integrantes" className="font-semibold underline">
+              <a href="#integrantes" className="rm-link">
                 Revisa la lista
               </a>{" "}
               y genera su enlace desde la página de cada uno.
             </p>
           ) : withoutLink > 0 ? (
-            <p data-tone="info" className="rounded-lg border px-3 py-2 text-sm tone-surface">
+            <p className="rm-muted">
               {withoutLink} de {memberRows.length} {many(memberRows.length)} aún no{" "}
               {withoutLink === 1 ? "tiene" : "tienen"} un enlace del portal activo y no{" "}
               {withoutLink === 1 ? "verá" : "verán"} los avisos.{" "}
-              <a href="#integrantes" className="font-semibold underline">
+              <a href="#integrantes" className="rm-link">
                 Ver quiénes
               </a>
               .
@@ -139,12 +139,12 @@ export default async function GroupDetailPage({ params }: Props) {
       )}
 
       {announcements.length === 0 ? (
-        <div className="text-center py-10 text-muted-foreground">
-          <IconMegaphone className="h-8 w-8 mx-auto mb-3" />
-          <p className="font-medium text-foreground">
+        <div className="rm-empty rm-muted">
+          <IconMegaphone className="rm-icon" />
+          <p className="rm-h2 text-foreground">
             {archived ? "Este grupo no tiene avisos" : "Aún no has publicado avisos aquí"}
           </p>
-          <p className="text-sm mt-1">
+          <p className="rm-muted">
             {archived
               ? "Se archivó sin que se publicara ninguno."
               : noMembers
@@ -154,7 +154,7 @@ export default async function GroupDetailPage({ params }: Props) {
         </div>
       ) : (
         <>
-          <ul className="space-y-3">
+          <ul className="grid gap-3">
             {announcements.map((a) => {
               const headingId = `aviso-${a.id}`;
               return (
@@ -188,7 +188,7 @@ export default async function GroupDetailPage({ params }: Props) {
               no way to reach the older ones from the product yet, and the line
               says so instead of implying one. */}
           {boardHasMore && (
-            <p className="text-xs text-muted-foreground text-center">
+            <p className="rm-small rm-muted text-center">
               Aquí ves los {OWNER_BOARD_LIMIT} avisos más recientes de este grupo. Los anteriores
               siguen guardados, pero por ahora esta pantalla no los muestra.
             </p>
@@ -200,12 +200,12 @@ export default async function GroupDetailPage({ params }: Props) {
 
   // ── Integrantes ──────────────────────────────────────────────────────────
   const integrantes = archived ? null : (
-    <section aria-labelledby="integrantes" className="space-y-4 scroll-mt-24">
+    <section aria-labelledby="integrantes" className="grid gap-4 scroll-mt-24">
       <div>
-        <h2 id="integrantes" tabIndex={-1} className="app-title text-xl text-foreground scroll-mt-24">
+        <h2 id="integrantes" tabIndex={-1} className="rm-h2 scroll-mt-24">
           {customersTitle} del grupo
         </h2>
-        <p className="text-sm text-muted-foreground mt-1">
+        <p className="rm-muted mt-1">
           Quienes están aquí ven los avisos de este grupo. Cada {copy.customer} puede estar en un
           solo grupo a la vez.
         </p>
@@ -222,43 +222,42 @@ export default async function GroupDetailPage({ params }: Props) {
   );
 
   return (
-    <div className="space-y-8 max-w-3xl mx-auto">
-      <Link
-        href="/groups"
-        className="inline-flex items-center gap-1.5 -ml-2 px-2 min-h-11 rounded-lg text-sm text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-      >
-        <IconArrowLeft className="h-4 w-4" />
+    <div className="grid gap-8 max-w-3xl">
+      <Link href="/groups" className="rm-btn rm-btn--quiet justify-self-start">
+        <IconArrowLeft className="rm-icon" />
         Grupos
       </Link>
 
-      <div className="space-y-4 -mt-4">
-        <div>
-          <h1 className="app-title text-3xl text-foreground [overflow-wrap:anywhere]">
-            {group.name}
-          </h1>
-          <p className="text-sm text-muted-foreground mt-1">
-            {archived
-              ? "Grupo archivado"
-              : countLabel(
-                  group.memberCount,
-                  copy.customer,
-                  copy.customerPlural,
-                  `Aún sin ${copy.customerPlural}`
-                )}
-            {" · "}
-            {countLabel(
-              group.announcementCount,
-              "aviso",
-              "avisos",
-              archived ? "Sin avisos" : "Aún sin avisos"
-            )}
-          </p>
-        </div>
+      <div className="grid gap-4 -mt-4">
+        <header className="rm-head">
+          <div>
+            <h1 className="rm-h1 break-words">
+              {group.name}
+            </h1>
+            <p className="rm-muted">
+              {archived
+                ? "Grupo archivado"
+                : countLabel(
+                    group.memberCount,
+                    copy.customer,
+                    copy.customerPlural,
+                    `Aún sin ${copy.customerPlural}`
+                  )}
+              {" · "}
+              {countLabel(
+                group.announcementCount,
+                "aviso",
+                "avisos",
+                archived ? "Sin avisos" : "Aún sin avisos"
+              )}
+            </p>
+          </div>
+        </header>
 
         {archived ? (
-          <div data-tone="warning" className="rounded-lg border px-4 py-3 text-sm tone-surface space-y-2">
+          <div className="rm-panel rm-panel--pad grid gap-2">
             <p>
-              <strong className="font-semibold">Este grupo está archivado</strong>
+              <strong className="rm-ink-warning">Este grupo está archivado</strong>
               {group.archivedAt && (
                 <>
                   {" "}
@@ -273,7 +272,7 @@ export default async function GroupDetailPage({ params }: Props) {
             </p>
             <p>
               Un grupo archivado no se puede restaurar. Si lo necesitas otra vez,{" "}
-              <Link href="/groups" className="font-semibold underline">
+              <Link href="/groups" className="rm-link">
                 crea un grupo nuevo
               </Link>{" "}
               —puede llevar el mismo nombre— y vuelve a agregar a sus {copy.customerPlural}.

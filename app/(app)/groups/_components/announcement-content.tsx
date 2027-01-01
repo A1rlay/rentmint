@@ -43,12 +43,9 @@ export default function AnnouncementContent({
   const posted = formatPostedAt(createdAt);
   return (
     <>
-      <header className="space-y-1.5">
+      <header className="grid gap-1.5">
         {title ? (
-          <Heading
-            id={headingId}
-            className="text-base font-semibold text-foreground [overflow-wrap:anywhere]"
-          >
+          <Heading id={headingId} className="rm-h2 break-words">
             {title}
           </Heading>
         ) : (
@@ -58,23 +55,20 @@ export default function AnnouncementContent({
             Aviso del {posted}
           </Heading>
         )}
-        <p className="flex flex-wrap items-center gap-x-2 gap-y-1 text-xs text-muted-foreground">
+        <p className="rm-small rm-muted flex flex-wrap items-center gap-x-2 gap-y-1">
           {/* Both marks are words in a pill, never colour alone. */}
           {fresh && (
             <span
               // "info", not "success": in the portal green already means "paid".
               data-tone="info"
-              className="inline-flex items-center rounded-full border px-2 py-0.5 font-semibold tone-surface"
+              className="rm-status"
             >
               Nuevo
             </span>
           )}
           {pinned && (
-            <span
-              data-tone="brand"
-              className="inline-flex items-center gap-1 rounded-full border px-2 py-0.5 font-semibold tone-surface"
-            >
-              <IconPin className="h-3.5 w-3.5" />
+            <span data-tone="brand" className="rm-status">
+              <IconPin className="rm-icon" />
               Fijado
             </span>
           )}
@@ -90,7 +84,7 @@ export default function AnnouncementContent({
           )}
         </p>
       </header>
-      <p className="text-sm text-foreground whitespace-pre-wrap [overflow-wrap:anywhere]">{body}</p>
+      <p className="whitespace-pre-wrap break-words">{body}</p>
     </>
   );
 }

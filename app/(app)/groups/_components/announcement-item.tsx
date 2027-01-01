@@ -111,11 +111,11 @@ export default function AnnouncementItem({
     <article
       aria-labelledby={headingId}
       aria-busy={pending || undefined}
-      className={`app-card p-4 sm:p-5 space-y-3 ${pending ? "opacity-60" : ""}`}
+      className={`rm-panel rm-panel--pad grid gap-3 ${pending ? "opacity-60" : ""}`}
     >
       {/* The content stays mounted (hidden) while editing so the article keeps
           the heading that names it. */}
-      <div className={editing ? "sr-only" : "space-y-3"}>{children}</div>
+      <div className={editing ? "sr-only" : "grid gap-3"}>{children}</div>
 
       {editing ? (
         <AnnouncementForm
@@ -126,7 +126,7 @@ export default function AnnouncementItem({
           onClose={closeEditor}
         />
       ) : (
-        <div className="flex flex-wrap gap-1 -mx-2 -mb-1 pt-1 border-t border-card-border">
+        <div className="flex flex-wrap gap-2 pt-3 border-t border-card-border">
           {!readOnly && (
             <>
               <button

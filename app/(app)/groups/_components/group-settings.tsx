@@ -10,7 +10,7 @@ import { IconArchive } from "@/app/_components/icons";
 import { plural } from "./board-format";
 import { settle } from "./run-action";
 import { CharCounter, FormError } from "./form-bits";
-import { BTN_DANGER, BTN_PRIMARY, BTN_SECONDARY, FIELD, LABEL } from "./ui";
+import { BTN_DANGER, BTN_PRIMARY, BTN_SECONDARY, FIELD } from "./ui";
 
 type Props = {
   groupId: string;
@@ -103,9 +103,9 @@ export default function GroupSettings({
 
   if (renaming) {
     return (
-      <form action={renameAction} className="app-card p-4 space-y-3">
-        <div className="space-y-1">
-          <label htmlFor={`${uid}-name`} className={LABEL}>
+      <form action={renameAction} className="rm-panel rm-panel--pad grid gap-4">
+        <div className="rm-field">
+          <label htmlFor={`${uid}-name`}>
             Nombre del grupo
           </label>
           <input
@@ -123,7 +123,7 @@ export default function GroupSettings({
             className={FIELD}
           />
           <div className="flex flex-wrap items-start justify-between gap-x-4 gap-y-1">
-            <p id={`${uid}-hint`} className="text-xs text-muted-foreground">
+            <p id={`${uid}-hint`} className="rm-small rm-muted">
               Tus {customerPlural} verán el nombre nuevo en su portal.
             </p>
             <CharCounter id={`${uid}-count`} value={draft} max={GROUP_NAME_MAX} />
@@ -157,7 +157,7 @@ export default function GroupSettings({
         Cambiar nombre
       </button>
       <button type="button" onClick={handleArchive} disabled={archiving} className={BTN_DANGER}>
-        <IconArchive className="h-4 w-4" />
+        <IconArchive className="rm-icon" />
         {archiving ? "Archivando…" : "Archivar grupo"}
       </button>
     </div>
