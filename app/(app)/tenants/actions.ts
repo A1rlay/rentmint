@@ -19,11 +19,23 @@ import {
   parsePesosToCentavos,
   todayMX,
   formatMXN,
+  parseISO,
+  format,
   TIMEZONE,
 } from "@/lib/dates";
+import { obligationsFor } from "@/lib/ledger";
 
 
 const MONEY = /^\d+(\.\d{1,2})?$/;
+
+/** A real calendar day from 2000-01-01 through five years from today. */
+function isPlausibleDate(value: string): boolean {
+  const parsed = parseISO(value);
+  if (Number.isNaN(parsed.getTime()) || format(parsed, "yyyy-MM-dd") !== value) return false;
+  const today = todayMX();
+  const latest = `${Number(today.slice(0, 4)) + 5}${today.slice(4)}`;
+  return value >= "2000-01-01" && value <= latest;
+}
 
 const TenantSchema = z.object({
   name: z.string().trim().min(1, "Escribe el nombre completo.").max(200, "El nombre es demasiado largo: usa hasta 200 caracteres."),
@@ -34,7 +46,10 @@ const TenantSchema = z.object({
   // meaningless for a dealership; the caller decides per vertical below.
   address: z.string().trim().max(500).optional(),
   amountPesos: z.string().regex(MONEY, "Escribe el monto solo con números, sin comas ni signo de pesos. Por ejemplo: 5000 o 5000.50."),
-  firstDueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, "Elige la fecha en el calendario del campo."),
+  firstDueDate: z
+    .string()
+    .regex(/^\d{4}-\d{2}-\d{2}$/, "Elige la fecha en el calendario del campo.")
+    .refine(isPlausibleDate, "Revisa la fecha: el año no parece correcto."),
   frequency: z.enum(FREQUENCIES, { message: "Elige cada cuándo paga." }).default("MENSUAL"),
   // Quincenal only. A falls in 1–15, B in 16–31 where 31 means month end.
   anchorDayA: z.coerce.number().int().min(1).max(15).optional(),
@@ -234,6 +249,32 @@ export async function createTenant(
     );
   }
 
+  // A customer who already owes the past, added with that past settled: every
+  // obligation before today that is still open is written as paid.
+  const today = todayMX();
+  if (formData.get("openingSettled") === "on" && d.firstDueDate < today) {
+    const past = obligationsFor(
+      tenant,
+      await scoped.payments.allForTenant(tenant.id),
+      today
+    ).filter((o) => o.dueDate < today && o.paidAt === null);
+    await scoped.payments.createOpening(
+      tenant.id,
+      past
+        .filter((o) => o.paymentId === null)
+        .map((o) => ({
+          numero: o.numero,
+          periodYear: o.periodYear,
+          periodMonth: o.periodMonth,
+          dueDate: o.dueDate,
+          expectedAmountCentavos: o.expectedCentavos,
+        }))
+    );
+    await scoped.payments.settleOpening(
+      past.flatMap((o) => (o.paymentId === null ? [] : [o.paymentId]))
+    );
+  }
+
   await recordAudit({
     orgId: session.orgId,
     actorType: "owner",
@@ -354,6 +395,33 @@ export async function updateTenant(
       },
       deleteOldDocumentId: existing.photoDocumentId ?? null,
     };
+  }
+
+  // A new rent must not rewrite what is already owed: an open-ended customer's
+  // past obligations are written at the rent they were charged under, first.
+  const today = todayMX();
+  if (
+    existing.paymentCount === null &&
+    parsePesosToCentavos(d.amountPesos) !== existing.rentAmountCentavos
+  ) {
+    const unwritten = obligationsFor(
+      existing,
+      await scoped.payments.allForTenant(tenantId),
+      today
+    )
+      .filter((o) => o.paymentId === null && o.dueDate <= today)
+      .map((o) => ({
+        numero: o.numero,
+        periodYear: o.periodYear,
+        periodMonth: o.periodMonth,
+        dueDate: o.dueDate,
+        expectedAmountCentavos: o.expectedCentavos,
+      }));
+    await scoped.payments.materialize(
+      tenantId,
+      unwritten,
+      String(existing.lateFeePercent ?? "0")
+    );
   }
 
   await scoped.tenants.updateWithPhoto(

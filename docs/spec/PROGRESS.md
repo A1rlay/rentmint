@@ -5,7 +5,7 @@
 - [x] T-003 Collection queue, reminder text and report figures
 - [x] T-007 Late starters, and the late fee in the reminder
 - [x] T-004 Data layer for payments, reports and reminders
-- [ ] T-005 Server actions for collecting
+- [x] T-005 Server actions for collecting
 - [ ] T-006 Receipts for every plan, and one CSV
 ## Slice 2: the new look
 - [ ] T-010 The new look: tokens, type, mark and navigation

@@ -116,6 +116,28 @@ export function describeAuditEntry(entry: AuditLog): TimelineEntry {
         : `Abono${amountLabel} registrado`;
       break;
     }
+    case "reminder.opened":
+      icon = "💬"; label = "Recordatorio abierto en WhatsApp"; break;
+    case "payment.undone": {
+      const voided = next?.voidedReceipt;
+      icon = "↩️";
+      label = typeof voided === "string"
+        ? `Pago revertido: volvió a pendiente (recibo ${voided} cancelado)`
+        : "Pago revertido: volvió a pendiente";
+      break;
+    }
+    case "payment.reported": {
+      const amount = next?.amountCentavos;
+      icon = "🙋";
+      label = typeof amount === "number"
+        ? `Avisó que pagó ${formatMXN(amount)}`
+        : "Avisó que pagó";
+      break;
+    }
+    case "payment.report_rejected":
+      icon = "🚫"; label = "Marcaste como no recibido un aviso de pago"; break;
+    case "organization.pay_info_updated":
+      icon = "🏦"; label = "Datos para recibir pagos actualizados"; break;
 
     // ── Groups and announcements ───────────────────────────────────────────
     case "group.created":
