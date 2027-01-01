@@ -18,7 +18,7 @@
 - [x] T-014 The directory of customers
 - [x] T-024 "Paga a tiempo" counts what is overdue
 - [ ] T-015 The customer page
-- [ ] T-016 The customer's page
+- [x] T-016 The customer's page
 - [x] T-017 Reports
 - [ ] T-018 Account, sign-in and the first customer
 - [ ] T-021 Grupos, the forms and the small pages in the same look
