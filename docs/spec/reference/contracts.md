@@ -39,7 +39,7 @@ export type QueueInput = { tenant: Tenant; account: Account; lastReminderAt: Dat
 export type QueueRow = QueueInput & { owedCentavos: number; oldest: Obligation; count: number; daysLate: number };
 export type Queue = { overdue: QueueRow[]; today: QueueRow[]; week: QueueRow[]; later: QueueRow[]; settled: number };
 export function buildQueue(items: readonly QueueInput[], today: string): Queue;
-export function reminderText(p: { name: string; businessName: string; account: Account; today: string; portalUrl: string | null; pay: PayInfo | null; paymentCount: number | null; lateFeeCentavos: number }): string;
+export function reminderText(p: { name: string; businessName: string; account: Account; today: string; portalUrl: string | null; pay: PayInfo | null; lateFeeCentavos: number }): string;
 export type PayInfo = { bank: string | null; holder: string | null; clabe: string | null; note: string | null };
 export function isValidClabe(clabe: string): boolean;
 export function whatsappUrl(phone: string, text: string): string;
