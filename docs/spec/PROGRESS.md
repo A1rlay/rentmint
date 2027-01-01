@@ -7,3 +7,5 @@
 - [x] T-004 Data layer for payments, reports and reminders
 - [ ] T-005 Server actions for collecting
 - [ ] T-006 Receipts for every plan, and one CSV
+## Slice 2: the new look
+- [ ] T-010 The new look: tokens, type, mark and navigation
