@@ -723,3 +723,9 @@ a.app-card:focus-visible {
 .app-tab:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 .rm-side > a:first-child { padding-inline: var(--s-3); }
+
+/* The payment sheet is a native <dialog>; undo the browser's own box. */
+dialog.rm-sheet { width: 100%; max-width: none; height: auto; }
+dialog.rm-sheet::backdrop { background: var(--scrim); animation: rm-fade var(--dur-2) var(--ease-out); }
+dialog.rm-sheet form { display: contents; }
+@media (min-width: 768px) { dialog.rm-sheet { width: 488px; } }

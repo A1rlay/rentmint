@@ -246,7 +246,10 @@ export async function openReminder(
   const today = todayMX();
   const rows = await scoped.payments.allForTenant(tenant.id);
   const account = accountFor(tenant, rows, today);
-  const lateFeeCentavos = account.overdue.reduce((sum, o) => sum + lateFeeOn(tenant, o, today), 0);
+  const lateFeeCentavos = account.overdue.reduce(
+    (sum, o) => (o.lateFeeCentavos === 0 ? sum + lateFeeOn(tenant, o, today) : sum),
+    0
+  );
 
   const base = await appUrl();
   const portalUrl =

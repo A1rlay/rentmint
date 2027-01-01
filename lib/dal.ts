@@ -2708,9 +2708,9 @@ export async function getReceiptDataForPortalToken(
 export async function getReceiptForPortal(
   token: string,
   paymentId: string
-): Promise<{ tenant: Tenant; ownerName: string; payment: RentPayment } | null> {
+): Promise<{ tenant: Tenant; ownerName: string; businessType: string; payment: RentPayment } | null> {
   const rows = await db
-    .select({ tenant, ownerName: organization.name })
+    .select({ tenant, ownerName: organization.name, businessType: organization.businessType })
     .from(tenant)
     .innerJoin(organization, eq(tenant.orgId, organization.id))
     .where(and(eq(tenant.inviteToken, token), eq(tenant.active, true)))
@@ -2727,7 +2727,7 @@ export async function getReceiptForPortal(
   const payment = paymentRows[0];
   if (!payment) return null;
 
-  return { tenant: row.tenant, ownerName: row.ownerName, payment };
+  return { tenant: row.tenant, ownerName: row.ownerName, businessType: row.businessType, payment };
 }
 
 /**
