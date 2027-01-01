@@ -10,6 +10,7 @@ import {
   todayMX,
 } from "@/lib/dates";
 import { accountFor, obligationName } from "@/lib/ledger";
+import { rentNow } from "@/lib/rent-change";
 import { formatPesos, methodLabel } from "@/lib/money";
 import DocumentViewButton from "./_components/document-view-button";
 import ReportPayment from "./_components/report-payment";
@@ -97,6 +98,7 @@ export default async function PortalPage({ params }: Props) {
   const { tenant, payments, bills, leases, documents, pay } = data;
   const today = todayMX();
   const account = accountFor(tenant, payments, today);
+  const rent = rentNow(tenant, payments, today);
 
   const unsettled = account.obligations.filter((o) => o.paidAt === null);
   const dueByToday = unsettled.filter((o) => o.dueDate <= today);
@@ -374,10 +376,13 @@ export default async function PortalPage({ params }: Props) {
                     <dt>Pago</dt>
                     <dd>
                       {paymentRhythm(
-                        formatPesos(tenant.rentAmountCentavos),
+                        formatPesos(rent.centavos),
                         tenant.frequency,
                         String(tenant.rentSince)
                       )}
+                      {rent.next
+                        ? ` · ${formatPesos(rent.next.centavos)} desde el ${formatES(parseISO(rent.next.from), "d 'de' MMMM")}`
+                        : ""}
                     </dd>
                   </div>
                   {currentLease !== null && currentLease.endDate !== null && (

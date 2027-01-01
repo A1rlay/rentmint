@@ -30,6 +30,7 @@ import {
   todayMX,
 } from "@/lib/dates";
 import { FREQUENCY_LABEL } from "@/lib/schedule";
+import { rentNow } from "@/lib/rent-change";
 
 type Props = {
   params: Promise<{ id: string }>;
@@ -146,7 +147,11 @@ export default async function TenantDetailPage({ params, searchParams }: Props) 
   const nowCentavos = account.overdueCentavos + account.dueTodayCentavos;
   const paidCentavos = account.obligations.reduce((sum, o) => sum + o.paidCentavos, 0);
 
-  const amountLine = `${formatPesos(tenant.rentAmountCentavos)} ${cadence(tenant.frequency, tenant.rentSince)}`;
+  const rent = rentNow(tenant, payments, today);
+  const rentNextText = rent.next
+    ? ` · ${formatPesos(rent.next.centavos)} desde el ${formatES(parseISO(rent.next.from), "d 'de' MMMM")}`
+    : "";
+  const amountLine = `${formatPesos(rent.centavos)} ${cadence(tenant.frequency, tenant.rentSince)}${rentNextText}`;
   const graceDays = tenant.lateFeeGraceDays ?? 0;
   const feeText =
     Number(tenant.lateFeePercent) > 0

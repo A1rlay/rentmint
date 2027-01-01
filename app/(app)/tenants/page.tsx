@@ -7,6 +7,7 @@ import { todayMX, formatES, parseISO } from "@/lib/dates";
 import { formatPesos } from "@/lib/money";
 import { accountFor } from "@/lib/ledger";
 import type { Account } from "@/lib/ledger";
+import { rentNow } from "@/lib/rent-change";
 import Directory from "./_components/directory";
 import type { DirectoryRow } from "./_components/directory";
 
@@ -76,7 +77,7 @@ export default async function TenantsPage() {
       paidCount: account.progress
         ? `${account.progress.paid} de ${account.progress.total}`
         : "",
-      amount: formatPesos(tenant.rentAmountCentavos),
+      amount: formatPesos(rentNow(tenant, paymentsByTenant.get(tenant.id) ?? [], today).centavos),
     };
   });
   rows.sort((a, b) => a.name.localeCompare(b.name, "es"));

@@ -31,3 +31,7 @@
 - [x] T-031 A pale public page and tidy group rows
 - [x] T-019 The public page
 - [x] T-020 Remove what the new screens replaced
+
+## Fixes
+- [x] F-001 A new amount applies from a chosen payment: logic and save
+- [x] F-002 A new amount applies from a chosen payment: screens

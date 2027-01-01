@@ -6,6 +6,7 @@ import { dalFor } from "@/lib/dal";
 import { ReceiptDocument, receiptProps } from "@/lib/receipt-pdf";
 import { describeAuditEntry } from "@/lib/timeline";
 import { accountFor } from "@/lib/ledger";
+import { rentNow } from "@/lib/rent-change";
 import { copyFor } from "@/lib/verticals";
 import { todayMX, formatMXN, formatES, formatInAppTZ, formatPhone, format } from "@/lib/dates";
 
@@ -74,7 +75,7 @@ export async function GET(_req: Request, { params }: Params) {
     tenant.phone ? `Teléfono: ${formatPhone(tenant.phone)}` : null,
     `Recibe: ${session.org.name}`,
     `Cliente desde: ${formatES(new Date(tenant.rentSince), "d MMM yyyy")}`,
-    `Monto por pago: ${formatMXN(tenant.rentAmountCentavos)}`,
+    `Monto por pago: ${formatMXN(rentNow(tenant, payments, todayMX()).centavos)}`,
     "",
     "── Resumen de pagos ──",
     `Total esperado: ${formatMXN(totalExpected)}`,

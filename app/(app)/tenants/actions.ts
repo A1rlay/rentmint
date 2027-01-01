@@ -17,6 +17,8 @@ import {
   format,
 } from "@/lib/dates";
 import { obligationsFor } from "@/lib/ledger";
+import { defaultRentStart, planRentChange, rentStarts } from "@/lib/rent-change";
+import type { RentChange } from "@/lib/rent-change";
 
 
 const MONEY = /^\d+(\.\d{1,2})?$/;
@@ -314,6 +316,27 @@ export async function updateTenant(
 
   const d = parsed.data;
 
+  // The rent change is planned before anything is saved, so a refusal here
+  // leaves the customer exactly as it was.
+  const today = todayMX();
+  const newAmount = parsePesosToCentavos(d.amountPesos);
+  let rentChange: { from: string; change: RentChange } | null = null;
+  if (newAmount !== existing.rentAmountCentavos) {
+    const rows = await scoped.payments.allForTenant(tenantId);
+    const rentFromField = formData.get("rentFrom");
+    const from =
+      typeof rentFromField === "string" && rentFromField !== ""
+        ? rentFromField
+        : defaultRentStart(rentStarts(existing, rows, today), today);
+    if (from !== null) {
+      const change = planRentChange(existing, rows, today, from);
+      if (change === null) {
+        return { error: "Ese pago ya no se puede cambiar de monto. Recarga la página y elige otra vez desde cuál aplica." };
+      }
+      rentChange = { from, change };
+    }
+  }
+
   // ── Group ────────────────────────────────────────────────────────────────
   // `groupId` absent → untouched. This is what keeps a form that does not
   // render the group selector from ungrouping the customer on every save.
@@ -390,31 +413,15 @@ export async function updateTenant(
     };
   }
 
-  // A new rent must not rewrite what is already owed: an open-ended customer's
-  // past obligations are written at the rent they were charged under, first.
-  const today = todayMX();
-  if (
-    existing.paymentCount === null &&
-    parsePesosToCentavos(d.amountPesos) !== existing.rentAmountCentavos
-  ) {
-    const unwritten = obligationsFor(
-      existing,
-      await scoped.payments.allForTenant(tenantId),
-      today
-    )
-      .filter((o) => o.paymentId === null && o.dueDate <= today)
-      .map((o) => ({
-        numero: o.numero,
-        periodYear: o.periodYear,
-        periodMonth: o.periodMonth,
-        dueDate: o.dueDate,
-        expectedAmountCentavos: o.expectedCentavos,
-      }));
+  // What is due before the chosen payment is written at the old amount first,
+  // so the new rent cannot rewrite it. It now applies to fixed-term customers too.
+  if (rentChange) {
     await scoped.payments.materialize(
       tenantId,
-      unwritten,
+      rentChange.change.write,
       String(existing.lateFeePercent ?? "0")
     );
+    await scoped.payments.reprice(tenantId, rentChange.change.reprice, newAmount);
   }
 
   await scoped.tenants.updateWithPhoto(
@@ -455,6 +462,7 @@ export async function updateTenant(
       rentSince: d.firstDueDate,
       lateFeePercent: d.lateFeePercent,
       lateFeeGraceDays: d.lateFeeGraceDays,
+      ...(rentChange ? { rentFrom: rentChange.from } : {}),
     },
   });
 
