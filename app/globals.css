@@ -569,3 +569,6 @@ dialog.rm-sheet form { display: contents; }
 
 /* Room above the first line of a long text field. */
 textarea.rm-input { padding-block: 12px; }
+
+/* Two fields side by side: a hint under one never stretches the other. */
+.rm-field { align-content: start; }
