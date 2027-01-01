@@ -23,7 +23,7 @@ The database has payment details, customer payment reports and a reversible ledg
 5. `paymentTransaction`: add after `createdBy`: `reversedAt: timestamp("reversed_at")`.
 6. New table `paymentReport` directly after the `paymentTransaction` types, with the same columns, defaults, checks, foreign key and two indexes as the SQL, in the style of the tables around it.
 7. Change nothing else in the schema file.
-8. Production: the owner runs `yarn db:migrate` against the production database before the new code is deployed. This card does not run it.
+8. Production: the owner runs `yarn db:migrate` against the production database before the new code is deployed. This card does not run it. After the new code is live, steps 5 to 7 of the file are run once more.
 
 ## Done when
 - `cmp docs/spec/reference/0014.sql drizzle/migrations/0014_pay_info_and_reports.sql` prints nothing

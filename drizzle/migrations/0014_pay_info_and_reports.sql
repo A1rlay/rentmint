@@ -42,21 +42,36 @@ ALTER TABLE "payment_report" ADD CONSTRAINT "payment_report_tenant_id_tenant_id_
 CREATE UNIQUE INDEX "payment_report_one_pending" ON "payment_report" USING btree ("tenant_id") WHERE "status" = 'pending';--> statement-breakpoint
 CREATE INDEX "payment_report_org_status_idx" ON "payment_report" USING btree ("org_id","status");--> statement-breakpoint
 
--- 4. The monthly "marcar como pagado" never wrote to the ledger after 0011.
--- Add the missing movement for every settled obligation that has none.
+-- 4. The ledger is append-only: a movement that no longer counts is marked,
+-- never deleted.
+ALTER TABLE "payment_transaction" ADD COLUMN "reversed_at" timestamp;--> statement-breakpoint
+
+-- 5. Make the ledger agree with every settled obligation. The monthly "marcar
+-- como pagado" never wrote to the ledger after 0011, so some settled rows have
+-- no movement and some have movements that do not add up.
+-- Steps 5 to 7 can be run again safely: run them once more after the new code
+-- is live, to cover payments registered by the old code in between.
+UPDATE "payment_transaction" t SET "reversed_at" = now() FROM "rent_payment" p
+WHERE t."payment_id" = p."id" AND t."reversed_at" IS NULL AND p."paid_at" IS NOT NULL
+  AND p."payment_method" IS DISTINCT FROM 'opening'
+  AND (SELECT (SUM(x."amount_centavos"), MAX(x."received_at")) IS DISTINCT FROM
+       (COALESCE(p."paid_amount_centavos", p."expected_amount_centavos")::bigint, p."paid_at")
+       FROM "payment_transaction" x WHERE x."payment_id" = p."id" AND x."reversed_at" IS NULL);--> statement-breakpoint
 INSERT INTO "payment_transaction"
   ("payment_id","org_id","tenant_id","amount_centavos","received_at","method","reference","note","source","created_by")
 SELECT p."id", p."org_id", p."tenant_id",
   COALESCE(p."paid_amount_centavos", p."expected_amount_centavos"),
   p."paid_at", p."payment_method", p."payment_reference", p."note", 'migracion', 'system'
 FROM "rent_payment" p
-WHERE p."paid_at" IS NOT NULL
-  AND NOT EXISTS (SELECT 1 FROM "payment_transaction" t WHERE t."payment_id" = p."id");--> statement-breakpoint
+WHERE p."paid_at" IS NOT NULL AND p."payment_method" IS DISTINCT FROM 'opening'
+  AND NOT EXISTS (SELECT 1 FROM "payment_transaction" t WHERE t."payment_id" = p."id" AND t."reversed_at" IS NULL);--> statement-breakpoint
 
--- 5. The ledger is append-only: a movement that no longer counts is marked,
--- never deleted. Movements left behind by a payment that was later reverted are
--- marked here; the next partial payment would have counted that money again.
-ALTER TABLE "payment_transaction" ADD COLUMN "reversed_at" timestamp;--> statement-breakpoint
+-- 6. Movements left behind by a payment that was later reverted.
 UPDATE "payment_transaction" t SET "reversed_at" = now()
 FROM "rent_payment" p
-WHERE t."payment_id" = p."id" AND p."paid_at" IS NULL AND p."paid_amount_centavos" IS NULL;
+WHERE t."payment_id" = p."id" AND t."reversed_at" IS NULL AND p."paid_at" IS NULL AND p."paid_amount_centavos" IS NULL;--> statement-breakpoint
+
+-- 7. The old revert also kept the late fee and the method on the unpaid row.
+UPDATE "rent_payment" SET "late_fee_amount_centavos" = 0, "payment_method" = NULL, "payment_reference" = NULL
+WHERE "paid_at" IS NULL AND "paid_amount_centavos" IS NULL
+  AND ("late_fee_amount_centavos" <> 0 OR "payment_method" IS NOT NULL OR "payment_reference" IS NOT NULL);

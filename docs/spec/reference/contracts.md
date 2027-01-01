@@ -39,7 +39,7 @@ export type QueueInput = { tenant: Tenant; account: Account; lastReminderAt: Dat
 export type QueueRow = QueueInput & { owedCentavos: number; oldest: Obligation; count: number; daysLate: number };
 export type Queue = { overdue: QueueRow[]; today: QueueRow[]; week: QueueRow[]; later: QueueRow[]; settled: number };
 export function buildQueue(items: readonly QueueInput[], today: string): Queue;
-export function reminderText(p: { name: string; businessName: string; account: Account; today: string; portalUrl: string | null; pay: PayInfo | null; paymentCount: number | null }): string;
+export function reminderText(p: { name: string; businessName: string; account: Account; today: string; portalUrl: string | null; pay: PayInfo | null; paymentCount: number | null; lateFeeCentavos: number }): string;
 export type PayInfo = { bank: string | null; holder: string | null; clabe: string | null; note: string | null };
 export function isValidClabe(clabe: string): boolean;
 export function whatsappUrl(phone: string, text: string): string;
@@ -62,6 +62,7 @@ payments.register(p: RegisterParams): Promise<RegisterResult>
 payments.undo(paymentId: string): Promise<UndoResult>
 payments.receiptNumberFor(paymentId: string): Promise<string | null>
 payments.createOpening(tenantId: string, rows: OpeningRow[]): Promise<number>
+payments.materialize(tenantId: string, rows: OpeningRow[], lateFeePercent: string): Promise<number>
 payments.settleOpening(ids: string[]): Promise<number>
 payments.exportRows(): Promise<{ tenant: Pick<Tenant,"name"|"address"|"active"|"paymentCount">; payment: RentPayment }[]>
 paymentReports.pending(): Promise<(PaymentReport & { tenantName: string; tenantAddress: string | null })[]>
@@ -83,7 +84,7 @@ export type RegisterParams = {
   receivedAt: Date; method: string | null; reference: string | null; note: string | null;
   createdBy: string; reportId: string | null;
 };
-export type RegisterResult = { ok: true; payment: RentPayment } | { ok: false; reason: "already-settled" | "too-much" | "not-found" };
+export type RegisterResult = { ok: true; payment: RentPayment; replayed: boolean } | { ok: false; reason: "already-settled" | "too-much" | "not-found" | "changed" };
 export type UndoResult = { ok: true; voidedReceipt: string | null; previous: RentPayment } | { ok: false; reason: "not-found" | "not-paid" };
 export type OpeningRow = { numero: number | null; periodYear: number | null; periodMonth: number | null; dueDate: string; expectedAmountCentavos: number };
 ```
