@@ -2,8 +2,7 @@ import "server-only";
 import { headers } from "next/headers";
 
 /**
- * The origin the customer-facing links are built on: the same derivation as
- * getWhatsAppReminderUrl in app/(app)/tenants/actions.ts.
+ * The origin the customer-facing links are built on.
  */
 export async function appUrl(): Promise<string> {
   const hdrs = await headers();

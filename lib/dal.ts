@@ -16,7 +16,7 @@ import { eq, and, asc, desc, gte, sql, inArray, isNull, max } from "drizzle-orm"
 import type { SQL } from "drizzle-orm";
 import { fromZonedTime } from "date-fns-tz";
 import {
-  db, tenant, rentPayment, billType, bill, user, document, receiptCounter,
+  db, tenant, rentPayment, billType, bill, document, receiptCounter,
   organization,
   lease, communicationLog, auditLog, paymentTransaction, paymentReport,
   tenantGroup, announcement,
@@ -34,10 +34,9 @@ import {
   isGroupArchivedViolation, isPinLimitViolation,
 } from "@/lib/groups";
 import type {
-  NewTenant, NewRentPayment, Tenant, RentPayment,
+  NewTenant, Tenant, RentPayment,
   BillType, Bill, NewBill, Document, NewDocument,
   Lease, NewLease, CommunicationLog, NewCommunicationLog, AuditLog,
-  PaymentTransaction,
 } from "@/lib/db";
 
 /** The subset of a new document's fields callers supply for an attachment upload. */
@@ -48,29 +47,6 @@ type NewAttachment = Pick<
 
 import type { ApprovedSession } from "@/lib/session";
 import type { Installment } from "@/lib/schedule";
-
-/**
- * A rent_payment row belonging to a MENSUAL agreement, where the calendar
- * period is guaranteed present.
- *
- * Since migration 0010 `period_year` / `period_month` are nullable — that is
- * what makes a weekly plan representable. But every screen built before Tier 1
- * (the dashboard punctuality figure, the tenant payment grid, the portal, the
- * CSV and PDF exports) keys payments by `${year}-${month}` and indexes month
- * names by `periodMonth - 1`. Handing those an installment with a null period
- * would not raise an error; it would silently produce a `"null-null"` map key
- * that every non-monthly row collides on, and an `undefined` month name in the
- * exports.
- *
- * So `forTenant` narrows to monthly rows and returns this type, and the
- * non-monthly obligation list has its own accessor (`allForTenant`). Callers
- * are separated by which question they are asking, not by a runtime filter
- * each screen has to remember to apply.
- */
-export type MonthlyRentPayment = RentPayment & {
-  periodYear: number;
-  periodMonth: number;
-};
 
 // ─── Groups and announcements: shapes ─────────────────────────────────────
 
@@ -541,104 +517,6 @@ export function dal(orgId: string) {
     },
 
     payments: {
-      /**
-       * Every MONTHLY obligation for a tenant, newest period first.
-       *
-       * Deliberately narrowed: see `MonthlyRentPayment`. Non-monthly
-       * installments are excluded because every caller of this method keys its
-       * result by (year, month) and would silently corrupt itself on a row
-       * whose period is null. A weekly or quincenal plan's obligations come
-       * from `allForTenant` instead.
-       */
-      async forTenant(tenantId: string): Promise<MonthlyRentPayment[]> {
-        const rows = await db
-          .select()
-          .from(rentPayment)
-          .where(
-            and(
-              eq(rentPayment.tenantId, tenantId),
-              eq(rentPayment.orgId, orgId),
-              sql`${rentPayment.periodYear} IS NOT NULL`
-            )
-          )
-          .orderBy(desc(rentPayment.periodYear), desc(rentPayment.periodMonth));
-        return rows as MonthlyRentPayment[];
-      },
-
-      /**
-       * Every obligation for a tenant regardless of frequency, ordered by the
-       * only key that is meaningful for all of them: the ordinal.
-       *
-       * `numero` rather than `due_date` because the ordinal is the identity
-       * the customer's paper contract uses ("pago 24 de 36"), and because two
-       * obligations can share a due date after a clamp while their ordinals
-       * never collide.
-       */
-      /**
-       * Records one abono against an obligation and re-derives that
-       * obligation's settled state from the transaction ledger.
-       *
-       * The obligation's paid_amount_centavos is a CACHE of the ledger, never
-       * an independent source of truth — recomputing it with a SUM over
-       * payment_transaction means a retry or a concurrent write converges on
-       * the same answer instead of double-counting.
-       *
-       * `paid_at` is set only when the ledger covers the full expected amount
-       * plus any late fee. A partially-paid obligation therefore still reads
-       * as unsettled everywhere in the app, which is what the operator means
-       * by "he still owes for that week".
-       */
-      async recordTransaction(params: {
-        paymentId: string;
-        tenantId: string;
-        amountCentavos: number;
-        receivedAt: Date;
-        method: string | null;
-        reference: string | null;
-        note: string | null;
-        source?: string;
-        createdBy: string;
-      }): Promise<RentPayment | null> {
-        await db.insert(paymentTransaction).values({
-          paymentId: params.paymentId,
-          orgId,
-          tenantId: params.tenantId,
-          amountCentavos: params.amountCentavos,
-          receivedAt: params.receivedAt,
-          method: params.method,
-          reference: params.reference,
-          note: params.note,
-          source: params.source ?? "captura",
-          createdBy: params.createdBy,
-        });
-
-        const rows = await db
-          .update(rentPayment)
-          .set({
-            paidAmountCentavos: sql`(
-              SELECT COALESCE(SUM(${paymentTransaction.amountCentavos}), 0)
-              FROM ${paymentTransaction}
-              WHERE ${paymentTransaction.paymentId} = ${rentPayment.id}
-            )`,
-            paidAt: sql`CASE WHEN (
-              SELECT COALESCE(SUM(${paymentTransaction.amountCentavos}), 0)
-              FROM ${paymentTransaction}
-              WHERE ${paymentTransaction.paymentId} = ${rentPayment.id}
-            ) >= ${rentPayment.expectedAmountCentavos} + ${rentPayment.lateFeeAmountCentavos}
-            THEN (
-              SELECT MAX(${paymentTransaction.receivedAt})
-              FROM ${paymentTransaction}
-              WHERE ${paymentTransaction.paymentId} = ${rentPayment.id}
-            ) ELSE NULL END`,
-            updatedAt: new Date(),
-          })
-          .where(
-            and(eq(rentPayment.id, params.paymentId), eq(rentPayment.orgId, orgId))
-          )
-          .returning();
-        return rows[0] ?? null;
-      },
-
       /** One obligation by id, org-scoped. */
       async getById(paymentId: string): Promise<RentPayment | null> {
         const rows = await db
@@ -647,20 +525,6 @@ export function dal(orgId: string) {
           .where(and(eq(rentPayment.id, paymentId), eq(rentPayment.orgId, orgId)))
           .limit(1);
         return rows[0] ?? null;
-      },
-
-      /** The abono ledger for one obligation, oldest first. */
-      async transactionsFor(paymentId: string): Promise<PaymentTransaction[]> {
-        return db
-          .select()
-          .from(paymentTransaction)
-          .where(
-            and(
-              eq(paymentTransaction.paymentId, paymentId),
-              eq(paymentTransaction.orgId, orgId)
-            )
-          )
-          .orderBy(paymentTransaction.receivedAt);
       },
 
       async allForTenant(tenantId: string): Promise<RentPayment[]> {
@@ -708,129 +572,6 @@ export function dal(orgId: string) {
         // single multi-row INSERT.
         await db.batch([db.insert(rentPayment).values(values)]);
         return values.length;
-      },
-
-      async get(tenantId: string, year: number, month: number): Promise<RentPayment | null> {
-        const rows = await db
-          .select()
-          .from(rentPayment)
-          .where(
-            and(
-              eq(rentPayment.tenantId, tenantId),
-              eq(rentPayment.orgId, orgId),
-              eq(rentPayment.periodYear, year),
-              eq(rentPayment.periodMonth, month)
-            )
-          )
-          .limit(1);
-        return rows[0] ?? null;
-      },
-
-      /**
-       * Upsert a MONTHLY obligation, keyed by (tenant, year, month).
-       *
-       * `targetWhere` is not optional decoration: since 0010 the arbiter index
-       * is PARTIAL (`WHERE period_year IS NOT NULL`), and Postgres refuses an
-       * ON CONFLICT whose predicate does not imply the index's — "there is no
-       * unique or exclusion constraint matching the ON CONFLICT
-       * specification". Without this clause every "marcar como pagado" would
-       * fail at runtime.
-       */
-      async upsert(data: Omit<NewRentPayment, "orgId">): Promise<RentPayment> {
-        const rows = await db
-          .insert(rentPayment)
-          .values({ ...data, orgId })
-          .onConflictDoUpdate({
-            target: [rentPayment.tenantId, rentPayment.periodYear, rentPayment.periodMonth],
-            targetWhere: sql`${rentPayment.periodYear} IS NOT NULL`,
-            set: {
-              numero: data.numero ?? null,
-              expectedAmountCentavos: data.expectedAmountCentavos,
-              paidAmountCentavos: data.paidAmountCentavos,
-              paidAt: data.paidAt,
-              lateFeeAmountCentavos: data.lateFeeAmountCentavos,
-              lateFeePercent: data.lateFeePercent,
-              paymentMethod: data.paymentMethod,
-              paymentReference: data.paymentReference,
-              note: data.note,
-              updatedAt: new Date(),
-            },
-          })
-          .returning();
-        return rows[0];
-      },
-
-      async unmark(tenantId: string, year: number, month: number): Promise<boolean> {
-        const rows = await db
-          .update(rentPayment)
-          .set({ paidAmountCentavos: null, paidAt: null, updatedAt: new Date() })
-          .where(
-            and(
-              eq(rentPayment.tenantId, tenantId),
-              eq(rentPayment.orgId, orgId),
-              eq(rentPayment.periodYear, year),
-              eq(rentPayment.periodMonth, month)
-            )
-          )
-          .returning();
-        return rows.length > 0;
-      },
-
-      /**
-       * Owner-side approval of a tenant's payment acknowledgment. A tenant
-       * confirming receipt via the portal is only a claim — this is what
-       * makes it count.
-       */
-      async verifyAcknowledgment(
-        tenantId: string,
-        year: number,
-        month: number
-      ): Promise<RentPayment | null> {
-        const rows = await db
-          .update(rentPayment)
-          .set({ acknowledgmentVerifiedAt: new Date(), updatedAt: new Date() })
-          .where(
-            and(
-              eq(rentPayment.tenantId, tenantId),
-              eq(rentPayment.orgId, orgId),
-              eq(rentPayment.periodYear, year),
-              eq(rentPayment.periodMonth, month),
-              sql`${rentPayment.acknowledgedAt} IS NOT NULL`
-            )
-          )
-          .returning();
-        return rows[0] ?? null;
-      },
-
-      /**
-       * Rejects a tenant's acknowledgment claim, clearing it so the tenant
-       * can resubmit.
-       */
-      async rejectAcknowledgment(
-        tenantId: string,
-        year: number,
-        month: number
-      ): Promise<RentPayment | null> {
-        const rows = await db
-          .update(rentPayment)
-          .set({
-            acknowledgedAt: null,
-            acknowledgedByName: null,
-            acknowledgmentComment: null,
-            acknowledgmentIp: null,
-            acknowledgmentVerifiedAt: null,
-            updatedAt: new Date(),
-          })
-          .where(
-            and(
-              eq(rentPayment.tenantId, tenantId),
-              eq(rentPayment.orgId, orgId),
-              eq(rentPayment.periodYear, year),
-              eq(rentPayment.periodMonth, month)
-            )
-          )
-          .returning();
-        return rows[0] ?? null;
       },
 
       /**
@@ -1088,7 +829,7 @@ export function dal(orgId: string) {
       /**
        * Assigns a permanent receipt number on first access and returns it.
        * Never reassigns or reuses a number once issued, even across
-       * unmark/re-mark cycles. Null for an unpaid row or an opening balance.
+       * undo and re-record cycles. Null for an unpaid row or an opening balance.
        */
       async receiptNumberFor(paymentId: string): Promise<string | null> {
         const rows = await db
@@ -1228,32 +969,6 @@ export function dal(orgId: string) {
           .where(and(eq(rentPayment.orgId, orgId), eq(tenant.orgId, orgId)))
           .orderBy(asc(tenant.name), asc(rentPayment.dueDate));
       },
-
-      /**
-       * Assigns a permanent receipt number to the obligation of this month.
-       * Finds the row, then numbers it through `receiptNumberFor`.
-       */
-      async getOrAssignReceiptNumber(
-        tenantId: string,
-        year: number,
-        month: number
-      ): Promise<string | null> {
-        const rows = await db
-          .select({ id: rentPayment.id })
-          .from(rentPayment)
-          .where(
-            and(
-              eq(rentPayment.tenantId, tenantId),
-              eq(rentPayment.orgId, orgId),
-              eq(rentPayment.periodYear, year),
-              eq(rentPayment.periodMonth, month)
-            )
-          )
-          .limit(1);
-        const existing = rows[0];
-        if (!existing) return null;
-        return this.receiptNumberFor(existing.id);
-      },
     },
 
     documents: {
@@ -1280,20 +995,6 @@ export function dal(orgId: string) {
           .where(and(eq(document.id, id), eq(document.orgId, orgId)))
           .returning();
         return rows.length > 0;
-      },
-
-      async forEntity(relatedType: string, relatedId: string): Promise<Document[]> {
-        return db
-          .select()
-          .from(document)
-          .where(
-            and(
-              eq(document.orgId, orgId),
-              eq(document.relatedType, relatedType),
-              eq(document.relatedId, relatedId)
-            )
-          )
-          .orderBy(desc(document.createdAt));
       },
 
       /**
@@ -1349,16 +1050,6 @@ export function dal(orgId: string) {
           .from(lease)
           .where(and(eq(lease.tenantId, tenantId), eq(lease.orgId, orgId)))
           .orderBy(desc(lease.startDate));
-      },
-
-      async getCurrent(tenantId: string): Promise<Lease | null> {
-        const rows = await db
-          .select()
-          .from(lease)
-          .where(and(eq(lease.tenantId, tenantId), eq(lease.orgId, orgId)))
-          .orderBy(desc(lease.startDate))
-          .limit(1);
-        return rows[0] ?? null;
       },
 
       async get(id: string): Promise<Lease | null> {
@@ -1571,14 +1262,6 @@ export function dal(orgId: string) {
           .values({ orgId, name: trimmed })
           .returning();
         return rows[0];
-      },
-
-      async delete(id: string): Promise<boolean> {
-        const rows = await db
-          .delete(billType)
-          .where(and(eq(billType.id, id), eq(billType.orgId, orgId)))
-          .returning();
-        return rows.length > 0;
       },
     },
 
@@ -2141,11 +1824,6 @@ export function dal(orgId: string) {
           rows: rows.slice(0, OWNER_BOARD_LIMIT),
           hasMore: rows.length > OWNER_BOARD_LIMIT,
         };
-      },
-
-      /** `board(groupId).rows` — kept for callers that do not need `hasMore`. */
-      async forGroup(groupId: string): Promise<Announcement[]> {
-        return (await this.board(groupId)).rows;
       },
 
       /** One non-deleted announcement, org-scoped. */
@@ -2730,45 +2408,6 @@ export async function getDocumentForPortalToken(
 }
 
 /**
- * Loads the data needed to render a rent receipt for an unauthenticated
- * portal visitor. Scoped to the tenant behind the invite token, and the
- * requested tenantId must match — never owner-scoped.
- */
-export async function getReceiptDataForPortalToken(
-  token: string,
-  tenantId: string,
-  year: number,
-  month: number
-): Promise<{ tenant: Tenant; ownerName: string; ownerEmail: string; payment: RentPayment } | null> {
-  const rows = await db
-    .select({ tenant, ownerName: organization.name, ownerEmail: user.email })
-    .from(tenant)
-    .innerJoin(organization, eq(tenant.orgId, organization.id))
-    .innerJoin(user, eq(user.organizationId, organization.id))
-    .where(and(eq(tenant.inviteToken, token), eq(tenant.active, true), eq(tenant.id, tenantId)))
-    .limit(1);
-  const row = rows[0];
-  if (!row) return null;
-  if (row.tenant.inviteRevokedAt) return null;
-
-  const paymentRows = await db
-    .select()
-    .from(rentPayment)
-    .where(
-      and(
-        eq(rentPayment.tenantId, tenantId),
-        eq(rentPayment.periodYear, year),
-        eq(rentPayment.periodMonth, month)
-      )
-    )
-    .limit(1);
-  const payment = paymentRows[0];
-  if (!payment) return null;
-
-  return { tenant: row.tenant, ownerName: row.ownerName, ownerEmail: row.ownerEmail, payment };
-}
-
-/**
  * One receipt for the customer behind the invite token. The payment must
  * belong to that customer: a link can show only its own receipts.
  */
@@ -2840,57 +2479,4 @@ export async function createPaymentReportByToken(
   const report = inserted[0];
   if (!report) return { ok: false, reason: "pending-exists" };
   return { ok: true, report };
-}
-
-/**
- * Tenant-side confirmation of a paid rent period, submitted from the
- * public portal. Scoped to the tenant behind the invite token — never
- * owner-scoped, since the caller has no session.
- *
- * Guarded against overwriting an already owner-verified acknowledgment:
- * without the `acknowledgmentVerifiedAt IS NULL` condition, a tenant could
- * resubmit (e.g. correct a typo in their name) *after* the owner already
- * verified the original claim, silently changing what the owner's
- * verification now points at while leaving `acknowledgmentVerifiedAt` set
- * to the old timestamp — a second source of truth going stale. Once
- * verified, the claim is locked; the owner must `rejectAcknowledgment`
- * (which clears everything, including the verified timestamp) before the
- * tenant can resubmit. Zero rows affected here is treated as rejection by
- * the caller, matching the "guarded UPDATE, zero rows = reject" pattern
- * used elsewhere in this file.
- */
-export async function acknowledgePaymentByToken(
-  token: string,
-  year: number,
-  month: number,
-  params: { name: string; comment: string | null; ipAddress: string | null }
-): Promise<RentPayment | null> {
-  const rows = await db
-    .select({ id: tenant.id, inviteRevokedAt: tenant.inviteRevokedAt })
-    .from(tenant)
-    .where(and(eq(tenant.inviteToken, token), eq(tenant.active, true)))
-    .limit(1);
-  const t = rows[0];
-  if (!t) return null;
-  if (t.inviteRevokedAt) return null;
-
-  const updated = await db
-    .update(rentPayment)
-    .set({
-      acknowledgedAt: new Date(),
-      acknowledgedByName: params.name,
-      acknowledgmentComment: params.comment,
-      acknowledgmentIp: params.ipAddress,
-    })
-    .where(
-      and(
-        eq(rentPayment.tenantId, t.id),
-        eq(rentPayment.periodYear, year),
-        eq(rentPayment.periodMonth, month),
-        sql`${rentPayment.paidAt} IS NOT NULL`,
-        sql`${rentPayment.acknowledgmentVerifiedAt} IS NULL`
-      )
-    )
-    .returning();
-  return updated[0] ?? null;
 }

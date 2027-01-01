@@ -1,5 +1,4 @@
 import {
-  addMonths,
   differenceInCalendarDays,
   getDaysInMonth,
   parseISO,
@@ -65,23 +64,6 @@ export function dueDateFor(
   const daysInTargetMonth = getDaysInMonth(new Date(year, month - 1, 1));
   const clampedDay = Math.min(moveInDay, daysInTargetMonth);
   return format(new Date(year, month - 1, clampedDay), "yyyy-MM-dd");
-}
-
-export type CardColor = "green" | "yellow" | "red";
-
-/**
- * Returns the color for the next-collection-date badge on a tenant card.
- * - red:    overdue (due date is in the past and unpaid)
- * - yellow: due within 7 days
- * - green:  due in 7+ days
- */
-export function collectionColor(nextDueDateStr: string): CardColor {
-  const today = parseISO(todayMX());
-  const due = parseISO(nextDueDateStr);
-  const diff = differenceInCalendarDays(due, today);
-  if (diff < 0) return "red";
-  if (diff < 14) return "yellow";
-  return "green";
 }
 
 /**
@@ -194,26 +176,6 @@ export function parsePesosToCentavos(input: string): number {
   const pesos = parseFloat(cleaned);
   if (isNaN(pesos)) throw new Error(`Monto inválido: "${input}"`);
   return Math.round(pesos * 100);
-}
-
-/**
- * Given a tenant's rent_since and today, return all (year, month) pairs
- * from the first period through the current period.
- */
-export function allPeriodsFrom(
-  rentSince: string
-): Array<{ year: number; month: number }> {
-  const start = parseISO(rentSince);
-  const today = parseISO(todayMX());
-  const periods: Array<{ year: number; month: number }> = [];
-  let cursor = new Date(start.getFullYear(), start.getMonth(), 1);
-  // Include 1 month ahead so the upcoming period is always visible
-  const end = addMonths(new Date(today.getFullYear(), today.getMonth(), 1), 1);
-  while (cursor <= end) {
-    periods.push({ year: cursor.getFullYear(), month: cursor.getMonth() + 1 });
-    cursor = addMonths(cursor, 1);
-  }
-  return periods;
 }
 
 /** Like `format` but always uses the Spanish (es-MX) locale for month names. */

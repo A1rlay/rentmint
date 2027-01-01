@@ -109,10 +109,10 @@ export async function GET(_req: Request, { params }: Params) {
 
   // ── Rent receipts (real PDFs for every paid period) ─────────────────
   // Generated concurrently rather than one-at-a-time-awaited: each period
-  // is an independent DB round trip (getOrAssignReceiptNumber) plus a PDF
+  // is an independent DB round trip (receiptNumberFor) plus a PDF
   // render, and a tenant with years of history could otherwise serialize
   // dozens of sequential round trips into one slow export. The counter
-  // increment inside getOrAssignReceiptNumber is already safe under
+  // increment inside receiptNumberFor is already safe under
   // concurrent callers (onConflictDoUpdate + re-read fallback — see
   // lib/dal.ts), so parallelizing here doesn't introduce a race. Promise.all
   // preserves input order in its results regardless of resolution timing,

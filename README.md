@@ -12,14 +12,23 @@ The interface is in Spanish (es-MX).
 
 ## What it does
 
-- **Customers and payment plans:** open-ended rent or fixed-term financing, with installments,
-  payment history and a calendar.
-- **Customer portal:** opened with a private link, no account needed.
-- **Receipts and documents:** PDF receipts, leases and uploaded files.
+RentMind gives the owner one list for the day: who to collect from, how much, and whether they already paid.
+Customers have no account; each one gets a private link to a portal where they see what they owe, where to pay,
+and can report a payment.
+
+- **Cobranza:** the home screen, in order: payments to confirm, overdue, due today, due in the next 7 days, later.
+  Each row has **Recordar** (WhatsApp reminder) and **Registrar pago**.
+- **One payment sheet for every plan:** rent, car financing or land lots, with partial payments and a late fee that can be waived.
+- **Customers:** a directory to search, filter and group, and one customer page with **Actividad** (notes and history together).
+- **Payment plans:** open-ended rent or fixed-term financing, with installments and a calendar.
+- **Customer portal:** opened with a private link, no account needed. It shows the balance and the payment list,
+  **Cómo pagarme** (bank, holder, CLABE) with Copiar, and **Ya pagué** to report a payment.
+- **Receipts:** a PDF receipt for every settled payment, also from the portal.
+- **Reports:** collected against expected per month, overdue by age, and one CSV of all payments.
+- **Contracts and files:** leases and uploaded documents. A contract that ends within 60 days appears in Cobranza.
 - **Groups and announcements:** post one notice to every customer in a building or unit.
-- **One app, several business types:** the wording changes per vertical (tenant, client, lot) from
-  a single file, [`lib/verticals.ts`](lib/verticals.ts).
-- **Audit log** of important changes, and CSV exports.
+- **One app, several business types:** the wording changes per vertical (tenant, client, lot) from a single file,
+  [`lib/verticals.ts`](lib/verticals.ts).
 
 ## Stack
 
@@ -43,5 +52,7 @@ yarn db:migrate
 yarn dev
 yarn test
 ```
+
+`yarn db:migrate` must run before a new version is deployed.
 
 Design notes are in [`docs/build`](docs/build).

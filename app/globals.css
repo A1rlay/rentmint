@@ -15,7 +15,7 @@
        script in app/layout.tsx (see app/_components/theme.ts);
      · dark is an override of the SEMANTIC and TONE tokens only (§2). No
        component carries a `dark:` class, and none may reference a primitive;
-     · every piece of theme-dependent UI (logo, toggle icon, selected option)
+     · every piece of theme-dependent UI (toggle icon, selected option)
        is chosen by CSS from that attribute, so the markup React renders is
        identical in every theme and there is nothing to mismatch.
 
@@ -350,7 +350,7 @@
   --duration-3: 260ms;
 }
 
-/* ── 5. Tone layer — the replacement for .badge-* / .cell-* / .portal-* ──── */
+/* ── 5. Tone layer ───────────────────────────────────────────────────────── */
 /* Any element (or ancestor) carrying data-tone publishes the four tone vars.
    Presentation utilities below consume them and never know which tone won. */
 
@@ -381,26 +381,6 @@
   font-variant-numeric: tabular-nums;
   font-feature-settings: "tnum" 1, "cv05" 1;
   letter-spacing: -0.005em;
-}
-
-/** Long lists (200+ customer rows, 48 installments): let the browser skip
-    layout+paint for offscreen rows. Pure CSS, no virtualization library.
-    contain-intrinsic-size MUST match the real row height or scrollbars jump. */
-@utility row-skip { content-visibility: auto; contain-intrinsic-size: 0 76px; }
-@utility row-skip-lg { content-visibility: auto; contain-intrinsic-size: 0 96px; }
-
-@utility no-scrollbar {
-  -ms-overflow-style: none;
-  scrollbar-width: none;
-  &::-webkit-scrollbar { display: none; }
-}
-
-/** Wide content (amortization tables, schedule grids) scrolls inside itself.
-    The page body must never scroll horizontally. */
-@utility scroll-x {
-  overflow-x: auto;
-  overscroll-behavior-x: contain;
-  -webkit-overflow-scrolling: touch;
 }
 
 /* ── 7. Base ─────────────────────────────────────────────────────────────── */
@@ -469,19 +449,6 @@ body {
    pre-paint script has already set the attribute by the time any of it is
    painted. */
 
-/* The logo is drawn inline by app/_components/logo.tsx and has no image file. The palette's
-   --logo-on-* tokens still pick which of two marks shows where a component renders both. */
-.logo-on-light { display: var(--logo-on-light, block); }
-.logo-on-dark  { display: var(--logo-on-dark, none); }
-
-/* The header toggle renders all three glyphs; exactly one is shown. Keyed on
-   the PREFERENCE (system / light / dark), not on the resolved palette — the
-   control reports what the user chose. */
-.theme-glyph { display: none; }
-:root:not([data-theme]) .theme-glyph[data-for="system"],
-:root[data-theme="light"] .theme-glyph[data-for="light"],
-:root[data-theme="dark"] .theme-glyph[data-for="dark"] { display: block; }
-
 /* The Settings picker: three native radios, visually a segmented control.
    The selected look is drawn from the attribute for the same reason — before
    hydration the radios' `checked` is still the server default, and painting
@@ -541,36 +508,15 @@ body {
 /* Each maps an old hand-rolled class onto the tone layer so existing screens
    pick up the new palette with zero edits. Do not add to this block. */
 
-.badge-paid,    .cell-paid,    .portal-card-green, .bill-icon-paid    { --tone-fg:var(--t-success-fg); --tone-bg:var(--t-success-bg); --tone-line:var(--t-success-line); --tone-solid:var(--t-success-solid); background-color:var(--tone-bg); color:var(--tone-fg); border-color:var(--tone-line); }
-.badge-late,    .cell-late                                            { --tone-fg:var(--t-caution-fg); --tone-bg:var(--t-caution-bg); --tone-line:var(--t-caution-line); --tone-solid:var(--t-caution-solid); background-color:var(--tone-bg); color:var(--tone-fg); border-color:var(--tone-line); }
-.badge-overdue, .cell-overdue, .portal-card-red,   .alert-error       { --tone-fg:var(--t-danger-fg);  --tone-bg:var(--t-danger-bg);  --tone-line:var(--t-danger-line);  --tone-solid:var(--t-danger-solid);  background-color:var(--tone-bg); color:var(--tone-fg); border-color:var(--tone-line); }
-.badge-warning, .portal-card-yellow, .alert-warning, .bill-icon-pending{ --tone-fg:var(--t-warning-fg); --tone-bg:var(--t-warning-bg); --tone-line:var(--t-warning-line); --tone-solid:var(--t-warning-solid); background-color:var(--tone-bg); color:var(--tone-fg); border-color:var(--tone-line); }
-.badge-pending, .cell-upcoming                                        { --tone-fg:var(--t-neutral-fg); --tone-bg:var(--t-neutral-bg); --tone-line:var(--t-neutral-line); --tone-solid:var(--t-neutral-solid); background-color:var(--tone-bg); color:var(--tone-fg); border-color:var(--tone-line); }
-
-.legend-dot-paid    { background-color:var(--t-success-bg); border-color:var(--t-success-line); }
-.legend-dot-late    { background-color:var(--t-caution-bg); border-color:var(--t-caution-line); }
-.legend-dot-overdue { background-color:var(--t-danger-bg);  border-color:var(--t-danger-line); }
-
-.portal-text-green  { color: var(--t-success-fg); }
-.portal-text-yellow { color: var(--t-warning-fg); }
-.portal-text-red    { color: var(--t-danger-fg); }
-
-.text-success { color: var(--t-success-fg); }
-.text-warning { color: var(--t-warning-fg); }
-
-.accent-green  { border-left: 3px solid var(--t-success-solid); }
-.accent-yellow { border-left: 3px solid var(--t-warning-solid); }
-.accent-red    { border-left: 3px solid var(--t-danger-solid); }
+.alert-error { --tone-fg:var(--t-danger-fg);  --tone-bg:var(--t-danger-bg);  --tone-line:var(--t-danger-line);  --tone-solid:var(--t-danger-solid);  background-color:var(--tone-bg); color:var(--tone-fg); border-color:var(--tone-line); }
+.alert-warning { --tone-fg:var(--t-warning-fg); --tone-bg:var(--t-warning-bg); --tone-line:var(--t-warning-line); --tone-solid:var(--t-warning-solid); background-color:var(--tone-bg); color:var(--tone-fg); border-color:var(--tone-line); }
 
 /* ── 9. Motion ───────────────────────────────────────────────────────────── */
 
 @keyframes toast-in   { from { opacity:0; transform:translateY(6px)  scale(.97); } to { opacity:1; transform:none; } }
-@keyframes sheet-up   { from { transform:translateY(100%); }                        to { transform:none; } }
-@keyframes fade-in-up { from { opacity:0; transform:translateY(16px); }             to { opacity:1; transform:none; } }
 @keyframes shimmer    { from { background-position:-200% 0; }                       to { background-position:200% 0; } }
 
 .toast-enter  { animation: toast-in var(--dur-2) var(--ease-out) forwards; }
-.sheet-enter  { animation: sheet-up  var(--dur-3) var(--ease-out) forwards; }
 
 .skeleton {
   background: linear-gradient(90deg, var(--surface-2) 25%, var(--surface-3) 37%, var(--surface-2) 63%);
@@ -591,117 +537,8 @@ body {
   .skeleton { animation: none; background: var(--surface-2); }
 }
 
-/* ── App shell typography & surfaces ─────────────────────────────────────── */
-/* The authenticated app was inheriting flat 1px-bordered cards and system-ui
-   while the public pages had a real type pairing and an elevation scale. These
-   put the two on the same footing without touching a single component. */
-
-.app-title {
-  font-family: var(--font-sans);
-  font-weight: 600;
-  letter-spacing: -0.022em;
-  line-height: 1.15;
-  text-wrap: balance;
-}
-
 /* Money and any column of digits line up. */
 .tnum { font-variant-numeric: tabular-nums; }
-
-/* The card treatment used across the app: a real surface with elevation
-   rather than a hairline rectangle, and a lift on hover for anything that
-   navigates. */
-.app-card {
-  background: var(--surface);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--elev-1);
-  transition: box-shadow var(--dur-2) var(--ease-out),
-              transform var(--dur-2) var(--ease-out),
-              border-color var(--dur-2) var(--ease-out);
-}
-a.app-card:hover,
-.app-card--interactive:hover {
-  box-shadow: var(--elev-3);
-  border-color: var(--brand-tint-line);
-  transform: translateY(-2px);
-}
-a.app-card:focus-visible {
-  outline: 2px solid var(--ring);
-  outline-offset: 2px;
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .app-card { transition: none; }
-  a.app-card:hover, .app-card--interactive:hover { transform: none; }
-}
-
-/* A progress rail for "pago 24 de 36". Only ever rendered when a denominator
-   genuinely exists — a perpetual agreement has none. */
-.app-rail {
-  height: 6px;
-  border-radius: 999px;
-  background: var(--surface-2);
-  overflow: hidden;
-}
-.app-rail__fill {
-  height: 100%;
-  border-radius: 999px;
-  background: var(--t-success-solid);
-}
-
-/* A card that does NOT claim the background, for elements whose fill carries
-   meaning (a paid month, an overdue month). Using .app-card here would paint
-   over the status colour — the exact collision that made every calendar cell
-   render white. */
-.app-cell {
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  box-shadow: var(--elev-1);
-  transition: box-shadow var(--dur-2) var(--ease-out),
-              transform var(--dur-2) var(--ease-out);
-}
-.app-cell:hover { box-shadow: var(--elev-2); transform: translateY(-1px); }
-@media (prefers-reduced-motion: reduce) {
-  .app-cell { transition: none; }
-  .app-cell:hover { transform: none; }
-}
-
-/* ── App tabs ────────────────────────────────────────────────────────────── */
-/* A pill row rather than an underline: it reads as a control, survives a
-   horizontal scroll on a phone without the rule looking broken, and gives the
-   active state a real surface instead of a 2px line. */
-
-.app-tabs {
-  display: flex;
-  gap: 4px;
-  padding: 4px;
-  background: var(--surface-2);
-  border-radius: var(--radius-lg);
-  overflow-x: auto;
-  scrollbar-width: none;
-}
-.app-tabs::-webkit-scrollbar { display: none; }
-
-.app-tab {
-  flex-shrink: 0;
-  white-space: nowrap;
-  padding: 0.5rem 0.85rem;
-  border-radius: calc(var(--radius-lg) - 4px);
-  font-size: 0.875rem;
-  font-weight: 500;
-  color: var(--fg-muted);
-  transition: background var(--dur-1) var(--ease-out),
-              color var(--dur-1) var(--ease-out),
-              box-shadow var(--dur-1) var(--ease-out);
-}
-.app-tab:hover { color: var(--fg); }
-.app-tab[aria-current="page"] {
-  background: var(--surface);
-  color: var(--brand-text);
-  font-weight: 600;
-  box-shadow: var(--elev-1);
-}
-.app-tab:focus-visible { outline: 2px solid var(--ring); outline-offset: 2px; }
 
 .rm-side > a:first-child { padding-inline: var(--s-3); }
 
