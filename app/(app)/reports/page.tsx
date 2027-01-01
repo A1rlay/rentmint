@@ -150,7 +150,7 @@ export default async function ReportsPage() {
                   (r.collectedCentavos < r.expectedCentavos
                     ? `\nFaltan ${formatPesos(r.expectedCentavos - r.collectedCentavos)}`
                     : "");
-                const side = index < 2 ? "left" : index >= rows.length - 2 ? "right" : undefined;
+                const side = index < 4 ? "left" : index >= rows.length - 4 ? "right" : undefined;
                 return (
                   <div key={`${r.year}-${r.month}`} data-tip={tip} data-tip-side={side}>
                     <u style={{ height: `${outerPct}%` }}>
