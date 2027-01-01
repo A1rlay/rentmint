@@ -160,7 +160,8 @@ function monthlyBases(
   const start = parseISO(rentSince);
   const startIndex = start.getFullYear() * 12 + start.getMonth();
   const now = parseISO(today);
-  const endIndex = now.getFullYear() * 12 + now.getMonth() + 1;
+  const monthAfterToday = now.getFullYear() * 12 + now.getMonth() + 1;
+  const endIndex = Math.max(monthAfterToday, startIndex);
 
   const bases: Base[] = [];
   const used = new Set<LedgerRow>();
@@ -200,14 +201,16 @@ function openEndedBases(
   rows: readonly LedgerRow[],
   today: string
 ): Base[] {
-  const through = format(addDays(parseISO(today), 40), "yyyy-MM-dd");
+  const firstDueDate = String(tenant.firstDueDate);
+  const horizon = format(addDays(parseISO(today), 40), "yyyy-MM-dd");
+  const through = firstDueDate > horizon ? firstDueDate : horizon;
   const schedule = buildSchedule({
     frequency: frequencyOf(tenant.frequency),
     anchorDayA: tenant.anchorDayA ?? undefined,
     anchorDayB: tenant.anchorDayB ?? undefined,
     count: null,
     amountCentavos: tenant.rentAmountCentavos,
-    firstDueDate: String(tenant.firstDueDate),
+    firstDueDate,
     through,
   });
 

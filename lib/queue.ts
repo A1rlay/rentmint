@@ -113,7 +113,7 @@ export function reminderText(p: {
   today: string;
   portalUrl: string | null;
   pay: PayInfo | null;
-  paymentCount: number | null;
+  lateFeeCentavos: number;
 }): string {
   const { account, today, portalUrl, pay } = p;
   const first = p.name.trim().split(/\s+/)[0];
@@ -135,6 +135,9 @@ export function reminderText(p: {
     sentence = `Tu próximo pago de ${formatMXN(account.next.owedCentavos)} vence el ${dateES(account.next.dueDate)}.`;
   } else {
     sentence = "Tu cuenta está al corriente. ¡Gracias!";
+  }
+  if (account.overdue.length > 0 && p.lateFeeCentavos > 0) {
+    sentence += ` Con el recargo por atraso son ${formatMXN(total + p.lateFeeCentavos)}.`;
   }
 
   const lines: string[] = [`Hola ${first}, te escribo de ${p.businessName}. ${sentence}`];

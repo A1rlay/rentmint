@@ -210,6 +210,32 @@ describe("lib/ledger", () => {
     expect(nov?.dueDate).toBe("2026-11-30");
   });
 
+  it("a monthly rent since 2027-03-05 gives one obligation due that day, 63 days away", () => {
+    const acc = accountFor(
+      tenant({ rentSince: "2027-03-05", firstDueDate: "2027-03-05" }),
+      [],
+      TODAY
+    );
+    expect(acc.obligations).toHaveLength(1);
+    expect(acc.obligations[0].dueDate).toBe("2027-03-05");
+    expect(acc.daysUntilNext).toBe(63);
+  });
+
+  it("a weekly plan without end from 2027-04-02 gives one obligation due that day", () => {
+    const acc = accountFor(
+      tenant({
+        rentSince: "2027-04-02",
+        firstDueDate: "2027-04-02",
+        frequency: "SEMANAL",
+        rentAmountCentavos: 450000,
+      }),
+      [],
+      TODAY
+    );
+    expect(acc.obligations).toHaveLength(1);
+    expect(acc.obligations[0].dueDate).toBe("2027-04-02");
+  });
+
   it("obligationName gives the fixed, monthly and dated shapes", () => {
     expect(
       obligationName({ numero: 19, periodYear: null, periodMonth: null, dueDate: "2026-12-11" }, 78)
