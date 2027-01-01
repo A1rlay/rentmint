@@ -1,55 +1,27 @@
 import Link from "next/link";
-import { IconArrowLeft, IconChart } from "@/app/_components/icons";
+import { fromZonedTime } from "date-fns-tz";
+import { RmIcon } from "@/app/_components/icons";
 import { requireApprovedSession } from "@/lib/session";
 import { copyFor } from "@/lib/verticals";
 import { dalFor } from "@/lib/dal";
-import {
-  dueDateFor,
-  wasOnTime,
-  formatMXN,
-  todayMX,
-} from "@/lib/dates";
+import { TIMEZONE, formatES, todayMX } from "@/lib/dates";
+import { formatPesos } from "@/lib/money";
+import { accountFor } from "@/lib/ledger";
+import type { Account } from "@/lib/ledger";
+import { aging, monthly } from "@/lib/report-data";
+import type { Aging } from "@/lib/report-data";
 
-const MONTH_SHORT = [
-  "Ene","Feb","Mar","Abr","May","Jun",
-  "Jul","Ago","Sep","Oct","Nov","Dic",
-];
+export const metadata = { title: "Reportes · RentMind" };
 
-/**
- * Categorical series colours for the income chart.
- *
- * Anchored on the brand navy and walked around the wheel at roughly even
- * spacing. The values are tokens (--chart-1…10 in app/globals.css) because no
- * single hex holds up on both grounds: the navy that reads on warm paper is
- * 1.6:1 against the dark surface, so each palette supplies its own ramp, and
- * the light ramp is exactly the colours that used to be written here. The default Tailwind
- * ramp (#3b82f6 et al.) reads as a different product from the rest of the app.
- *
- * Deliberately NOT the semantic red/amber/green: those mean overdue, at-risk
- * and settled everywhere else, and a tenant tinted red purely by list position
- * would look delinquent.
- */
-const TENANT_COLORS = [
-  "var(--chart-1)", // brand navy
-  "var(--chart-2)", // teal
-  "var(--chart-3)", // plum
-  "var(--chart-4)", // ochre
-  "var(--chart-5)", // pine
-  "var(--chart-6)", // wine
-  "var(--chart-7)", // brand mid
-  "var(--chart-8)", // slate blue
-  "var(--chart-9)", // bronze
-  "var(--chart-10)", // iris
-];
+const AGING_LABELS: Record<Aging["bucket"], string> = {
+  "1-30": "1 a 30 días",
+  "31-60": "31 a 60 días",
+  "61-90": "61 a 90 días",
+  "90+": "Más de 90 días",
+};
 
-const CHART_HEIGHT = 160;
-
-function fmtCompact(centavos: number): string {
-  const p = centavos / 100;
-  if (p >= 1_000_000) return `$${(p / 1_000_000).toFixed(1)}M`;
-  if (p >= 10_000)    return `$${Math.round(p / 1_000)}k`;
-  if (p >= 1_000)     return `$${(p / 1_000).toFixed(1)}k`;
-  return `$${Math.round(p)}`;
+function capitalize(text: string): string {
+  return `${text.charAt(0).toUpperCase()}${text.slice(1)}`;
 }
 
 export default async function ReportsPage() {
@@ -57,316 +29,228 @@ export default async function ReportsPage() {
   const copy = copyFor(session.org.businessType);
   const scoped = dalFor(session);
 
-  const tenants = await scoped.tenants.list();
+  const today = todayMX();
+  const [todayYear, todayMonth] = today.split("-").map(Number);
+
+  // The first of the twelve months: eleven months back from the current one.
+  const startIndex = todayYear * 12 + (todayMonth - 1) - 11;
+  const startYear = Math.floor(startIndex / 12);
+  const startMonth = (startIndex % 12) + 1;
+  const from = fromZonedTime(
+    `${startYear}-${String(startMonth).padStart(2, "0")}-01T00:00:00`,
+    TIMEZONE
+  );
+
+  const [tenants, paymentsByTenant, movements] = await Promise.all([
+    scoped.tenants.list(),
+    scoped.payments.forActiveTenants(),
+    scoped.payments.movements(from),
+  ]);
+
+  const rangeStart = formatES(new Date(startYear, startMonth - 1, 1), "MMM yyyy");
+  const rangeEnd = formatES(new Date(todayYear, todayMonth - 1, 1), "MMM yyyy");
+  const range = capitalize(`${rangeStart} a ${rangeEnd}`);
 
   if (tenants.length === 0) {
     return (
-      <div className="space-y-6">
-        <Link
-          href="/dashboard"
-          className="inline-flex items-center gap-1.5 -ml-2 px-2 min-h-11 rounded-lg text-sm text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-        >
-          <IconArrowLeft className="h-4 w-4" />
-          Inicio
-        </Link>
-        <h1 className="app-title text-3xl text-foreground">Reportes</h1>
-        <div className="text-center py-16 text-muted-foreground">
-          <IconChart className="h-10 w-10 mx-auto mb-4" />
-          <p className="font-medium text-foreground">Aún no hay nada que reportar</p>
-          <p className="text-sm mt-1 max-w-md mx-auto">
-            Aquí verás cuánto cobraste cada mes y qué tan puntual paga cada {copy.customer}. Se
-            llena solo conforme registras pagos; el primer paso es dar de alta a tus{" "}
-            {copy.customerPlural}.
+      <div className="space-y-8">
+        <header className="rm-head">
+          <div>
+            <h1 className="rm-h1">Reportes</h1>
+            <p className="rm-muted">{range}</p>
+          </div>
+        </header>
+        <section className="rm-panel rm-empty">
+          <h2 className="rm-h2">Aún no hay nada que reportar</h2>
+          <p className="rm-muted">
+            Aquí verás cuánto entra cada mes y quién paga a tiempo.
           </p>
-          <Link
-            href="/tenants/new"
-            className="mt-5 inline-flex items-center justify-center rounded-lg bg-primary text-primary-foreground px-6 py-3 text-sm font-semibold hover:opacity-90 transition-opacity"
-          >
+          <Link className="rm-btn rm-btn--primary" href="/tenants/new">
             {copy.addCustomer}
           </Link>
-        </div>
+        </section>
       </div>
     );
   }
 
-  const allPaymentData = await Promise.all(
-    tenants.map((t) =>
-      scoped.payments.forTenant(t.id).then((payments) => ({ tenant: t, payments }))
+  const accounted = tenants.map((tenant) => ({
+    tenant,
+    account: accountFor(tenant, paymentsByTenant.get(tenant.id) ?? [], today),
+  }));
+  const accounts: Account[] = accounted.map((a) => a.account);
+
+  const rows = monthly(movements, accounts, today);
+  const buckets = aging(accounts, today);
+
+  const totalCollected = rows.reduce((s, r) => s + r.collectedCentavos, 0);
+  const totalExpected = rows.reduce((s, r) => s + r.expectedCentavos, 0);
+  const max = Math.max(
+    1,
+    ...rows.flatMap((r) => [r.collectedCentavos, r.expectedCentavos])
+  );
+
+  const overdueTotal = buckets.reduce((s, b) => s + b.centavos, 0);
+
+  const punctual = accounted
+    .flatMap(({ tenant, account }) =>
+      account.punctuality === null
+        ? []
+        : [{ id: tenant.id, name: tenant.name, percent: account.punctuality }]
     )
-  );
-
-  const today = todayMX();
-  const [todayYear, todayMonth] = today.split("-").map(Number);
-
-  // Last 12 months including current month
-  const months: { year: number; month: number }[] = [];
-  for (let i = 11; i >= 0; i--) {
-    let m = todayMonth - i;
-    let y = todayYear;
-    while (m < 1) { m += 12; y--; }
-    months.push({ year: y, month: m });
-  }
-
-  // Assign a stable color to each tenant
-  const tenantColor = new Map<string, string>(
-    tenants.map((t, i) => [t.id, TENANT_COLORS[i % TENANT_COLORS.length]])
-  );
-
-  // Build chart data per month
-  const chartData = months.map(({ year, month }) => {
-    const byTenant = allPaymentData.flatMap(({ tenant, payments }) => {
-      const p = payments.find(
-        (p) => p.periodYear === year && p.periodMonth === month && !!p.paidAt
-      );
-      if (!p || !p.paidAmountCentavos) return [];
-      return [
-        {
-          tenantId: tenant.id,
-          name: tenant.name,
-          amountCentavos: p.paidAmountCentavos,
-          color: tenantColor.get(tenant.id) ?? "var(--chart-1)",
-        },
-      ];
-    });
-
-    return {
-      year,
-      month,
-      totalCentavos: byTenant.reduce((s, t) => s + t.amountCentavos, 0),
-      byTenant,
-    };
-  });
-
-  const maxCentavos = Math.max(...chartData.map((m) => m.totalCentavos), 1);
-
-  // Year-to-date totals
-  const ytdMonths = chartData.filter((m) => m.year === todayYear);
-  const yearTotal = ytdMonths.reduce((s, m) => s + m.totalCentavos, 0);
-  const monthsWithIncome = chartData.filter((m) => m.totalCentavos > 0).length;
-  const avgMonthly = monthsWithIncome > 0 ? Math.round(yearTotal / monthsWithIncome) : 0;
-
-  // On-time rate per tenant (all-time)
-  const onTimeStats = allPaymentData.map(({ tenant, payments }) => {
-    const paid = payments.filter((p) => !!p.paidAt);
-    if (paid.length === 0) return { tenant, rate: null, paidCount: 0 };
-    const onTime = paid.filter((p) => {
-      const due = dueDateFor(tenant.rentSince, p.periodYear, p.periodMonth);
-      return wasOnTime(due, new Date(p.paidAt!));
-    }).length;
-    return {
-      tenant,
-      rate: Math.round((onTime / paid.length) * 100),
-      paidCount: paid.length,
-    };
-  }).filter((s) => s.paidCount > 0);
+    .sort(
+      (a, b) => b.percent - a.percent || a.name.localeCompare(b.name, "es")
+    );
 
   return (
-    <div className="space-y-8 max-w-4xl">
-      <div className="flex items-center gap-3">
-        <Link
-          href="/dashboard"
-          className="inline-flex items-center gap-1.5 -ml-2 px-2 min-h-11 rounded-lg text-sm text-muted-foreground hover:text-foreground hover:bg-muted transition-colors"
-        >
-          <IconArrowLeft className="h-4 w-4" />
-          Inicio
-        </Link>
-      </div>
-
-      <div>
-        <h1 className="app-title text-3xl text-foreground">Reportes</h1>
-        <p className="text-sm text-muted-foreground mt-1">Últimos 12 meses</p>
-      </div>
-
-      {/* Income timeline */}
-      <div className="app-card p-5 space-y-5">
-        <h2 className="app-title text-base text-foreground">Ingresos cobrados</h2>
-        {/* Customers exist but nothing has been collected in the window: an
-            empty chart with no words reads as a broken one. */}
-        {monthsWithIncome === 0 && (
-          <p className="text-sm text-muted-foreground">
-            Aún no hay pagos registrados en estos 12 meses. En cuanto registres el primero desde la
-            página de un {copy.customer}, aparecerá aquí.
-          </p>
-        )}
-
-        {/* Bar chart */}
+    <div className="space-y-8">
+      <header className="rm-head">
         <div>
-          <div className="flex gap-3">
-            {/* Y-axis labels */}
-            <div
-              className="flex flex-col justify-between text-right flex-shrink-0 pb-px"
-              style={{ height: `${CHART_HEIGHT}px`, width: "3.5rem" }}
-            >
-              <span className="text-[10px] text-muted-foreground leading-none">
-                {fmtCompact(maxCentavos)}
-              </span>
-              <span className="text-[10px] text-muted-foreground leading-none">
-                {fmtCompact(Math.round(maxCentavos / 2))}
-              </span>
-              <span className="text-[10px] text-muted-foreground leading-none">$0</span>
+          <h1 className="rm-h1">Reportes</h1>
+          <p className="rm-muted">{range}</p>
+        </div>
+        <div className="rm-head__actions">
+          <a className="rm-btn rm-btn--line" href="/reports/csv" download>
+            <RmIcon name="bajar" />
+            Descargar CSV
+          </a>
+        </div>
+      </header>
+
+      <div className="rm-rep">
+        <section className="rm-panel rm-panel--pad">
+          <div className="rm-panel__head flex-wrap">
+            <div>
+              <h2 className="rm-muted">Cobrado en 12 meses</h2>
+              <strong className="rm-fig">{formatPesos(totalCollected)}</strong>
+              <p className="rm-small rm-muted">
+                de <span className="rm-money">{formatPesos(totalExpected)}</span> esperados
+              </p>
             </div>
-
-            {/* Chart area */}
-            <div className="flex-1 relative">
-              {/* Horizontal guide lines */}
-              <div
-                className="absolute inset-x-0 flex flex-col justify-between pointer-events-none"
-                style={{ height: `${CHART_HEIGHT}px` }}
-              >
-                <div className="border-t border-dashed border-card-border" />
-                <div className="border-t border-dashed border-card-border" />
-                <div className="border-t border-card-border" />
-              </div>
-
-              <div
-                className="flex items-end gap-1"
-                style={{ height: `${CHART_HEIGHT}px` }}
-                role="img"
-                aria-label="Gráfica de ingresos por mes"
-              >
-            {chartData.map((m) => {
-              const barPx =
-                m.totalCentavos > 0
-                  ? Math.max(
-                      Math.round((m.totalCentavos / maxCentavos) * CHART_HEIGHT),
-                      6
-                    )
-                  : 0;
-              const isCurrent = m.year === todayYear && m.month === todayMonth;
-
-              return (
-                <div
-                  key={`${m.year}-${m.month}`}
-                  className="flex-1 flex flex-col justify-end"
-                  title={`${MONTH_SHORT[m.month - 1]} ${m.year}: ${formatMXN(m.totalCentavos)}`}
-                >
-                  {barPx > 0 ? (
-                    <div
-                      className={`flex flex-col-reverse overflow-hidden rounded-t-sm ${isCurrent ? "opacity-60" : ""}`}
-                      style={{ height: `${barPx}px` }}
-                    >
-                      {m.byTenant.map((seg) => (
-                        <div
-                          key={seg.tenantId}
-                          style={{
-                            flex: seg.amountCentavos,
-                            backgroundColor: seg.color,
-                          }}
-                        />
-                      ))}
-                    </div>
-                  ) : (
-                    <div className="h-px bg-card-border" />
-                  )}
-                </div>
-              );
-            })}
-              </div>
-            </div>{/* chart area */}
-          </div>{/* flex gap-3 */}
-
-          {/* X-axis labels — offset to align with bars, not y-axis */}
-          <div className="flex gap-1 mt-2 border-t border-card-border pt-2 ml-[3.8rem]">
-            {chartData.map((m) => {
-              const isCurrent = m.year === todayYear && m.month === todayMonth;
-              return (
-                <div
-                  key={`${m.year}-${m.month}`}
-                  className={`flex-1 text-center leading-tight ${
-                    isCurrent ? "text-primary" : "text-muted-foreground"
-                  }`}
-                >
-                  <p className="text-[10px] font-medium truncate">
-                    {MONTH_SHORT[m.month - 1]}
-                  </p>
-                  {m.year !== todayYear && (
-                    <p className="text-[9px]">{m.year % 100}</p>
-                  )}
-                </div>
-              );
-            })}
+            <ul className="rm-key m-0">
+              <li>
+                <i className="rm-bar" data-s="paid" />
+                Cobrado
+              </li>
+              <li>
+                <i className="rm-bar" />
+                Esperado
+              </li>
+            </ul>
           </div>
-        </div>
 
-        {/* Legend */}
-        <div className="flex flex-wrap gap-x-5 gap-y-2">
-          {tenants.map((t) => (
-            <div key={t.id} className="flex items-center gap-1.5 text-xs text-muted-foreground">
-              <span
-                className="w-2.5 h-2.5 rounded-sm flex-shrink-0"
-                style={{ backgroundColor: tenantColor.get(t.id) }}
-              />
-              {t.name}
+          <div aria-hidden="true">
+            <div className="rm-bars">
+              {rows.map((r, index) => {
+                const top = Math.max(r.collectedCentavos, r.expectedCentavos);
+                const outerPct = (top / max) * 100;
+                const innerPct = top === 0 ? 0 : (r.collectedCentavos / top) * 100;
+                const monthName = formatES(new Date(r.year, r.month - 1, 1), "MMMM yyyy");
+                const tip =
+                  `${monthName}: ${formatPesos(r.collectedCentavos)} de ${formatPesos(r.expectedCentavos)}` +
+                  (r.collectedCentavos < r.expectedCentavos
+                    ? `\nFaltan ${formatPesos(r.expectedCentavos - r.collectedCentavos)}`
+                    : "");
+                const side = index < 2 ? "left" : index >= rows.length - 2 ? "right" : undefined;
+                return (
+                  <div key={`${r.year}-${r.month}`} data-tip={tip} data-tip-side={side}>
+                    <u style={{ height: `${outerPct}%` }}>
+                      <i style={{ height: `${innerPct}%` }} />
+                    </u>
+                  </div>
+                );
+              })}
             </div>
-          ))}
-          {chartData.some((m) => m.year === todayYear && m.month === todayMonth) && (
-            <p className="text-xs text-muted-foreground w-full">
-              El mes actual se muestra atenuado porque aún no termina.
-            </p>
-          )}
-        </div>
-      </div>
-
-      {/* Year summary cards — 2-up on narrow phones (3-up truncated the peso
-          amounts, e.g. "$46,200.00" clipped to "$46,20…"), 3-up from sm+. */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
-        <div className="app-card p-4 space-y-1">
-          <p className="text-xs text-muted-foreground">Total {todayYear}</p>
-          <p className="text-base font-bold text-success truncate">{formatMXN(yearTotal)}</p>
-        </div>
-        <div className="app-card p-4 space-y-1">
-          <p className="text-xs text-muted-foreground">Promedio mensual</p>
-          <p className="text-base font-bold text-foreground truncate">{formatMXN(avgMonthly)}</p>
-        </div>
-        <div className="col-span-2 sm:col-span-1 app-card p-4 space-y-1">
-          <p className="text-xs text-muted-foreground">Meses cobrados</p>
-          <p className="text-base font-bold text-foreground">{monthsWithIncome} / 12</p>
-        </div>
-      </div>
-
-      {/* On-time rate per tenant */}
-      {onTimeStats.length > 0 && (
-        <div className="app-card p-5 space-y-4">
-          <h2 className="app-title text-base text-foreground">Puntualidad por {copy.customer}</h2>
-          <div className="space-y-3">
-            {onTimeStats
-              .sort((a, b) => (b.rate ?? 0) - (a.rate ?? 0))
-              .map(({ tenant, rate, paidCount }) => (
-                <div key={tenant.id} className="space-y-1">
-                  <div className="flex items-center justify-between text-sm">
-                    <span className="text-foreground font-medium">{tenant.name}</span>
-                    <span
-                      className={`text-xs font-bold ${
-                        (rate ?? 0) >= 80
-                          ? "text-success"
-                          : (rate ?? 0) >= 50
-                          ? "text-warning"
-                          : "text-destructive"
-                      }`}
-                    >
-                      {rate}%
-                    </span>
-                  </div>
-                  <div className="h-2 bg-muted rounded-full overflow-hidden">
-                    <div
-                      className={`h-full rounded-full ${
-                        (rate ?? 0) >= 80
-                          ? "bg-success"
-                          : (rate ?? 0) >= 50
-                          ? "bg-warning"
-                          : "bg-destructive"
-                      }`}
-                      style={{ width: `${rate ?? 0}%` }}
-                    />
-                  </div>
-                  <p className="text-xs text-muted-foreground">
-                    {paidCount} pago{paidCount !== 1 ? "s" : ""} registrado{paidCount !== 1 ? "s" : ""}
-                  </p>
-                </div>
+            <div className="rm-bars__x">
+              {rows.map((r) => (
+                <span key={`${r.year}-${r.month}`}>
+                  {formatES(new Date(r.year, r.month - 1, 1), "MMM")}
+                  <b className="rm-money">{formatPesos(r.collectedCentavos)}</b>
+                </span>
               ))}
+            </div>
           </div>
-        </div>
-      )}
+
+          <table className="sr-only">
+            <caption>Cobrado y esperado por mes</caption>
+            <thead>
+              <tr>
+                <th scope="col">Mes</th>
+                <th scope="col">Cobrado</th>
+                <th scope="col">Esperado</th>
+              </tr>
+            </thead>
+            <tbody>
+              {rows.map((r) => (
+                <tr key={`${r.year}-${r.month}`}>
+                  <th scope="row">
+                    {formatES(new Date(r.year, r.month - 1, 1), "MMMM yyyy")}
+                  </th>
+                  <td>{formatPesos(r.collectedCentavos)}</td>
+                  <td>{formatPesos(r.expectedCentavos)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </section>
+
+        <section className="rm-panel rm-panel--pad">
+          <div className="rm-panel__head">
+            <h2 className="rm-h2">Vencido por antigüedad</h2>
+            <b className="rm-money rm-ink-danger">{formatPesos(overdueTotal)}</b>
+          </div>
+          <div className="rm-age">
+            {overdueTotal === 0 ? (
+              <p className="rm-muted">Nadie está atrasado.</p>
+            ) : (
+              buckets.map((b) => (
+                <div className="rm-age__row" key={b.bucket}>
+                  <span>
+                    <b className="font-semibold">{AGING_LABELS[b.bucket]}</b>
+                    {b.people > 0 && (
+                      <>
+                        {" "}
+                        <span className="rm-muted">
+                          {b.people} {b.people === 1 ? copy.customer : copy.customerPlural}
+                        </span>
+                      </>
+                    )}
+                  </span>
+                  <b className={`rm-money ${b.centavos > 0 ? "" : "rm-muted"}`}>
+                    {formatPesos(b.centavos)}
+                  </b>
+                  <div className="rm-age__bar">
+                    <i style={{ width: `${(b.centavos / overdueTotal) * 100}%` }} />
+                  </div>
+                </div>
+              ))
+            )}
+          </div>
+        </section>
+
+        <section className="rm-panel rm-panel--pad">
+          <div className="rm-panel__head">
+            <h2 className="rm-h2">Quién paga a tiempo</h2>
+            <span className="rm-small rm-muted">Pagos hechos a tiempo</span>
+          </div>
+          {punctual.length === 0 ? (
+            <p className="rm-muted">Se llena cuando registres los primeros pagos.</p>
+          ) : (
+            <ul className="rm-punct">
+              {punctual.map((p) => (
+                <li key={p.id}>
+                  <Link className="rm-row__name truncate" href={`/tenants/${p.id}`}>
+                    {p.name}
+                  </Link>
+                  <span className="rm-meter">
+                    <i style={{ width: `${p.percent}%` }} />
+                  </span>
+                  <span className="rm-num rm-muted text-right">{p.percent}%</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      </div>
     </div>
   );
 }

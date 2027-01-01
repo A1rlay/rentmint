@@ -18,7 +18,7 @@
 - [ ] T-014 The directory of customers
 - [ ] T-015 The customer page
 - [ ] T-016 The customer's page
-- [ ] T-017 Reports
+- [x] T-017 Reports
 - [ ] T-018 Account, sign-in and the first customer
 - [ ] T-021 Grupos, the forms and the small pages in the same look
 - [ ] T-019 The public page
