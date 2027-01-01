@@ -44,7 +44,7 @@ export default async function ArchivedTenantsPage() {
       ) : (
         <div className="rm-panel">
           {tenants.map((tenant) => (
-            <div key={tenant.id} className="rm-row">
+            <div key={tenant.id} className="rm-row rm-row--simple">
               <div className="relative w-10 h-10 rounded-full overflow-hidden bg-muted flex-shrink-0">
                 {tenant.photoDocumentId ? (
                   <Image
@@ -77,7 +77,7 @@ export default async function ArchivedTenantsPage() {
                 </p>
               </div>
 
-              <div className="flex items-center gap-2">
+              <div className="col-start-2 col-span-2 flex items-center gap-2 -ml-4 md:col-start-3 md:col-span-1 md:ml-0">
                 <Link href={`/tenants/${tenant.id}`} className="rm-btn rm-btn--quiet">
                   Ver historial
                 </Link>
