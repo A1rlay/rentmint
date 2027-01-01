@@ -110,7 +110,6 @@ export function buildQueue(items: readonly QueueInput[], today: string): Queue {
 
 export function reminderText(p: {
   name: string;
-  businessName: string;
   account: Account;
   today: string;
   portalUrl: string | null;
@@ -142,7 +141,7 @@ export function reminderText(p: {
     sentence += ` Con el recargo por atraso son ${formatMXN(total + p.lateFeeCentavos)}.`;
   }
 
-  const lines: string[] = [`Hola ${first}, te escribo de ${p.businessName}. ${sentence}`];
+  const lines: string[] = [`Hola ${first}, ${sentence[0].toLowerCase()}${sentence.slice(1)}`];
 
   const owing = account.obligations.some((o) => o.owedCentavos > 0);
   if (

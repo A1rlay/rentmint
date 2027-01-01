@@ -201,7 +201,6 @@ describe("lib/queue", () => {
     expect(
       reminderText({
         name: "Ana López",
-        businessName: "Taller Sol",
         account,
         today: TODAY,
         portalUrl: null,
@@ -209,7 +208,7 @@ describe("lib/queue", () => {
         lateFeeCentavos: 0,
       })
     ).toBe(
-      "Hola Ana, te escribo de Taller Sol. Tienes pendiente un pago de $8,500.00 que venció el 1 de diciembre."
+      "Hola Ana, tienes pendiente un pago de $8,500.00 que venció el 1 de diciembre."
     );
   });
 
@@ -222,7 +221,6 @@ describe("lib/queue", () => {
     expect(
       reminderText({
         name: "Ana",
-        businessName: "Taller Sol",
         account,
         today: TODAY,
         portalUrl: null,
@@ -230,7 +228,7 @@ describe("lib/queue", () => {
         lateFeeCentavos: 0,
       })
     ).toBe(
-      "Hola Ana, te escribo de Taller Sol. Tienes 2 pagos pendientes por $17,000.00; el más antiguo venció el 1 de noviembre."
+      "Hola Ana, tienes 2 pagos pendientes por $17,000.00; el más antiguo venció el 1 de noviembre."
     );
   });
 
@@ -239,14 +237,13 @@ describe("lib/queue", () => {
     expect(
       reminderText({
         name: "Ana",
-        businessName: "Taller Sol",
         account,
         today: TODAY,
         portalUrl: null,
         pay: null,
         lateFeeCentavos: 0,
       })
-    ).toBe("Hola Ana, te escribo de Taller Sol. Hoy vence tu pago de $8,500.00.");
+    ).toBe("Hola Ana, hoy vence tu pago de $8,500.00.");
   });
 
   it("writes the next-payment reminder", () => {
@@ -254,7 +251,6 @@ describe("lib/queue", () => {
     expect(
       reminderText({
         name: "Ana",
-        businessName: "Taller Sol",
         account,
         today: TODAY,
         portalUrl: null,
@@ -262,7 +258,7 @@ describe("lib/queue", () => {
         lateFeeCentavos: 0,
       })
     ).toBe(
-      "Hola Ana, te escribo de Taller Sol. Tu próximo pago de $8,500.00 vence el 8 de enero."
+      "Hola Ana, tu próximo pago de $8,500.00 vence el 8 de enero."
     );
   });
 
@@ -271,21 +267,19 @@ describe("lib/queue", () => {
     expect(
       reminderText({
         name: "Ana",
-        businessName: "Taller Sol",
         account,
         today: TODAY,
         portalUrl: null,
         pay: null,
         lateFeeCentavos: 0,
       })
-    ).toBe("Hola Ana, te escribo de Taller Sol. Tu cuenta está al corriente. ¡Gracias!");
+    ).toBe("Hola Ana, tu cuenta está al corriente. ¡Gracias!");
   });
 
   it("states the late fee in the reminder when something is overdue", () => {
     const account = accountFor(LEDGER_TENANT, [due("a", "2026-12-01")], TODAY);
     const text = reminderText({
       name: "Ana",
-      businessName: "Taller Sol",
       account,
       today: TODAY,
       portalUrl: null,
@@ -299,7 +293,6 @@ describe("lib/queue", () => {
     const account = accountFor(LEDGER_TENANT, [due("a", "2026-12-01")], TODAY);
     const text = reminderText({
       name: "Ana",
-      businessName: "Taller Sol",
       account,
       today: TODAY,
       portalUrl: null,
@@ -313,7 +306,6 @@ describe("lib/queue", () => {
     const account = accountFor(LEDGER_TENANT, [due("a", "2026-12-01")], TODAY);
     const text = reminderText({
       name: "Ana",
-      businessName: "Taller Sol",
       account,
       today: TODAY,
       portalUrl: null,
