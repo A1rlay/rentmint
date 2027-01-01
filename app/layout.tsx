@@ -1,11 +1,12 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { marketingFontVars } from "@/app/_components/marketing/fonts";
+import { reddit } from "@/app/fonts";
 import { themeScript } from "@/app/_components/theme";
 
 export const metadata: Metadata = {
   title: "RentMind",
-  description: "Gestión de arrendamientos",
+  description:
+    "Para quien cobra rentas, autos a crédito o terrenos: a quién cobrarle hoy, recordatorios por WhatsApp y recibos en PDF.",
 };
 
 
@@ -29,7 +30,7 @@ export default function RootLayout({
     // The font variable lives on <html> because --font-sans is computed there: on <body> it would resolve to nothing.
     <html
       lang="es"
-      className={`${marketingFontVars} h-full`}
+      className={`${reddit.variable} h-full`}
       suppressHydrationWarning
     >
       <head>

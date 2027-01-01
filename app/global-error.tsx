@@ -2,7 +2,7 @@
 
 import { useEffect } from "react";
 import "./globals.css";
-import { marketingFontVars } from "@/app/_components/marketing/fonts";
+import { reddit } from "@/app/fonts";
 import { THEME_STORAGE_KEY } from "@/app/_components/theme";
 import ErrorState from "@/app/_components/error-state";
 
@@ -41,7 +41,7 @@ export default function GlobalError({
   return (
     <html
       lang="es"
-      className={`${marketingFontVars} h-full`}
+      className={`${reddit.variable} h-full`}
       suppressHydrationWarning
     >
       <body className="min-h-full flex flex-col bg-background text-foreground">

@@ -241,19 +241,6 @@
   }
 }
 
-/* The public landing page is PINNED LIGHT. It is a designed artefact with its
-   own stylesheet (app/landing.css), light product screenshots and an ink band
-   composed against paper; nobody has art-directed it for dark and it could not
-   be reviewed in a browser when dark mode was restored. `.mk` is its root
-   class, so the pin follows client-side navigation with no script: leave the
-   page and the rule stops matching. Delete this rule to let it follow the
-   theme. (/login, /signup and /pendiente are plain app surfaces and DO follow
-   the theme.) */
-:root:has(.mk) {
-  @apply tokens-light;
-  color-scheme: light;
-}
-
 /* Paper is white. A receipt printed from a dark screen must not come out as
    a black page (or, with "background graphics" off, as pale text on white). */
 @media print {
@@ -590,12 +577,6 @@ body {
   background-size: 200% 100%;
   animation: shimmer 1.4s linear infinite;
   border-radius: var(--radius-md);
-}
-
-@media (prefers-reduced-motion: no-preference) {
-  .landing-fade-in { animation: fade-in-up .6s var(--ease-out) both; }
-  .landing-fade-in-delay-1 { animation-delay: .1s; }
-  .landing-fade-in-delay-2 { animation-delay: .2s; }
 }
 
 /* Global reduced-motion kill switch. The current file guards only the two
