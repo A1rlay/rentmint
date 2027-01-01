@@ -59,10 +59,10 @@ export default function SchedulePreview({ state }: { state: SchedulePreviewState
   if (state.status === "incompleto") {
     return (
       <Frame>
-        <p className="text-sm text-fg-muted">
+        <p className="text-sm rm-muted">
           Aquí verás el plan completo con fechas reales.
         </p>
-        <p className="text-xs text-fg-muted mt-1">Falta: {state.falta}</p>
+        <p className="rm-small rm-muted">Falta: {state.falta}</p>
       </Frame>
     );
   }
@@ -70,8 +70,8 @@ export default function SchedulePreview({ state }: { state: SchedulePreviewState
   if (state.status === "error") {
     return (
       <Frame tone="danger">
-        <p className="text-sm font-medium tone-text">No pudimos calcular el plan</p>
-        <p className="text-xs tone-text mt-1">{state.mensaje}</p>
+        <p className="text-sm font-medium rm-ink-danger">No pudimos calcular el plan</p>
+        <p className="rm-small rm-ink-danger">{state.mensaje}</p>
       </Frame>
     );
   }
@@ -82,7 +82,7 @@ export default function SchedulePreview({ state }: { state: SchedulePreviewState
   if (installments.length === 0) {
     return (
       <Frame>
-        <p className="text-sm text-fg-muted">
+        <p className="text-sm rm-muted">
           Aquí verás el plan completo con fechas reales.
         </p>
       </Frame>
@@ -131,7 +131,7 @@ export default function SchedulePreview({ state }: { state: SchedulePreviewState
         {headline}
       </p>
 
-      <p className="text-xs text-fg-muted mt-1">
+      <p className="rm-small rm-muted">
         {perpetual ? (
           <>Desde el {formatES(parseISO(first.dueDate), "d MMM yyyy")} · sin fecha de término</>
         ) : (
@@ -142,7 +142,7 @@ export default function SchedulePreview({ state }: { state: SchedulePreviewState
         )}
       </p>
 
-      <dl className="mt-3 space-y-1 text-sm">
+      <dl className="space-y-1 text-sm">
         {totalCentavos !== null && (
           <Line label="Total a pagar" value={formatMXN(totalCentavos)} />
         )}
@@ -170,7 +170,7 @@ export default function SchedulePreview({ state }: { state: SchedulePreviewState
             here than after the customer has signed. Warn, never block: an
             operator may genuinely be discounting. */}
         {costOfCredit !== null && costOfCredit < 0 && (
-          <p className="text-xs alert-warning border rounded-lg px-3 py-2 mt-1">
+          <p data-tone="warning" className="rm-small rm-ink-warning">
             Los {count} pagos suman {formatMXN(totalCentavos ?? 0)}, menos que
             los {formatMXN(financed ?? 0)} que estás financiando. Revisa el
             monto por pago o el número de pagos.
@@ -180,28 +180,25 @@ export default function SchedulePreview({ state }: { state: SchedulePreviewState
           <Line label="Costo del financiamiento" value="Sin costo" />
         )}
         {perpetual && (
-          <p className="text-xs text-fg-muted">
+          <p className="rm-small rm-muted">
             Un cobro recurrente no tiene total: se cobra mientras el acuerdo siga vigente.
           </p>
         )}
       </dl>
 
       {warning && (
-        <p
-          data-tone="warning"
-          className="mt-3 rounded-md tone-surface border px-3 py-2 text-xs"
-        >
+        <p data-tone="warning" className="rm-small rm-ink-warning">
           {warning}
         </p>
       )}
 
-      <ul className="mt-3 border-t border-line divide-y divide-line">
+      <ul className="border-t border-line divide-y divide-line">
         {head.map((i) => (
           <PreviewRow key={i.numero} installment={i} frequency={frequency} />
         ))}
 
         {showsTail && (
-          <li className="py-2 text-xs text-fg-muted">
+          <li className="py-2 rm-small rm-muted">
             + {hiddenCount} {hiddenCount === 1 ? "pago más" : "pagos más"}
           </li>
         )}
@@ -211,7 +208,7 @@ export default function SchedulePreview({ state }: { state: SchedulePreviewState
           <PreviewRow installment={last} frequency={frequency} />
         )}
         {perpetual && installments.length > HEAD_ROWS && (
-          <li className="py-2 text-xs text-fg-muted">…y así cada periodo</li>
+          <li className="py-2 rm-small rm-muted">…y así cada periodo</li>
         )}
       </ul>
     </Frame>
@@ -235,7 +232,7 @@ function PreviewRow({
       <span className="min-w-0">
         <span className="text-sm text-fg truncate">{primary}</span>
         {secondary && (
-          <span className="block text-xs text-fg-muted">{secondary}</span>
+          <span className="block rm-small rm-muted">{secondary}</span>
         )}
       </span>
       <span className="money text-sm font-semibold text-fg whitespace-nowrap">
@@ -256,7 +253,7 @@ function Line({
 }) {
   return (
     <div className="flex items-baseline justify-between gap-3">
-      <dt className="text-xs text-fg-muted">{label}</dt>
+      <dt className="rm-small rm-muted">{label}</dt>
       <dd
         className={`money text-sm ${strong ? "font-bold text-fg" : "font-semibold text-fg"}`}
       >
@@ -277,11 +274,9 @@ function Frame({
     <section
       aria-label="Vista previa del plan de pagos"
       data-tone={tone}
-      className={`rounded-xl border p-4 ${
-        tone ? "tone-surface" : "border-line bg-surface"
-      }`}
+      className="rm-panel rm-panel--pad grid gap-4"
     >
-      <h3 className="text-xs font-semibold uppercase tracking-wide text-fg-muted mb-2">
+      <h3 className="rm-h2">
         Plan de pagos
       </h3>
       {children}

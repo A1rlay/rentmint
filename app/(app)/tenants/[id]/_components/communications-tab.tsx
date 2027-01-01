@@ -40,21 +40,21 @@ export default function CommunicationsTab({
   const viewer = useDocumentViewer();
 
   return (
-    <div className="space-y-6">
+    <div className="grid gap-6">
       {/* When there is nothing here the empty state below already says so and
           carries the action. Rendering this row too printed "Sin
           comunicaciones registradas" directly above "Sin comunicaciones", with
           two competing buttons — on a phone that read as a broken screen. */}
       {(communications.length > 0 || showForm) && (
         <div className="flex items-center justify-between gap-3">
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm rm-muted">
             {communications.length} comunicación
             {communications.length !== 1 ? "es" : ""}
           </p>
           <button
             type="button"
             onClick={() => setShowForm((v) => !v)}
-            className="flex-shrink-0 text-sm rounded-lg bg-primary text-primary-foreground px-4 py-2.5 font-semibold hover:opacity-90 transition-opacity"
+            className="rm-btn rm-btn--primary flex-shrink-0"
           >
             {showForm ? "Cancelar" : "+ Registrar"}
           </button>
@@ -66,23 +66,23 @@ export default function CommunicationsTab({
       )}
 
       {communications.length === 0 && !showForm ? (
-        <div className="text-center py-12 text-muted-foreground">
-          <IconChat className="h-8 w-8 mx-auto mb-3" />
-          <p className="font-medium text-foreground">Aún no hay comunicaciones registradas</p>
-          <p className="text-sm mt-1">
+        <div className="rm-empty rm-muted">
+          <IconChat className="h-8 w-8" />
+          <p className="rm-h2 text-foreground">Aún no hay comunicaciones registradas</p>
+          <p className="text-sm">
             Anota aquí llamadas, mensajes y visitas para tener a la mano qué se acordó y cuándo.
             Solo tú las ves.
           </p>
           <button
             type="button"
             onClick={() => setShowForm(true)}
-            className="mt-5 inline-flex items-center justify-center rounded-lg bg-primary text-primary-foreground px-5 py-3 text-sm font-semibold hover:opacity-90 transition-opacity"
+            className="rm-btn rm-btn--primary justify-self-start"
           >
             Registrar comunicación
           </button>
         </div>
       ) : (
-        <div className="space-y-2">
+        <div className="rm-panel rm-panel--pad">
           {communications.map((c) => (
             <CommunicationRow
               key={c.id}
@@ -131,14 +131,14 @@ function CommunicationRow({
 
   return (
     <div
-      className={`app-card p-4 flex items-start justify-between gap-4 ${pending ? "opacity-50" : ""}`}
+      className={`rm-note ${pending ? "opacity-50" : ""}`}
     >
       <div className="flex-1 min-w-0 space-y-1">
         <div className="flex items-center gap-2 flex-wrap">
           <span className="text-sm font-medium text-foreground">
             {TYPE_LABELS[communication.type] ?? communication.type}
           </span>
-          <span className="text-xs text-muted-foreground">
+          <span className="rm-small rm-muted">
             {formatES(new Date(communication.occurredAt), "d MMM yyyy")}
           </span>
         </div>
@@ -150,7 +150,7 @@ function CommunicationRow({
                 key={a.id}
                 type="button"
                 onClick={() => onView({ url: `/api/documents/${a.id}`, mimeType: a.mimeType, filename: a.filename })}
-                className="text-xs text-primary underline"
+                className="rm-link rm-small"
               >
                 {a.filename}
               </button>
@@ -161,7 +161,7 @@ function CommunicationRow({
       <button
         type="button"
         onClick={handleDelete}
-        className="text-muted-foreground hover:text-destructive transition-colors flex-shrink-0 text-lg leading-none"
+        className="rm-btn rm-btn--quiet rm-btn--icon rm-ink-danger text-lg leading-none"
         title="Eliminar registro"
         aria-label="Eliminar registro"
       >
@@ -195,47 +195,47 @@ function AddCommunicationForm({
   return (
     <form
       action={formAction}
-      className="bg-muted border border-card-border rounded-xl p-5 space-y-4"
+      className="rm-panel rm-panel--pad grid gap-4"
     >
       {state?.error && (
-        <div className="rounded-lg border alert-error px-4 py-2 text-sm">{state.error}</div>
+        <div className="rm-error">{state.error}</div>
       )}
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="space-y-1">
-          <label className="text-sm font-medium text-foreground">Tipo</label>
+        <div className="rm-field">
+          <label>Tipo</label>
           <select
             name="type"
             required
             defaultValue="whatsapp"
-            className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            className="rm-input rm-select"
           >
             {Object.entries(TYPE_LABELS).map(([value, label]) => (
               <option key={value} value={value}>{label}</option>
             ))}
           </select>
         </div>
-        <div className="space-y-1">
-          <label className="text-sm font-medium text-foreground">Fecha</label>
+        <div className="rm-field">
+          <label>Fecha</label>
           <input
             name="occurredAt"
             type="date"
             defaultValue={new Date().toISOString().slice(0, 10)}
-            className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            className="rm-input"
           />
         </div>
-        <div className="sm:col-span-2 space-y-1">
-          <label className="text-sm font-medium text-foreground">Resumen</label>
+        <div className="sm:col-span-2 rm-field">
+          <label>Resumen</label>
           <textarea
             name="summary"
             rows={3}
             required
             placeholder="¿Qué se acordó o discutió?"
-            className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            className="rm-input py-3"
           />
         </div>
-        <div className="sm:col-span-2 space-y-1">
-          <label className="text-sm font-medium text-foreground">
-            Adjunto <span className="text-muted-foreground font-normal">(opcional)</span>
+        <div className="sm:col-span-2 rm-field">
+          <label>
+            Adjunto <span className="rm-muted font-normal">(opcional)</span>
           </label>
           <input
             name="attachment"
@@ -248,7 +248,7 @@ function AddCommunicationForm({
       <button
         type="submit"
         disabled={pending}
-        className="rounded-lg bg-primary text-white px-6 py-2 text-sm font-semibold hover:opacity-90 transition-opacity disabled:opacity-50"
+        className="rm-btn rm-btn--primary justify-self-start"
       >
         {pending ? "Guardando…" : "Guardar"}
       </button>

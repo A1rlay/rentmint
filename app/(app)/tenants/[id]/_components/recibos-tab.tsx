@@ -49,17 +49,17 @@ export default function RecibosTab({ tenantId, bills, billTypes }: Props) {
   }
 
   return (
-    <div className="space-y-6">
+    <div className="grid gap-6">
       {/* Hidden while empty — see the same note in communications-tab.tsx. */}
       {(bills.length > 0 || showForm) && (
         <div className="flex items-center justify-between gap-3">
-          <p className="text-sm text-muted-foreground">
+          <p className="text-sm rm-muted">
             {bills.length} recibo{bills.length !== 1 ? "s" : ""}
           </p>
           <button
             type="button"
             onClick={() => setShowForm((v) => !v)}
-            className="flex-shrink-0 text-sm rounded-lg bg-primary text-primary-foreground px-4 py-2.5 font-semibold hover:opacity-90 transition-opacity"
+            className="rm-btn rm-btn--primary flex-shrink-0"
           >
             {showForm ? "Cancelar" : "+ Agregar"}
           </button>
@@ -75,30 +75,30 @@ export default function RecibosTab({ tenantId, bills, billTypes }: Props) {
       )}
 
       {bills.length === 0 && !showForm ? (
-        <div className="text-center py-12 text-muted-foreground">
-          <IconReceipt className="h-8 w-8 mx-auto mb-3" />
-          <p className="font-medium text-foreground">Aún no hay recibos de servicios</p>
-          <p className="text-sm mt-1">
+        <div className="rm-empty rm-muted">
+          <IconReceipt className="h-8 w-8" />
+          <p className="rm-h2 text-foreground">Aún no hay recibos de servicios</p>
+          <p className="text-sm">
             Sube aquí los de agua, luz, gas u otros: quedan guardados y también aparecen en su
             portal.
           </p>
           <button
             type="button"
             onClick={() => setShowForm(true)}
-            className="mt-5 inline-flex items-center justify-center rounded-lg bg-primary text-primary-foreground px-5 py-3 text-sm font-semibold hover:opacity-90 transition-opacity"
+            className="rm-btn rm-btn--primary justify-self-start"
           >
             Agregar recibo
           </button>
         </div>
       ) : (
-        <div className="space-y-6">
+        <div className="grid gap-6">
           {Array.from(byType.entries()).map(([typeName, typeBills]) => (
             <BillTypeGroup
               key={typeName}
               typeName={typeName}
               count={typeBills.length}
             >
-              <div className="space-y-2">
+              <div className="rm-panel rm-panel--pad">
                 {typeBills.map((b) => (
                   <BillRow
                     key={b.id}
@@ -139,9 +139,9 @@ function BillTypeGroup({
   const hidden = count - 1;
 
   return (
-    <div className="space-y-2">
+    <div className="grid gap-2">
       <div className="flex items-baseline justify-between gap-3">
-        <h3 className="text-sm font-semibold text-muted-foreground uppercase tracking-wide">
+        <h3 className="text-sm font-semibold rm-muted uppercase tracking-wide">
           {typeName}
           <span className="ml-2 normal-case font-normal">
             {count} {count === 1 ? "recibo" : "recibos"}
@@ -151,7 +151,7 @@ function BillTypeGroup({
           <button
             type="button"
             onClick={() => setExpanded((v) => !v)}
-            className="text-xs font-medium text-primary hover:underline flex-shrink-0"
+            className="rm-btn rm-btn--quiet flex-shrink-0"
           >
             {expanded ? "Ver solo el último" : `Ver los ${hidden} anteriores`}
           </button>
@@ -227,7 +227,7 @@ function BillRow({
   return (
     <>
       <div
-        className={`app-card p-4 flex items-center gap-4 transition-opacity ${pending ? "opacity-50 pointer-events-none" : ""}`}
+        className={`rm-note transition-opacity ${pending ? "opacity-50 pointer-events-none" : ""}`}
       >
         <button
           type="button"
@@ -252,16 +252,12 @@ function BillRow({
                 {formatMXN(bill.amountCentavos)}
               </span>
             )}
-            <span
-              className={`text-xs px-2 py-0.5 rounded-full border ${
-                bill.paid ? "badge-paid" : "badge-warning"
-              }`}
-            >
+            <span data-tone={bill.paid ? "success" : "warning"} className="rm-status">
               {bill.paid ? "Pagado" : "Pendiente"}
             </span>
           </div>
           {bill.note && (
-            <p className="text-xs text-muted-foreground mt-0.5 truncate">{bill.note}</p>
+            <p className="rm-small rm-muted truncate">{bill.note}</p>
           )}
         </div>
 
@@ -272,14 +268,14 @@ function BillRow({
               onView({ url: bill.imageUrl!, mimeType: bill.imageMimeType ?? "application/pdf", filename: "Recibo" })
             }
             title={isImage ? "Ver imagen" : "Ver PDF"}
-            className="w-11 h-11 rounded-lg border border-card-border flex-shrink-0 flex items-center justify-center text-muted-foreground hover:bg-muted hover:text-foreground transition-colors"
+            className="rm-btn rm-btn--quiet rm-btn--icon"
           >
             {isImage ? <IconImage className="h-5 w-5" /> : <IconDocument className="h-5 w-5" />}
           </button>
         ) : (
           <span
             title="Sin archivo adjunto"
-            className="w-10 h-10 rounded-lg border border-card-border flex-shrink-0 flex items-center justify-center text-xs text-muted-foreground"
+            className="w-10 h-10 rounded-lg border border-card-border flex-shrink-0 flex items-center justify-center rm-small rm-muted"
           >
             N/A
           </span>
@@ -288,7 +284,7 @@ function BillRow({
         <button
           type="button"
           onClick={() => setEditing(true)}
-          className="text-sm text-muted-foreground hover:text-foreground transition-colors flex-shrink-0"
+          className="rm-btn rm-btn--quiet flex-shrink-0"
           title="Editar recibo"
         >
           Editar
@@ -297,7 +293,7 @@ function BillRow({
         <button
           type="button"
           onClick={handleDelete}
-          className="text-muted-foreground hover:text-destructive transition-colors flex-shrink-0 text-lg leading-none"
+          className="rm-btn rm-btn--quiet rm-btn--icon rm-ink-danger text-lg leading-none"
           title="Eliminar recibo"
           aria-label="Eliminar recibo"
         >
@@ -355,17 +351,17 @@ function BillForm({
   return (
     <form
       action={formAction}
-      className="bg-muted border border-card-border rounded-xl p-5 space-y-4"
+      className="rm-panel rm-panel--pad grid gap-4"
     >
       {state?.error && (
-        <div className="rounded-lg border alert-error px-4 py-2 text-sm">
+        <div className="rm-error">
           {state.error}
         </div>
       )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-        <div className="space-y-1">
-          <label className="text-sm font-medium text-foreground">Tipo de servicio</label>
+        <div className="rm-field">
+          <label>Tipo de servicio</label>
           <input
             name="typeName"
             type="text"
@@ -374,7 +370,7 @@ function BillForm({
             value={typeInput}
             onChange={(e) => setTypeInput(e.target.value)}
             placeholder="Agua, Luz, Gas…"
-            className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            className="rm-input"
           />
           <datalist id="bill-types-list">
             {billTypes.map((bt) => <option key={bt.id} value={bt.name} />)}
@@ -385,8 +381,8 @@ function BillForm({
           </datalist>
         </div>
 
-        <div className="space-y-1">
-          <label className="text-sm font-medium text-foreground">Monto (MXN, opcional)</label>
+        <div className="rm-field">
+          <label>Monto (MXN, opcional)</label>
           <input
             name="amountPesos"
             type="number"
@@ -394,16 +390,16 @@ function BillForm({
             min="0"
             placeholder="0.00"
             defaultValue={bill?.amountCentavos != null ? (bill.amountCentavos / 100).toFixed(2) : ""}
-            className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            className="rm-input"
           />
         </div>
 
-        <div className="space-y-1">
-          <label className="text-sm font-medium text-foreground">Mes</label>
+        <div className="rm-field">
+          <label>Mes</label>
           <select
             name="periodMonth"
             defaultValue={bill?.periodMonth ?? new Date().getMonth() + 1}
-            className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            className="rm-input rm-select"
           >
             <option value="">— Sin mes —</option>
             {MONTH_NAMES_ES.map((m, i) => (
@@ -412,32 +408,32 @@ function BillForm({
           </select>
         </div>
 
-        <div className="space-y-1">
-          <label className="text-sm font-medium text-foreground">Año</label>
+        <div className="rm-field">
+          <label>Año</label>
           <select
             name="periodYear"
             defaultValue={bill?.periodYear ?? CURRENT_YEAR}
-            className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            className="rm-input rm-select"
           >
             <option value="">— Sin año —</option>
             {YEARS.map((y) => <option key={y} value={y}>{y}</option>)}
           </select>
         </div>
 
-        <div className="sm:col-span-2 space-y-1">
-          <label className="text-sm font-medium text-foreground">Nota (opcional)</label>
+        <div className="sm:col-span-2 rm-field">
+          <label>Nota (opcional)</label>
           <input
             name="note"
             type="text"
             placeholder="Observaciones…"
             defaultValue={bill?.note ?? ""}
-            className="w-full rounded-lg border border-card-border bg-background px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary"
+            className="rm-input"
           />
         </div>
 
-        <div className="sm:col-span-2 space-y-2">
-          <label className="text-sm font-medium text-foreground">
-            Imagen del recibo <span className="text-muted-foreground font-normal">(opcional)</span>
+        <div className="sm:col-span-2 rm-field">
+          <label>
+            Imagen del recibo <span className="rm-muted font-normal">(opcional)</span>
           </label>
           <div className="flex items-center gap-4">
             {preview && (
@@ -450,12 +446,12 @@ function BillForm({
                 href={bill.imageUrl}
                 target="_blank"
                 rel="noopener noreferrer"
-                className="text-xs text-primary underline"
+                className="rm-link rm-small"
               >
                 Ver archivo actual (PDF)
               </a>
             )}
-            <label className="cursor-pointer text-sm text-primary font-medium hover:underline">
+            <label className="rm-btn rm-btn--line">
               {bill?.imageUrl ? "Cambiar archivo" : "Seleccionar imagen o PDF"}
               <input
                 name="image"
@@ -473,7 +469,7 @@ function BillForm({
               />
             </label>
           </div>
-          <p className="text-xs text-muted-foreground">JPEG, PNG, WebP o PDF · máx. 10 MB</p>
+          <p className="rm-small rm-muted">JPEG, PNG, WebP o PDF · máx. 10 MB</p>
         </div>
       </div>
 
@@ -481,7 +477,7 @@ function BillForm({
         <button
           type="submit"
           disabled={pending}
-          className="rounded-lg bg-primary text-white px-6 py-2 text-sm font-semibold hover:opacity-90 transition-opacity disabled:opacity-50"
+          className="rm-btn rm-btn--primary"
         >
           {pending ? "Guardando…" : bill ? "Guardar cambios" : "Guardar recibo"}
         </button>
@@ -489,7 +485,7 @@ function BillForm({
           <button
             type="button"
             onClick={onCancel}
-            className="rounded-lg border border-card-border px-6 py-2 text-sm font-medium text-foreground hover:bg-muted transition-colors"
+            className="rm-btn rm-btn--line"
           >
             Cancelar
           </button>
