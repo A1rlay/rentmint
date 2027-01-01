@@ -91,7 +91,9 @@ export default function PaymentSheet({ target, today, initialDueDate, report, on
     const previous = document.activeElement;
     if (dialog !== null && !dialog.open) dialog.showModal();
     return () => {
-      if (previous instanceof HTMLElement) previous.focus();
+      if (!(previous instanceof HTMLElement)) return;
+      if (previous.isConnected) previous.focus();
+      else document.getElementById("contenido")?.focus();
     };
   }, []);
 
@@ -124,7 +126,7 @@ export default function PaymentSheet({ target, today, initialDueDate, report, on
   const feeNote =
     grace === 0
       ? `${feePercent}% por atraso`
-      : `${feePercent}% después de ${grace} días de gracia`;
+      : `${feePercent}% después de ${grace} ${grace === 1 ? "día" : "días"} de gracia`;
 
   const shown = showAll ? target.options : target.options.slice(0, PICK_LIMIT);
 
@@ -440,7 +442,7 @@ export default function PaymentSheet({ target, today, initialDueDate, report, on
             </div>
 
             <div className="rm-sheet__foot">
-              {amount !== null && (
+              {amount !== null && amount <= due && (
                 <div className="rm-total">
                   <span className="rm-muted">Después de este pago</span>
                   {settledNow ? (

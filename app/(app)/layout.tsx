@@ -4,6 +4,7 @@ import { requireApprovedSession } from "@/lib/session";
 import { copyFor } from "@/lib/verticals";
 import ClientProviders from "./client-providers";
 import MainNav from "./_components/main-nav";
+import { PaymentSheetHost } from "./_components/payment-sheet-host";
 
 function initials(name: string): string {
   const words = name.split(/\s+/).filter((word) => word.length > 0);
@@ -25,42 +26,44 @@ export default async function AppLayout({
 
   return (
     <ClientProviders>
-      <div className="rm-app">
-        <a className="rm-skip" href="#contenido">
-          Saltar al contenido
-        </a>
-        <aside className="rm-side">
-          <Link href="/dashboard" aria-label="RentMind, ir a Cobranza">
-            <Logo />
-          </Link>
-          <MainNav variant="side" customers={customers} isOperator={session.isOperator} />
-          <Link className="rm-side__foot" href="/settings">
-            <span className="rm-avatar" aria-hidden="true">
-              {initials(user.name)}
-            </span>
-            <span className="min-w-0">
-              <strong className="block truncate">{user.name}</strong>
-              <span className="rm-small rm-muted block truncate">{user.email}</span>
-            </span>
-          </Link>
-        </aside>
-        <div>
-          <header className="rm-topbar">
+      <PaymentSheetHost>
+        <div className="rm-app">
+          <a className="rm-skip" href="#contenido">
+            Saltar al contenido
+          </a>
+          <aside className="rm-side">
             <Link href="/dashboard" aria-label="RentMind, ir a Cobranza">
               <Logo />
             </Link>
-            {session.isOperator && (
-              <Link className="rm-link" href="/admin/cuentas">
-                Cuentas
+            <MainNav variant="side" customers={customers} isOperator={session.isOperator} />
+            <Link className="rm-side__foot" href="/settings">
+              <span className="rm-avatar" aria-hidden="true">
+                {initials(user.name)}
+              </span>
+              <span className="min-w-0">
+                <strong className="block truncate">{user.name}</strong>
+                <span className="rm-small rm-muted block truncate">{user.email}</span>
+              </span>
+            </Link>
+          </aside>
+          <div>
+            <header className="rm-topbar">
+              <Link href="/dashboard" aria-label="RentMind, ir a Cobranza">
+                <Logo />
               </Link>
-            )}
-          </header>
-          <main className="rm-main" id="contenido" tabIndex={-1}>
-            {children}
-          </main>
-          <MainNav variant="bottom" customers={customers} isOperator={session.isOperator} />
+              {session.isOperator && (
+                <Link className="rm-link" href="/admin/cuentas">
+                  Cuentas
+                </Link>
+              )}
+            </header>
+            <main className="rm-main" id="contenido" tabIndex={-1}>
+              {children}
+            </main>
+            <MainNav variant="bottom" customers={customers} isOperator={session.isOperator} />
+          </div>
         </div>
-      </div>
+      </PaymentSheetHost>
     </ClientProviders>
   );
 }
