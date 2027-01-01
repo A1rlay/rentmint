@@ -29,11 +29,11 @@ Every screen of the app takes the new colours and typeface, and signed-in screen
 { echo '/* RentMind components (rm-). Copied from docs/spec/mock/index.html. Rules: docs/spec/reference/design-system.md */'; sed -n '233,596p' docs/spec/mock/index.html; } > app/rm.css
 ```
 2. `app/globals.css`: add `@import "./rm.css";` on the line after `@import "tailwindcss";`.
-3. `app/globals.css`: replace, with the same-named parts of `tokens.css`: the first `:root` of primitives; `@utility tokens-light`; `@utility tokens-dark`; the `:root` under "Motion is theme-independent." (with the part called "Theme-independent"); the plain `@theme` block that starts with `--font-sans` (with part C). Keep every other block. Update the comments next to replaced values so none describes the old navy, warm paper, Inter or Fraunces.
+3. `app/globals.css`: replace, with the same-named parts of `tokens.css`: the first `:root` of primitives; `@utility tokens-light`; `@utility tokens-dark`; the `:root` under "Motion is theme-independent." (with the part called "Theme-independent", its comment included); the plain `@theme` block that starts with `--font-sans` (with the `@theme` block of part C; do not copy the next/font comment above it). Keep every other block. Update the comments next to replaced values so none describes the old navy, warm paper, Inter or Fraunces.
 4. `app/globals.css`, `.app-title`: `font-family: var(--font-sans); font-weight: 600; letter-spacing: -0.022em; line-height: 1.15; text-wrap: balance;` and no comment about Fraunces. `.app-rail__fill`: `background: var(--t-success-solid);`.
 5. `app/globals.css`: delete the rules `.app-bottom-nav`, `.app-shell-main` and their comments.
 6. `fonts.ts`: `reddit` = `localFont` with src `./font-files/reddit-sans-latin.woff2`, weight `"200 900"`, style `"normal"`, display `"swap"`, variable `"--font-reddit"`, `adjustFontFallback: "Arial"`, and `declarations` `ascent-override` `96%`, `descent-override` `22%`, `line-gap-override` `0%`. `marketingFontVars` includes all three.
-7. `RmIcon`: props `{ name: RmIconName; className?: string }`. Renders `<svg viewBox="0 0 24 24" className={"rm-icon" + …} aria-hidden="true" focusable="false">` with the content of the symbol of that name from mock lines 603 to 623, attributes in React camelCase. `RmIconName` is the union of those ids (all symbols except `mark`).
+7. `RmIcon`: props `{ name: RmIconName; className?: string }`. Renders `<svg viewBox="0 0 24 24" className={className ? `rm-icon ${className}` : "rm-icon"} aria-hidden="true" focusable="false">` with the content of the symbol of that name from mock lines 603 to 623, attributes in React camelCase. `RmIconName` is the union of those ids (all symbols except `mark`).
 8. `Logo({ className = "" })`: `<span className={"rm-mark " + className}>` with an `aria-hidden` svg of the `mark` symbol (mock line 602) and the text `RentMind`. No images.
 9. `app/icon.svg`: the mark, viewBox `0 0 24 24`, `#00647C` for the stem and `#17AAC1` for the coin.
 10. `app/(app)/layout.tsx`, inside `ClientProviders`:
@@ -53,7 +53,7 @@ Every screen of the app takes the new colours and typeface, and signed-in screen
 </div>
 ```
 11. `customers` = `copyFor(session.org.businessType).customerPlural` with its first letter in upper case.
-12. The foot has `<span className="rm-avatar" aria-hidden="true">` with the initials (first letter of the first and last word of the name, upper case), then a span with `<strong>` name and `<span className="rm-small rm-muted">` email; the email is cut with an ellipsis, never wrapped (`block max-w-[140px] truncate`).
+12. The foot has `<span className="rm-avatar" aria-hidden="true">` with the initials (first letter of the first and last word of the name, upper case), then a span with `<strong>` name and `<span className="rm-small rm-muted">` email; that second span has the class `min-w-0` and both lines have `block truncate`, so a long email is cut and never wraps.
 13. `MainNav` is a client component. `variant="side"` renders `<nav className="rm-nav" aria-label="Principal">`, `variant="bottom"` renders `<nav className="rm-bottom" aria-label="Principal">`; links are direct children, each an `RmIcon` and the label.
 
 | Label | href | icon | active when the path |
@@ -67,6 +67,8 @@ Every screen of the app takes the new colours and typeface, and signed-in screen
 
 14. The active link has `aria-current="page"`; the others do not have the attribute.
 15. The comment about fonts in `app/layout.tsx` may stay. `/tenants` has no page yet; the link is correct.
+
+16. At the end of `app/globals.css` add `.rm-side > a:first-child { padding-inline: var(--s-3); }`.
 
 ## Exact values
 All of them are in tokens.css and in the mock lines named above.
