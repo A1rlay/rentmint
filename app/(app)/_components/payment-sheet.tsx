@@ -1,12 +1,13 @@
 "use client";
 
 import { useEffect, useId, useRef, useState, type MouseEvent } from "react";
-import { registerPayment } from "@/app/(app)/cobranza/actions";
+import { registerPayment, registerPayments } from "@/app/(app)/cobranza/actions";
 import { RmIcon } from "@/app/_components/icons";
 import { differenceInCalendarDays, formatES, parseISO } from "@/lib/dates";
 import { lateFeeOn, obligationName, type Obligation } from "@/lib/ledger";
 import { formatPesos, initials, methodLabel, parsePesosInput } from "@/lib/money";
 import type { PayTarget } from "@/lib/pay-target";
+import { joinNames, splitPayment } from "@/lib/pay-split";
 
 export type SheetReport = {
   id: string;
@@ -24,12 +25,15 @@ type Props = {
   onClose: () => void;
 };
 
+type Receipt = { paymentId: string; label: string };
+
 type Saved = {
-  paymentId: string;
-  settled: boolean;
-  remainingCentavos: number;
-  whatsappUrl: string | null;
   amountCentavos: number;
+  names: string;
+  remainingCentavos: number;
+  missing: string;
+  whatsappUrl: string | null;
+  receipts: Receipt[];
 };
 
 const PICK_LIMIT = 4;
@@ -82,8 +86,9 @@ export default function PaymentSheet({ target, today, initialDueDate, report, on
   const [settle, setSettle] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [requestId, setRequestId] = useState(() => crypto.randomUUID());
+  const [requestIds, setRequestIds] = useState<string[]>(() => [crypto.randomUUID()]);
   const [failedSig, setFailedSig] = useState<string | null>(null);
+  const [stuck, setStuck] = useState(false);
   const [saved, setSaved] = useState<Saved | null>(null);
 
   useEffect(() => {
@@ -119,7 +124,23 @@ export default function PaymentSheet({ target, today, initialDueDate, report, on
   const settleOn = settleShown && settle;
   if (!settleShown && settle) setSettle(false);
 
-  const canSave = !saving && amount !== null && amount > 0 && amount <= due;
+  const split = splitPayment({
+    options: target.options,
+    selectedDue: o.dueDate,
+    amountCentavos: amount ?? 0,
+    firstDueCentavos: due,
+    firstChargesFee: chargeFee,
+  });
+  const { parts, leftCentavos, maxCentavos } = split;
+  const several = parts.length >= 2;
+  const partNames = parts.map((p) => obligationName(p.obligation, target.paymentCount));
+  const settledNames = parts.flatMap((p, i) => (p.settles ? [partNames[i]] : []));
+  const namesText =
+    settledNames.length > 3 ? `${settledNames.length} pagos` : joinNames(settledNames);
+  const lastPart = parts.length > 0 ? parts[parts.length - 1] : undefined;
+  const lastName = lastPart === undefined ? "" : partNames[parts.length - 1];
+
+  const canSave = !saving && !stuck && amount !== null && amount > 0 && leftCentavos === 0;
   const sig = JSON.stringify([amountText, date, o.dueDate, chargeFee, settleOn]);
   const feePercent = String(Number(target.ledger.lateFeePercent ?? 0));
   const grace = target.ledger.lateFeeGraceDays;
@@ -144,38 +165,78 @@ export default function PaymentSheet({ target, today, initialDueDate, report, on
 
   async function save() {
     if (!canSave || amount === null) return;
-    let id = requestId;
-    if (failedSig !== null && failedSig !== sig) {
-      id = crypto.randomUUID();
-      setRequestId(id);
-    }
+    let ids = requestIds;
+    if (failedSig !== null && failedSig !== sig) ids = [];
+    while (ids.length < parts.length) ids = [...ids, crypto.randomUUID()];
+    setRequestIds(ids);
     setSaving(true);
     setError(null);
     try {
-      const result = await registerPayment({
-        requestId: id,
-        tenantId: target.tenantId,
-        dueDate: o.dueDate,
-        amountPesos: amountText,
-        receivedOn: date,
-        method,
-        reference,
-        note: noteOpen ? note : "",
-        chargeLateFee: chargeFee,
-        settle: settleOn,
-        reportId: report?.id ?? null,
-      });
-      if (result.ok) {
-        setSaved({
-          paymentId: result.paymentId,
-          settled: result.settled,
-          remainingCentavos: result.remainingCentavos,
-          whatsappUrl: result.whatsappUrl,
-          amountCentavos: amount,
+      if (several) {
+        const result = await registerPayments({
+          tenantId: target.tenantId,
+          receivedOn: date,
+          method,
+          reference,
+          note: noteOpen ? note : "",
+          reportId: report?.id ?? null,
+          parts: parts.map((p, i) => ({
+            requestId: ids[i],
+            dueDate: p.obligation.dueDate,
+            amountPesos: amountInput(p.centavos),
+            chargeLateFee: p.chargeLateFee,
+          })),
         });
+        if (result.ok) {
+          const receipts: Receipt[] = [];
+          result.payments.forEach((pay, i) => {
+            if (pay.settled) {
+              receipts.push({ paymentId: pay.paymentId, label: `Recibo de ${partNames[i]}` });
+            }
+          });
+          const lastPay = result.payments[result.payments.length - 1];
+          setSaved({
+            amountCentavos: amount,
+            names: namesText,
+            remainingCentavos: lastPay.remainingCentavos,
+            missing: lastName,
+            whatsappUrl: result.whatsappUrl,
+            receipts,
+          });
+        } else {
+          setError(result.error);
+          setFailedSig(sig);
+          if (result.registered > 0) setStuck(true);
+        }
       } else {
-        setError(result.error);
-        setFailedSig(sig);
+        const result = await registerPayment({
+          requestId: ids[0],
+          tenantId: target.tenantId,
+          dueDate: o.dueDate,
+          amountPesos: amountText,
+          receivedOn: date,
+          method,
+          reference,
+          note: noteOpen ? note : "",
+          chargeLateFee: chargeFee,
+          settle: settleOn,
+          reportId: report?.id ?? null,
+        });
+        if (result.ok) {
+          setSaved({
+            amountCentavos: amount,
+            names: obligationName(o, target.paymentCount),
+            remainingCentavos: result.remainingCentavos,
+            missing: "este pago",
+            whatsappUrl: result.whatsappUrl,
+            receipts: result.settled
+              ? [{ paymentId: result.paymentId, label: "Ver recibo" }]
+              : [],
+          });
+        } else {
+          setError(result.error);
+          setFailedSig(sig);
+        }
       }
     } catch {
       setError(NO_CONNECTION);
@@ -190,13 +251,17 @@ export default function PaymentSheet({ target, today, initialDueDate, report, on
   if (amount === null) {
     hint = NOT_A_NUMBER;
     hintTone = "rm-ink-danger";
-  } else if (amount === due) {
-    hint = "Cubre el pago completo.";
+  } else if (leftCentavos > 0) {
+    hint = `Son ${formatPesos(leftCentavos)} de más. Lo más que puedes registrar aquí es ${formatPesos(maxCentavos)}.`;
+    hintTone = "rm-ink-danger";
+  } else if (several && lastPart !== undefined) {
+    hint = lastPart.settles
+      ? `Cubre ${namesText}.`
+      : `Cubre ${namesText} y abona ${formatPesos(lastPart.centavos)} a ${lastName}.`;
   } else if (amount < due) {
     hint = `Queda como abono. Faltarán ${formatPesos(due - amount)}.`;
   } else {
-    hint = `Son ${formatPesos(amount - due)} de más. Registra aquí ${formatPesos(due)} y el resto en el siguiente pago.`;
-    hintTone = "rm-ink-danger";
+    hint = "Cubre el pago completo.";
   }
 
   const line = dueLine(o, today);
@@ -241,11 +306,11 @@ export default function PaymentSheet({ target, today, initialDueDate, report, on
             <p className="rm-muted">Pago registrado</p>
             <strong className="rm-fig text-4xl">{formatPesos(saved.amountCentavos)}</strong>
             <p>
-              {target.name} · {obligationName(o, target.paymentCount)} · {methodLabel(method)}
+              {target.name} · {saved.names} · {methodLabel(method)}
             </p>
             {saved.remainingCentavos > 0 && (
               <p className="rm-ink-danger font-medium">
-                Faltan {formatPesos(saved.remainingCentavos)} de este pago.
+                Faltan {formatPesos(saved.remainingCentavos)} de {saved.missing}.
               </p>
             )}
             <div className="mt-6 grid w-full gap-2">
@@ -260,17 +325,18 @@ export default function PaymentSheet({ target, today, initialDueDate, report, on
                   Enviar por WhatsApp
                 </a>
               )}
-              {saved.settled && (
+              {saved.receipts.map((receipt) => (
                 <a
+                  key={receipt.paymentId}
                   className="rm-btn rm-btn--line rm-btn--lg"
-                  href={`/recibo/${saved.paymentId}`}
+                  href={`/recibo/${receipt.paymentId}`}
                   target="_blank"
                   rel="noopener noreferrer"
                 >
                   <RmIcon name="recibo" />
-                  Ver recibo
+                  {receipt.label}
                 </a>
-              )}
+              ))}
               <button type="button" className="rm-btn rm-btn--quiet rm-btn--lg" onClick={onClose}>
                 Listo
               </button>
@@ -442,10 +508,18 @@ export default function PaymentSheet({ target, today, initialDueDate, report, on
             </div>
 
             <div className="rm-sheet__foot">
-              {amount !== null && amount <= due && (
+              {amount !== null && leftCentavos === 0 && (
                 <div className="rm-total">
                   <span className="rm-muted">Después de este pago</span>
-                  {settledNow ? (
+                  {several && lastPart !== undefined ? (
+                    lastPart.settles ? (
+                      <strong className="rm-fig rm-ink-success">{parts.length} pagos liquidados</strong>
+                    ) : (
+                      <strong className="rm-fig">
+                        Faltan {formatPesos(lastPart.obligation.owedCentavos - lastPart.centavos)} de {lastName}
+                      </strong>
+                    )
+                  ) : settledNow ? (
                     <strong className="rm-fig rm-ink-success">Liquidado</strong>
                   ) : (
                     <strong className="rm-fig">Faltan {formatPesos(due - amount)}</strong>

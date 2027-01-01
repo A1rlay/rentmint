@@ -7,7 +7,8 @@ import { appUrl } from "@/lib/app-url";
 import { requireApprovedSession } from "@/lib/session";
 import { dalFor } from "@/lib/dal";
 import { recordAudit } from "@/lib/audit";
-import { obligationsFor, accountFor, lateFeeOn } from "@/lib/ledger";
+import { obligationsFor, accountFor, lateFeeOn, obligationName } from "@/lib/ledger";
+import { joinNames } from "@/lib/pay-split";
 import { reminderText, whatsappUrl, type PayInfo } from "@/lib/queue";
 import {
   TIMEZONE,
@@ -167,6 +168,109 @@ export async function registerPayment(input: {
 
   revalidateOwnerViews(tenant.id);
   return { ok: true, paymentId: payment.id, settled, remainingCentavos, whatsappUrl: url };
+}
+
+/**
+ * One transfer over several obligations: each part is registered on its own,
+ * one after the other. Stops at the first failure and says how many were done.
+ */
+export async function registerPayments(input: {
+  tenantId: string;
+  receivedOn: string;
+  method: string;
+  reference: string;
+  note: string;
+  reportId: string | null;
+  parts: { requestId: string; dueDate: string; amountPesos: string; chargeLateFee: boolean }[];
+}): Promise<
+  | {
+      ok: true;
+      payments: { paymentId: string; dueDate: string; settled: boolean; remainingCentavos: number }[];
+      whatsappUrl: string | null;
+    }
+  | { ok: false; error: string; registered: number }
+> {
+  const session = await requireApprovedSession();
+  const scoped = dalFor(session);
+
+  const { parts } = input;
+  const distinct = (values: string[]): boolean => new Set(values).size === values.length;
+  if (
+    parts.length < 1 ||
+    parts.length > 24 ||
+    !distinct(parts.map((p) => p.dueDate)) ||
+    !distinct(parts.map((p) => p.requestId))
+  ) {
+    return { ok: false, error: GENERIC_READ, registered: 0 };
+  }
+
+  const payments: { paymentId: string; dueDate: string; settled: boolean; remainingCentavos: number }[] = [];
+  let singleUrl: string | null = null;
+  for (const [index, part] of parts.entries()) {
+    const result = await registerPayment({
+      requestId: part.requestId,
+      tenantId: input.tenantId,
+      dueDate: part.dueDate,
+      amountPesos: part.amountPesos,
+      receivedOn: input.receivedOn,
+      method: input.method,
+      reference: input.reference,
+      note: input.note,
+      chargeLateFee: part.chargeLateFee,
+      settle: false,
+      reportId: index === 0 ? input.reportId : null,
+    });
+    if (!result.ok) {
+      const registered = payments.length;
+      const error =
+        registered > 0
+          ? `Se registraron ${registered} de ${parts.length} pagos. Actualiza la página antes de seguir.`
+          : result.error;
+      return { ok: false, error, registered };
+    }
+    if (index === 0) singleUrl = result.whatsappUrl;
+    payments.push({
+      paymentId: result.paymentId,
+      dueDate: part.dueDate,
+      settled: result.settled,
+      remainingCentavos: result.remainingCentavos,
+    });
+  }
+
+  if (parts.length === 1) return { ok: true, payments, whatsappUrl: singleUrl };
+
+  const tenant = await scoped.tenants.get(input.tenantId);
+  if (!tenant || !tenant.phone) return { ok: true, payments, whatsappUrl: null };
+
+  const rows = await scoped.payments.allForTenant(tenant.id);
+  const obligations = obligationsFor(tenant, rows, todayMX());
+  const nameOf = (dueDate: string): string => {
+    const found = obligations.find((o) => o.dueDate === dueDate);
+    return found
+      ? obligationName(found, tenant.paymentCount)
+      : obligationName({ numero: null, periodYear: null, periodMonth: null, dueDate }, null);
+  };
+
+  const total = parts.reduce(
+    (sum, p) => sum + Math.round(Number(cleanPesos(p.amountPesos)) * 100),
+    0
+  );
+  const named = payments.map((p) => ({ ...p, name: nameOf(p.dueDate) }));
+  const settledNames = named.filter((p) => p.settled).map((p) => p.name);
+  const last = named[named.length - 1];
+
+  const first = tenant.name.trim().split(/\s+/)[0];
+  let text = `Hola ${first}, recibí tu pago de ${formatMXN(total)}.`;
+  if (settledNames.length > 0) text += ` Cubre ${joinNames(settledNames)}.`;
+  if (!last.settled) {
+    text += ` Falta cubrir ${formatMXN(last.remainingCentavos)} de ${last.name}.`;
+  }
+  text += " ¡Gracias!";
+  if (tenant.inviteToken !== null && tenant.inviteRevokedAt === null) {
+    text += `\n\nTus recibos: ${await appUrl()}/portal/${tenant.inviteToken}`;
+  }
+
+  return { ok: true, payments, whatsappUrl: whatsappUrl(tenant.phone, text) };
 }
 
 export async function undoPayment(
