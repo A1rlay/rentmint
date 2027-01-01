@@ -17,8 +17,7 @@ import localFont from "next/font/local";
  *
  * `variable` (not `className`) because two families share this subtree: we
  * expose them as custom properties and let app/landing.css decide which
- * element gets which. `--font-inter` is deliberately the same name
- * app/globals.css already expects for `--font-sans`.
+ * element gets which.
  *
  * Fraunces — a contemporary Scotch-roman. It carries the headlines because a
  * serif is what a contract, a receipt and a ledger are set in; it reads as
@@ -45,5 +44,23 @@ export const fraunces = localFont({
   adjustFontFallback: "Times New Roman",
 });
 
+/**
+ * Reddit Sans: the face of every signed-in screen. app/globals.css maps
+ * `--font-sans` to `--font-reddit`, so the app's type and headings resolve to it.
+ */
+export const reddit = localFont({
+  src: "./font-files/reddit-sans-latin.woff2",
+  weight: "200 900",
+  style: "normal",
+  display: "swap",
+  variable: "--font-reddit",
+  adjustFontFallback: "Arial",
+  declarations: [
+    { prop: "ascent-override", value: "96%" },
+    { prop: "descent-override", value: "22%" },
+    { prop: "line-gap-override", value: "0%" },
+  ],
+});
+
 /** Put this on the outermost element of any public-face page. */
-export const marketingFontVars = `${inter.variable} ${fraunces.variable}`;
+export const marketingFontVars = `${inter.variable} ${fraunces.variable} ${reddit.variable}`;

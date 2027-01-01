@@ -340,3 +340,147 @@ export function VerticalMark({
       return <IconDocument className={className} />;
   }
 }
+
+/* ── RentMind icons (rm-icon). Symbols copied from docs/spec/mock/index.html. ─────── */
+
+export type RmIconName =
+  | "cobranza"
+  | "gente"
+  | "grupos"
+  | "reportes"
+  | "cuenta"
+  | "chat"
+  | "buscar"
+  | "cerrar"
+  | "abajo"
+  | "arriba"
+  | "ir"
+  | "mas"
+  | "nuevo"
+  | "copiar"
+  | "recibo"
+  | "bajar"
+  | "editar"
+  | "archivar"
+  | "aviso"
+  | "listo";
+
+const RM_ICON_SHAPES: Record<RmIconName, React.ReactNode> = {
+  cobranza: (
+    <>
+      <path d="M4 7.5A2.5 2.5 0 0 1 6.5 5h11A2.5 2.5 0 0 1 20 7.5v10a2.5 2.5 0 0 1-2.5 2.5h-11A2.5 2.5 0 0 1 4 17.5zM8 3v4M16 3v4M8.5 13.2l2.5 2.5 4.5-4.7" />
+    </>
+  ),
+  gente: (
+    <>
+      <path d="M9 11.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7zM3 19.5c.4-3.2 2.8-5 6-5s5.600 1.800 6 5M15.500 4.900a3.500 3.500 0 0 1 0 6.300M17.500 14.900c2 .7 3.200 2.300 3.500 4.600" />
+    </>
+  ),
+  grupos: (
+    <>
+      <path d="M5 20V6.500A1.500 1.500 0 0 1 6.500 5H12a1.500 1.500 0 0 1 1.500 1.500V20M13.500 10.500H17a2 2 0 0 1 2 2V20M3 20h18M8 9h2.500M8 12.500h2.500M8 16h2.500" />
+    </>
+  ),
+  reportes: (
+    <>
+      <path d="M4 20h16M6.500 16.500v-4M12 16.500v-10M17.500 16.500v-7" />
+    </>
+  ),
+  cuenta: (
+    <>
+      <circle cx="12" cy="12" r="8.500" />
+      <circle cx="12" cy="10" r="2.800" />
+      <path d="M6.500 18.200c1-2.200 3-3.400 5.500-3.400s4.500 1.200 5.500 3.400" />
+    </>
+  ),
+  chat: (
+    <>
+      <path d="M4 20l1.200-3.900A8 8 0 1 1 8.200 19zM9 10.500h6M9 13.500h3.500" />
+    </>
+  ),
+  buscar: (
+    <>
+      <circle cx="11" cy="11" r="6.500" />
+      <path d="M16 16l4.500 4.500" />
+    </>
+  ),
+  cerrar: (
+    <>
+      <path d="M6 6l12 12M18 6L6 18" />
+    </>
+  ),
+  abajo: (
+    <>
+      <path d="M6 9.500l6 6 6-6" />
+    </>
+  ),
+  arriba: (
+    <>
+      <path d="M6 14.500l6-6 6 6" />
+    </>
+  ),
+  ir: (
+    <>
+      <path d="M9.500 6l6 6-6 6" />
+    </>
+  ),
+  mas: (
+    <>
+      <path d="M5.500 12h.01M12 12h.01M18.500 12h.01" strokeWidth="2.600" />
+    </>
+  ),
+  nuevo: (
+    <>
+      <path d="M12 5v14M5 12h14" />
+    </>
+  ),
+  copiar: (
+    <>
+      <rect x="9" y="9" width="11" height="11" rx="2.500" />
+      <path d="M5.500 15H5a1.500 1.500 0 0 1-1.500-1.500V5A1.500 1.500 0 0 1 5 3.500h8.500A1.500 1.500 0 0 1 15 5v.500" />
+    </>
+  ),
+  recibo: (
+    <>
+      <path d="M6 3.500h12v17l-2.400-1.600-1.800 1.600-1.800-1.600-1.800 1.600-1.800-1.600L6 20.500zM9.500 8.500h5M9.500 12.500h5" />
+    </>
+  ),
+  bajar: (
+    <>
+      <path d="M12 4v11M7.500 11l4.500 4.500L16.500 11M5 20h14" />
+    </>
+  ),
+  editar: (
+    <>
+      <path d="M4.500 19.500l.8-4L16 4.800a1.700 1.700 0 0 1 2.400 0l.8.8a1.700 1.700 0 0 1 0 2.400L8.500 18.700z" />
+    </>
+  ),
+  archivar: (
+    <>
+      <path d="M4 4.500h16v4H4zM5.500 8.500V19h13V8.500M10 12.500h4" />
+    </>
+  ),
+  aviso: (
+    <>
+      <path d="M12 4a5.500 5.500 0 0 0-5.500 5.500c0 5-2 6.500-2 6.500h15s-2-1.500-2-6.500A5.500 5.500 0 0 0 12 4zM10 19.500a2.200 2.200 0 0 0 4 0" />
+    </>
+  ),
+  listo: (
+    <>
+      <path d="M5 12.800l4.500 4.500L19 7.500" />
+    </>
+  ),
+};
+
+export function RmIcon({ name, className }: { name: RmIconName; className?: string }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className={className ? `rm-icon ${className}` : "rm-icon"}
+      aria-hidden="true"
+      focusable="false"
+    >
+      {RM_ICON_SHAPES[name]}
+    </svg>
+  );
+}
