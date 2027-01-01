@@ -12,5 +12,6 @@ Work under `docs/spec/` is built one card at a time from `docs/spec/tasks/`. Whe
 - TypeScript strict. No `any`, no `@ts-ignore`, no `!` assertions. Type-only imports use `import type`.
 - User-facing text is es-MX and comes word for word from the card. Money goes through `formatMXN`.
 - Colors only through tokens and the `rm-` classes of `app/globals.css`. No raw hex in components.
+- Other agents may be working in the same folder. Stage only the files you wrote, by path. Never `git add -A`, and never touch files you did not write.
 - Checks: `yarn -s tsc --noEmit`, `yarn -s eslint <files you wrote>`, `yarn -s vitest run <test files>`.
 - A dev server may be running on port 3100. Do not start or stop servers, and do not run `next build`.
