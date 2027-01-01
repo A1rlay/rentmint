@@ -73,7 +73,7 @@ export default async function SignupPage({ searchParams }: Props) {
                   />
                   <span>
                     <span className="rm-row__name block">{t.label}</span>
-                    <span className="rm-row__sub block">{t.hint}</span>
+                    <span className="rm-small rm-muted block">{t.hint}</span>
                   </span>
                 </label>
               ))}

@@ -15,7 +15,7 @@ Fields in Cuenta do not touch each other, the account types read in two lines, a
 ## Spec
 1. Cuenta: every section with a form or several children gets `grid gap-4` on the section. Inside it the heading and its sentence are one child (a `div`), and every `form` is `grid gap-4`. Buttons take `justify-self-start`.
 2. The status boxes of Cuenta (saved, error) use `rm-error` for the error and `rm-sent` for the others, with `role` as today.
-3. Sign-up: in each account type, the name is `rm-row__name` and its description `rm-row__sub`, both `block`. The legend has `mb-2`.
+3. Sign-up: in each account type, the name is `rm-row__name` and its description `rm-small rm-muted`, both `block` (`rm-row__sub` never wraps). The legend has `mb-2`.
 4. `AuthSide` loses the class `rm-band`. Its title keeps its text and size, in the normal ink.
 
 ## Exact values
