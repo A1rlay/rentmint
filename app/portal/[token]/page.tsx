@@ -6,12 +6,11 @@ import type { PortalData } from "@/lib/dal";
 import {
   formatES,
   formatInAppTZ,
-  formatMXN,
   parseISO,
   todayMX,
 } from "@/lib/dates";
 import { accountFor, obligationName } from "@/lib/ledger";
-import { methodLabel } from "@/lib/money";
+import { formatPesos, methodLabel } from "@/lib/money";
 import DocumentViewButton from "./_components/document-view-button";
 import ReportPayment from "./_components/report-payment";
 import CopyButton from "./_components/copy-button";
@@ -138,7 +137,7 @@ export default async function PortalPage({ params }: Props) {
               paidOn: formatInAppTZ(o.paidAt, "d MMM"),
               method: methodLabel(o.method),
               late: o.state === "settled-late",
-              amount: formatMXN(o.paidCentavos > 0 ? o.paidCentavos : o.expectedCentavos),
+              amount: formatPesos(o.paidCentavos > 0 ? o.paidCentavos : o.expectedCentavos),
             },
           ]
     );
@@ -196,6 +195,14 @@ export default async function PortalPage({ params }: Props) {
               pendingAmountCentavos={
                 data.pendingReport ? data.pendingReport.amountCentavos : null
               }
+              rejected={
+                data.rejectedReport
+                  ? {
+                      amountCentavos: data.rejectedReport.amountCentavos,
+                      paidOn: data.rejectedReport.paidOn,
+                    }
+                  : null
+              }
             />
           )}
         </div>
@@ -216,13 +223,13 @@ export default async function PortalPage({ params }: Props) {
               {dueByToday.length > 0 ? (
                 <>
                   <p className="rm-muted">Hola, {first}. Debes</p>
-                  <strong className="rm-fig">{formatMXN(dueCentavos)}</strong>
+                  <strong className="rm-fig">{formatPesos(dueCentavos)}</strong>
                   <ul className="rm-due__list">
                     {listedDue.map((o, index) => (
                       <li key={o.paymentId ?? `due-${index}`}>
                         <span>{obligationName(o, tenant.paymentCount)}</span>
                         <span>
-                          <b className="rm-money">{formatMXN(o.owedCentavos)}</b>
+                          <b className="rm-money">{formatPesos(o.owedCentavos)}</b>
                           <br />
                           {o.dueDate < today ? (
                             <span className="rm-small rm-ink-danger">
@@ -235,7 +242,7 @@ export default async function PortalPage({ params }: Props) {
                             <>
                               <br />
                               <span className="rm-small rm-muted">
-                                Ya abonaste {formatMXN(o.paidCentavos)}
+                                Ya abonaste {formatPesos(o.paidCentavos)}
                               </span>
                             </>
                           )}
@@ -246,7 +253,7 @@ export default async function PortalPage({ params }: Props) {
                       <li>
                         <span>y {foldedDue.length} más</span>
                         <span>
-                          <b className="rm-money">{formatMXN(foldedCentavos)}</b>
+                          <b className="rm-money">{formatPesos(foldedCentavos)}</b>
                         </span>
                       </li>
                     )}
@@ -255,14 +262,14 @@ export default async function PortalPage({ params }: Props) {
                     <p className="rm-muted">
                       El siguiente vence el{" "}
                       {formatES(parseISO(nextLater.dueDate), "d 'de' MMMM")}:{" "}
-                      <span className="rm-money">{formatMXN(nextLater.owedCentavos)}</span>
+                      <span className="rm-money">{formatPesos(nextLater.owedCentavos)}</span>
                     </p>
                   )}
                 </>
               ) : next !== null ? (
                 <>
                   <p className="rm-muted">Hola, {first}. Tu próximo pago</p>
-                  <strong className="rm-fig">{formatMXN(next.owedCentavos)}</strong>
+                  <strong className="rm-fig">{formatPesos(next.owedCentavos)}</strong>
                   <p className="rm-muted">
                     {obligationName(next, tenant.paymentCount)}, vence el{" "}
                     {formatES(parseISO(next.dueDate), "d 'de' MMMM")}
@@ -334,7 +341,7 @@ export default async function PortalPage({ params }: Props) {
                         </span>
                       </div>
                       {b.amountCentavos !== null && (
-                        <b className="rm-money">{formatMXN(b.amountCentavos)}</b>
+                        <b className="rm-money">{formatPesos(b.amountCentavos)}</b>
                       )}
                       {image && (
                         <DocumentViewButton
@@ -367,7 +374,7 @@ export default async function PortalPage({ params }: Props) {
                     <dt>Pago</dt>
                     <dd>
                       {paymentRhythm(
-                        formatMXN(tenant.rentAmountCentavos),
+                        formatPesos(tenant.rentAmountCentavos),
                         tenant.frequency,
                         String(tenant.rentSince)
                       )}
@@ -449,7 +456,7 @@ function PortalAnnouncements({
     const headingId = `aviso-${a.id}`;
     return (
       <article key={a.id} aria-labelledby={headingId} className="rm-note">
-        <div>
+        <div className="grid gap-2">
           <AnnouncementContent
             headingId={headingId}
             title={a.title}

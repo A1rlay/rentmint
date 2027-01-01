@@ -2494,6 +2494,11 @@ export type PortalData = {
   pay: PayInfo;
   /** The customer's open "ya pagué" claim, or null. */
   pendingReport: PaymentReport | null;
+  /**
+   * The customer's latest claim when the owner rejected it less than 30 days
+   * ago, or null.
+   */
+  rejectedReport: PaymentReport | null;
 };
 
 export async function getPortalByToken(token: string): Promise<PortalData | null> {
@@ -2579,7 +2584,7 @@ export async function getPortalByToken(token: string): Promise<PortalData | null
         )
     : Promise.resolve({ ok: true as const, rows: [] });
 
-  const [payments, bills, leases, documents, board, pendingRows] = await Promise.all([
+  const [payments, bills, leases, documents, board, latestReportRows] = await Promise.all([
     db
       .select()
       .from(rentPayment)
@@ -2638,18 +2643,18 @@ export async function getPortalByToken(token: string): Promise<PortalData | null
       )
       .orderBy(desc(document.createdAt)),
     announcementsQuery,
+    // The latest claim of any status: it decides both the open claim and a
+    // recent rejection, so one query serves both.
     db
       .select()
       .from(paymentReport)
-      .where(
-        and(
-          eq(paymentReport.tenantId, t.id),
-          eq(paymentReport.orgId, t.orgId),
-          eq(paymentReport.status, "pending")
-        )
-      )
+      .where(and(eq(paymentReport.tenantId, t.id), eq(paymentReport.orgId, t.orgId)))
+      .orderBy(desc(paymentReport.createdAt))
       .limit(1),
   ]);
+
+  const latestReport = latestReportRows[0] ?? null;
+  const rejectedWindowMs = 30 * 24 * 60 * 60 * 1000;
 
   return {
     tenant: { ...t, ownerName },
@@ -2662,7 +2667,13 @@ export async function getPortalByToken(token: string): Promise<PortalData | null
     announcementsHasMore: board.ok && board.rows.length > PORTAL_BOARD_LIMIT,
     announcementsFailed: !board.ok,
     pay: { bank: payBank, holder: payHolder, clabe: payClabe, note: payNote },
-    pendingReport: pendingRows[0] ?? null,
+    pendingReport: latestReport?.status === "pending" ? latestReport : null,
+    rejectedReport:
+      latestReport?.status === "rejected" &&
+      latestReport.resolvedAt !== null &&
+      Date.now() - latestReport.resolvedAt.getTime() < rejectedWindowMs
+        ? latestReport
+        : null,
   };
 }
 

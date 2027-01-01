@@ -78,7 +78,7 @@ export default function PaymentSheet({ target, today, initialDueDate, report, on
   const [noteOpen, setNoteOpen] = useState(false);
   const [note, setNote] = useState("");
   const [typed, setTyped] = useState<string | null>(null);
-  const [feeOn, setFeeOn] = useState(true);
+  const [feeOn, setFeeOn] = useState(report === undefined);
   const [settle, setSettle] = useState(false);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
