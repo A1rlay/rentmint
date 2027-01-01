@@ -359,7 +359,6 @@ export async function openReminder(
 
   const text = reminderText({
     name: tenant.name,
-    businessName: session.org.name,
     account,
     today,
     portalUrl,

@@ -22,7 +22,7 @@ Pure functions decide who appears in which section of Cobranza, what the WhatsAp
 3. `daysLate` = days from `oldest.dueDate` to `today`, never below 0.
 4. Order: `overdue` by `daysLate` descending, then `owedCentavos` descending. The others by `oldest.dueDate` ascending. Ties everywhere: `tenant.name.localeCompare(other, "es")`.
 5. `whatsappUrl`: keep only digits of `phone`; when exactly 10 remain, put `52` in front (a local Mexican number without it opens a chat in another country). Return `https://wa.me/<digits>?text=<encodeURIComponent(text)>`.
-6. `reminderText`: first name is `name.trim().split(/\s+/)[0]`. Dates use `formatES(parseISO(d), "d 'de' MMMM")`. Opening line: `Hola {first}, te escribo de {businessName}.` Then one space and the sentence, first match wins (n and total cover unsettled obligations with `dueDate <= today`; total is their `owedCentavos`):
+6. `reminderText`: first name is `name.trim().split(/\s+/)[0]`. Dates use `formatES(parseISO(d), "d 'de' MMMM")`. Opening line: `Hola {first}, ` and the sentence with its first letter in lower case (changed 2027-01-01: the sender's name read oddly when the business is a person), first match wins (n and total cover unsettled obligations with `dueDate <= today`; total is their `owedCentavos`):
    - something overdue and n = 1: `Tienes pendiente un pago de {total} que venció el {date}.`
    - something overdue and n > 1: `Tienes {n} pagos pendientes por {total}; el más antiguo venció el {date}.`
    - due today: `Hoy vence tu pago de {total}.`
