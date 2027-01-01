@@ -12,3 +12,5 @@
 - [ ] T-011 The payment sheet and the reminder button
 - [ ] T-012 The data of the month strip
 - [ ] T-013 Cobranza, the first screen
+- [ ] T-014 The directory of customers
+- [ ] T-015 The customer page
