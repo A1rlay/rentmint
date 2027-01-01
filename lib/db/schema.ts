@@ -88,6 +88,11 @@ export const organization = pgTable(
     // see the IVA decision: the operator provides the figures.
     ivaRate: numeric("iva_rate", { precision: 5, scale: 2 }),
     taxNote: text("tax_note"),
+    // How customers pay this business. All optional.
+    payBank: text("pay_bank"),
+    payHolder: text("pay_holder"),
+    payClabe: text("pay_clabe"),
+    payNote: text("pay_note"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
     updatedAt: timestamp("updated_at").notNull().defaultNow(),
   },
@@ -408,6 +413,8 @@ export const rentPayment = pgTable(
     // Snapshotted at row creation — survives rent/fee changes
     dueDate: date("due_date").notNull(),
     expectedAmountCentavos: integer("expected_amount_centavos").notNull(),
+    // Set when the obligation was settled for another amount; null = never changed.
+    agreedAmountCentavos: integer("agreed_amount_centavos"),
     paidAmountCentavos: integer("paid_amount_centavos"),
     paidAt: timestamp("paid_at"),
     // Late fee snapshotted at time of charging
@@ -664,6 +671,8 @@ export const paymentTransaction = pgTable(
      */
     source: text("source").notNull().default("captura"),
     createdBy: text("created_by").notNull(),
+    // Marks a movement that no longer counts (its payment was reverted). Never deleted.
+    reversedAt: timestamp("reversed_at"),
     createdAt: timestamp("created_at").notNull().defaultNow(),
   },
   (t) => [
@@ -674,6 +683,51 @@ export const paymentTransaction = pgTable(
 
 export type PaymentTransaction = typeof paymentTransaction.$inferSelect;
 export type NewPaymentTransaction = typeof paymentTransaction.$inferInsert;
+
+// ─── Ya pagué (customer payment reports) ──────────────────────────────────
+// A claim from the customer's portal that a payment was made. Not money yet:
+// the owner confirms it, which is what writes a payment_transaction.
+
+export const paymentReport = pgTable(
+  "payment_report",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    orgId: text("org_id").notNull(),
+    tenantId: uuid("tenant_id")
+      .notNull()
+      .references(() => tenant.id, { onDelete: "restrict" }),
+    dueDate: date("due_date").notNull(),
+    amountCentavos: integer("amount_centavos").notNull(),
+    paidOn: date("paid_on").notNull(),
+    method: text("method").notNull(),
+    reference: text("reference"),
+    // pending | confirmed | rejected
+    status: text("status").notNull().default("pending"),
+    createdAt: timestamp("created_at").notNull().defaultNow(),
+    resolvedAt: timestamp("resolved_at"),
+    resolvedBy: text("resolved_by"),
+  },
+  (t) => [
+    check("payment_report_amount_check", sql`${t.amountCentavos} > 0`),
+    check(
+      "payment_report_status_check",
+      sql`${t.status} IN ('pending','confirmed','rejected')`
+    ),
+    check(
+      "payment_report_reference_check",
+      sql`${t.reference} IS NULL OR char_length(${t.reference}) <= 200`
+    ),
+    // One open claim per customer: the portal has no login, so this is also
+    // what bounds how much a leaked link can write.
+    uniqueIndex("payment_report_one_pending")
+      .on(t.tenantId)
+      .where(sql`${t.status} = 'pending'`),
+    index("payment_report_org_status_idx").on(t.orgId, t.status),
+  ]
+);
+
+export type PaymentReport = typeof paymentReport.$inferSelect;
+export type NewPaymentReport = typeof paymentReport.$inferInsert;
 
 export type Document = typeof document.$inferSelect;
 export type AuditLog = typeof auditLog.$inferSelect;

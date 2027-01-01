@@ -1,6 +1,6 @@
 # Progress
 ## Slice 1: what is owed
-- [ ] T-001 Migration 0014 and schema
+- [x] T-001 Migration 0014 and schema
 - [ ] T-002 One answer for what each customer owes
 - [ ] T-003 Collection queue, reminder text and report figures
 - [ ] T-004 Data layer for payments, reports and reminders
